@@ -1921,6 +1921,97 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .pg-shade.sc-can::before, .pg-shade.sc-can::after, .dk-shade.sc-can::before, .dk-shade.sc-can::after, .nt-sl .nt-sl-wrap.sc-can::before, .nt-sl .nt-sl-wrap.sc-can::after,
 #wizard .wz3 .wz3-sc.can::before, #wizard .wz3 .wz3-sc.can::after, #modal-body .wz3-sc.can::before, #modal-body .wz3-sc.can::after { opacity: 1; transition: none; }
 .pg-shade::before, .pg-shade::after, .dk-shade::before, .dk-shade::after { margin-left: calc(-1 * var(--sh-pl, 0px)); margin-right: calc(-1 * var(--sh-pr, 0px)); }
+/* The Bestiary list sits like the Notes list: a fixed full-width line under the search and filters, and the list running
+   edge to edge down to the panel's bottom (no lines that come and go at its scroll edges) */
+@media (min-width: 641px) {
+  .dk[data-tab=bestiary] .dk-blist { padding-bottom: 0 !important; }
+  .dk[data-tab=bestiary] .dk-blist .dk-mlist2 { margin: 0 -14px !important; padding: 6px 8px 12px !important; border-top: 1px solid var(--line2); }
+  .dk[data-tab=bestiary] .dk-blist .dk-mlist2::before, .dk[data-tab=bestiary] .dk-blist .dk-mlist2::after { display: none !important; }
+  .dk[data-tab=bestiary] .dk-blist .dk-bcount { margin-bottom: -2px; }
+}
+/* steady scroll-edge lines elsewhere on the desk: the same quiet line colour as the Notes list's */
+.dk-shade::before, .dk-shade::after { border-color: var(--line2) !important; }
+
+/* Reordering encounters: a ⠿ grip at the start of each row (always there on touch screens, on hover with a mouse) */
+/* (the grip is gone: hold the row instead) */ .dk-tsgrip-old { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
+@media (hover: hover) { .dk-tsgrip { opacity: 0; transition: opacity .15s; } .dk-tsrow:hover .dk-tsgrip { opacity: 1; } .dk-tsgrip:hover { color: var(--ink); } }
+.dk-ts.dk-tslift { position: relative; z-index: 5; background: var(--card2); border-radius: 10px; outline: 1px solid var(--line); }
+.dk-ts.dk-tslift .dk-tsgrip { opacity: 1; cursor: grabbing; }
+body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-select: none !important; }
+/* search results: where a page sits, when another page has the same name */
+.dk-npath { font-style: normal; font-weight: 500; font-size: .78em; color: var(--soft); margin-left: 4px; }
+/* mentions of an encounter (blue) and a loot item (gold) in notes, beside creature mentions (red) */
+.dk span.mn[data-sid] { background: color-mix(in srgb, #5b8def 22%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-sid]::before { content: '⚔⚔ '; letter-spacing: -.25em; margin-right: .3em; }
+.dk span.mn[data-lid] { background: color-mix(in srgb, var(--gold) 24%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-lid]::before { content: '◆ '; }
+.dk span.mn.broken { opacity: .55; text-decoration: line-through; }
+/* the Encounters list can be made wider or narrower like the notes list (the width is kept on this device) */
+@media (min-width: 901px) {
+  .dk[data-tab=sessions] .dk-sess { grid-template-columns: var(--srw, 290px) minmax(0, 1fr) !important; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit { display: block; position: absolute; top: 0; bottom: 16px; left: calc(var(--srw, 290px) + 16px + 2px); width: 12px; z-index: 5; cursor: col-resize; touch-action: none; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit::before { content: ''; position: absolute; top: 50%; left: 4px; width: 4px; height: 44px; margin-top: -22px; border-radius: 3px; background: rgba(201,150,43,.35); transition: background .15s, height .15s; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit:hover::before, .dk[data-tab=sessions] .dk-sess > .dk-nsplit.on::before { background: var(--gold); height: 64px; margin-top: -32px; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit:focus { outline: none; }
+}
+/* (Chrome-based browsers: the slim gold scrollbar, not the built-in thin one whose arrows get cut off by rounded corners) */
+@supports selector(::-webkit-scrollbar) { .dk-track { scrollbar-width: auto; scrollbar-color: auto; } }
+/* the creature card runs from the top of the area down to the same line as the bottom of the Encounters panel, and stays
+   exactly where it is while the stat block beside it scrolls (the area's bottom padding matches the panel's gap, so
+   reaching the end of the stat block never pushes it up); scrolling over it never scrolls the stat block */
+/* (narrower windows put the card above the stat block, at its full height) */
+@media (max-width: 1240px) { .dk[data-tab=sessions] .dk-sess > .dk-main .dk-track { max-height: none; } }
+@media (min-width: 1241px) {
+  .dk[data-tab=sessions] .dk-sess > .dk-main:has(> .dk-detail) { padding-bottom: 16px !important; }
+  .dk[data-tab=sessions] .dk-sess > .dk-main > .dk-detail > .dk-sbcard { margin-bottom: 32px; }
+  .dk[data-tab=sessions] .dk-sess > .dk-main .dk-track { top: 0; height: calc(100dvh - var(--toph, 66px) - 34px); max-height: none; align-content: start; overscroll-behavior: contain; }
+}
+/* hold-to-drag in Notes: a small label rides with the pointer, and the hand closes */
+.dk-ntghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; max-width: 240px; padding: 6px 12px; border-radius: 10px; background: var(--card2); color: var(--ink); border: 1px solid var(--gold); font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-select: none !important; }
+/* import: what to do with pages that are already in the notes */
+.dk-impmode { display: grid; gap: 8px; margin: 12px 0 4px; }
+.dk-impmode .dk-seg2 { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+/* the carried encounter is a solid card with a gold edge (nothing shows through it), like a carried card in the lobby */
+.dk-rail .dk-ts.dk-tslift { background: var(--card) !important; border: 1px solid var(--gold) !important; border-radius: 12px; outline: none !important; box-shadow: 0 8px 22px rgba(0,0,0,.28); opacity: 1 !important; }
+.dk-rail .dk-ts.dk-tslift .dk-tsrow { background: transparent !important; }
+/* Desk windows scroll as a whole under their title bar: the scrollbar starts below the bar, so it never runs into the
+   window's rounded top corner (and ends short of the bottom one) */
+@media (min-width: 641px) {
+  .dk.dk-mw .dk-mcard:has(> .dk-mwbody) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .dk.dk-mw .dk-mcard > .dk-mwhead { position: relative; flex: none; margin: 0; border-radius: 9px 9px 0 0; }
+  .dk.dk-mw .dk-mwbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 20px 18px; }
+}
+@supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mwbody::-webkit-scrollbar-track:vertical { margin-top: 4px; margin-bottom: 12px; } }
+/* (measuring the list's natural width for double-click-to-fit: every name shown in full, nothing squeezed) */
+.dk-measure > .dk-rail { width: max-content !important; max-width: none !important; min-width: 0 !important; }
+.dk-measure > .dk-rail .dk-tsrow, .dk-measure > .dk-rail .dk-ntrow, .dk-measure > .dk-rail .dk-tc { width: max-content !important; min-width: 100%; }
+.dk-measure > .dk-rail .dk-tsn, .dk-measure > .dk-rail .dk-ntn, .dk-measure > .dk-rail .dk-tcn { flex: none !important; min-width: max-content !important; }
+.dk-measure > .dk-rail .dk-tsn b, .dk-measure > .dk-rail .dk-tcn, .dk-measure > .dk-rail .dk-ntn span { overflow: visible !important; text-overflow: clip !important; min-width: max-content !important; }
+/* the creature card fits a normal laptop screen without scrolling: on shorter windows it tightens up (less space between
+   sections, a slightly smaller HP ring and buttons, a one-line notes box that grows as you type) */
+@media (min-width: 901px) and (max-height: 1000px) {
+  .dk[data-tab=sessions] .dk-track { gap: 9px; padding-top: 12px; padding-bottom: 12px; }
+  .dk[data-tab=sessions] .dk-track .dk-sub { margin-top: -6px; }
+  .dk[data-tab=sessions] .dk-track .dk-hpr { padding: 10px 12px; gap: 14px; }
+  .dk[data-tab=sessions] .dk-track .dk-ringw { width: 112px; height: 112px; }
+  .dk[data-tab=sessions] .dk-track .dk-ringc { inset: 16px; }
+  .dk[data-tab=sessions] .dk-track .dk-hpside { gap: 6px; }
+  .dk[data-tab=sessions] .dk-track .dk-hpamt { gap: 5px; }
+  .dk[data-tab=sessions] .dk-track .dk-hpamt .dk-f { min-height: 36px; height: 36px; padding-top: 6px; padding-bottom: 6px; }
+  .dk[data-tab=sessions] .dk-track .dk-hpi { height: 36px; }
+  .dk[data-tab=sessions] .dk-track .dk-tile { padding: 5px 4px; }
+  .dk[data-tab=sessions] .dk-track .dk-tile b { font-size: 1.2rem; }
+  .dk[data-tab=sessions] .dk-track .dk-ec { padding: 5px 4px; }
+  .dk[data-tab=sessions] .dk-track .dk-move { padding: 5px 10px; }
+  .dk[data-tab=sessions] .dk-track .dk-sec { gap: 7px; }
+  .dk[data-tab=sessions] .dk-track textarea[data-ch=notes] { field-sizing: content; min-height: 38px; max-height: 140px; height: auto; resize: none; }
+}
+@media (min-width: 901px) and (max-height: 1000px) {
+  .dk[data-tab=sessions] .dk-track .dk-sec { padding-top: 8px; }
+  .dk[data-tab=sessions] .dk-track .dk-condchips.none { display: none; }
+  .dk[data-tab=sessions] .dk-track .dk-trname .dk-tok { --ts: 40px !important; width: 40px !important; height: 40px !important; }
+}
 
 /* DM's Desk: the homebrew item builder — the same look as the character sheet's (extra.css .hbb-*), scoped to #hbd */
 #hbd .hbb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

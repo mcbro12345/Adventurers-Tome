@@ -4071,6 +4071,12 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   :where(body.hubbody, .wzh) .tk-box { width: min(100%, 260px); }
 }
 @media (max-width: 370px) { :where(body.hubbody, .wzh) .tk-sws { gap: 5px; } :where(body.hubbody, .wzh) .tk-sw { width: 25px; height: 25px; } }
+/* Windows that scroll as a whole (desktop pop-ups, dice rollers): the scrollbar starts under the title bar instead of
+   running beside it, and the strip beside the title bar is painted like the bar, divider line included. The page
+   loader measures the bar and sets these. */
+.pg-wsb { background-image: linear-gradient(transparent 0 var(--wsb-t), var(--wsb-bg) var(--wsb-t) calc(var(--wsb-t) + var(--wsb-h) - 1px), var(--wsb-ln) calc(var(--wsb-t) + var(--wsb-h) - 1px) calc(var(--wsb-t) + var(--wsb-h)), transparent calc(var(--wsb-t) + var(--wsb-h))) !important;
+  background-origin: border-box !important; background-position: right top !important; background-size: var(--wsb-w) 100% !important; background-repeat: no-repeat !important; }
+@supports selector(::-webkit-scrollbar) { .pg-wsb::-webkit-scrollbar-track:vertical { margin-top: calc(var(--wsb-h) + 6px); } }
 </style>
 </head>
 <body>
@@ -4584,6 +4590,21 @@ function pgPillWire(el) { let st = null; let TAPACT = '', TAPT = 0; // (a tap's 
   const all = () => document.querySelectorAll(SEL).forEach(one);
   document.addEventListener('scroll', e => { const el = e.target; if (el && el.matches && el.matches(SEL)) one(el); }, true);
   addEventListener('resize', () => requestAnimationFrame(all)); setInterval(all, 900); })();
+// Windows that scroll as a whole (desktop pop-ups, dice rollers): the strip beside the title bar where the scrollbar
+// sits is painted like the title bar, and the scrollbar starts under the bar (see .pg-wsb).
+(() => { if (window.__pgWsb) return; window.__pgWsb = 1;
+  const SEL = '.modal-bg > .modal, .drwin, .hub-modal > .hub-card, .pg-out > .pg-out-card', VARS = ['--wsb-t', '--wsb-h', '--wsb-w', '--wsb-bg', '--wsb-ln'];
+  const set = (st, k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
+  const one = el => { const cs = getComputedStyle(el), bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0, sbw = el.offsetWidth - el.clientWidth - bl - br;
+    const h = sbw > 0 && /auto|scroll/.test(cs.overflowY) ? [...el.querySelectorAll(':scope > .mw-head, :scope > * > .mw-head, :scope > .dr-head')].find(x => x.offsetHeight && getComputedStyle(x).position === 'sticky') : null;
+    if (!h) { if (el.classList.contains('pg-wsb')) { el.classList.remove('pg-wsb'); VARS.forEach(k => el.style.removeProperty(k)); } return; }
+    const hs = getComputedStyle(h), st = el.style;
+    set(st, '--wsb-t', el.clientTop + 'px'); set(st, '--wsb-h', h.offsetHeight + 'px'); set(st, '--wsb-w', (sbw + br) + 'px'); set(st, '--wsb-bg', hs.backgroundColor); set(st, '--wsb-ln', hs.borderBottomColor);
+    if (!el.classList.contains('pg-wsb')) el.classList.add('pg-wsb'); };
+  const all = () => document.querySelectorAll(SEL).forEach(el => { try { one(el); } catch (e) {} });
+  let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; all(); }); };
+  new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open'] });
+  addEventListener('resize', soon); setInterval(all, 800); })();
 // Desktop: the site's pop-ups (lobby, party page, admin) are floating windows like the dice roller and chat: a title bar
 // to drag and a ✕, with the page behind still usable.
 const pgMwDesk = () => innerWidth > 884 && !document.documentElement.classList.contains('mobile');
@@ -5024,7 +5045,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyC60HYoV4dCrwbam9HVVM8jNkJJbKRx4cM", "authDomain": "adventurers-tome-test-e4666.firebaseapp.com", "projectId": "adventurers-tome-test-e4666", "storageBucket": "adventurers-tome-test-e4666.firebasestorage.app", "messagingSenderId": "929153845947", "appId": "1:929153845947:web:13e9e1e1b1355988bbf79e", "test": true, "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261202221231', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.94e759d134bb.js", "deskcss": "a/deskcss.04b13673716a.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyC60HYoV4dCrwbam9HVVM8jNkJJbKRx4cM", "authDomain": "adventurers-tome-test-e4666.firebaseapp.com", "projectId": "adventurers-tome-test-e4666", "storageBucket": "adventurers-tome-test-e4666.firebasestorage.app", "messagingSenderId": "929153845947", "appId": "1:929153845947:web:13e9e1e1b1355988bbf79e", "test": true, "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261203163804', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.cc49e0e0b7dc.js", "deskcss": "a/deskcss.f0d3412720f9.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };

@@ -543,6 +543,12 @@ function rcClose(el) {
 // a window opening closes the cards from before it (so they don't sit over it)
 function rcCloseOld() { if (!ROOT) return; ROOT.querySelectorAll('.dk-rolls > .dk-rcard:not(.rc-out)').forEach(c => { if (Date.now() - (c._at || 0) > 600) rcClose(c); }); }
 // Esc closes the newest card when no window is open
+/* the wheel over the creature card scrolls only the card (or a box inside it), never the stat block beside it */
+document.addEventListener('wheel', e => { const t = e.target.closest && e.target.closest('.dk-sess > .dk-main .dk-track'); if (!t || getComputedStyle(t).position !== 'sticky') return;
+  const dy = e.deltaY; if (!dy) return;
+  for (let n = e.target; n && n !== t.parentNode; n = n.parentNode) { if (n.nodeType !== 1) continue; const cs = getComputedStyle(n).overflowY; if (n !== t && !/auto|scroll/.test(cs)) continue;
+    if (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1) return; if (n === t) break; }
+  e.preventDefault(); }, { passive: false });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !ROOT || ROOT.querySelector('.dk-modal.open')) return; const c = ROOT.querySelector('.dk-rolls > .dk-rcard:not(.rc-out)'); if (c) rcClose(c); });
 // On a computer the cards can be dragged anywhere on the screen (grab a card anywhere but its buttons); they stay there
 // for the rest of the visit.
@@ -1637,7 +1643,7 @@ function condPanel(x) {
     + (x.conc ? `<span class="dk-cchip conc"><span class="ccn">${ICON.conc} ${esc(x.conc)}</span><button data-act="rmconc" data-iid="${x.iid}" aria-label="End concentration">✕</button></span>` : '')
     + (ex ? `<span class="dk-cchip exh"><span class="ccn">Exhaustion ${ex}</span><button class="dk-ctip" data-act="condinfo" data-n="Exhaustion" aria-label="What exhaustion does">ⓘ</button><button data-act="exh" data-d="-1" data-iid="${x.iid}" aria-label="Less exhaustion">−</button><button data-act="exh" data-d="1" data-iid="${x.iid}" aria-label="More exhaustion">+</button></span>` : '');
   return `<div class="dk-sec dk-condsec"><div class="dk-condhd"><span class="dk-lbl">Conditions</span><span class="dk-grow"></span>${cs.some(cd => N(cd.r)) ? `<button class="dk-addc" data-act="tick" data-iid="${x.iid}" title="Count timed conditions down by one round">−1 round</button>` : ''}<button class="dk-addc" data-act="condwin" data-iid="${x.iid}">+ Add</button></div>
-    <div class="dk-condchips">${chips || '<span class="dk-hint">None</span>'}</div></div>`;
+    <div class="dk-condchips${chips ? '' : ' none'}">${chips || '<span class="dk-hint">None</span>'}</div></div>`;
 }
 const EXH_TEXT = 'Each level gives −2 to every d20 test and −5 ft speed (2024 rules); at 6 it dies. A long rest removes one level.';
 // the window: tap a condition to put it on, tap again to take it off
@@ -1770,6 +1776,9 @@ function doImport(file) {
   r.onload = () => {
     let d = null; try { d = JSON.parse(r.result); } catch (e) {}
     if (!d || typeof d !== 'object') { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
+    // a notes backup picked here goes to the notes import (it brings its pages, encounters, creatures and loot)
+    if (d.app === 'dm-desk-notes' || Array.isArray(d.pages)) { closeModal(true); runImport([file]); return; }
+    if (!d.creatures && !d.sessions) { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
     let nc = 0, ns = 0;
     const cr = d.creatures ? (Array.isArray(d.creatures) ? d.creatures : Object.values(d.creatures)) : [];
     cr.forEach(c => { if (c && c.name && Array.isArray(c.ab)) { if (!c.id || SRD[c.id]) c.id = 'c' + uid(); if (!c.src || c.src === 'SRD') c.src = 'Custom'; S.creatures[c.id] = c; nc++; } });
@@ -3576,6 +3585,8 @@ async function runImport(files) {
   files = Array.from(files || []); if (!files.length) return;
   const label = files.length === 1 ? files[0].name : (files[0].webkitRelativePath || '').split('/')[0] || plural(files.length, 'file');
   if (files.length === 1 && /\.docx$/i.test(files[0].name)) return importDocx(files[0]);
+  // a desk backup or a creatures file picked here goes to the encounters import, which is where it belongs
+  if (files.length === 1 && /\.json$/i.test(files[0].name)) { try { const d = JSON.parse(await files[0].text()); if (d && typeof d === 'object' && d.app !== 'dm-desk-notes' && !Array.isArray(d.pages) && (d.app === 'dm-desk' || d.creatures || d.sessions)) return doImport(files[0]); } catch (e) {} }
   if (files.length === 1 && /\.(lk|json)$/i.test(files[0].name)) { try { const root = await readLkFile(files[0]); if (root) return importPreview(planLk(root, files[0].name), files[0].name); } catch (e) { if (/\.lk$/i.test(files[0].name)) return toast({ title: 'Couldn’t open that .lk file', det: esc(e.message || ''), cls: 'bad' }); } }
   toastInfo('Reading your files…', null, 'nimp');
   try { const entries = await collectEntries(files); if (!entries.some(e => e.text != null)) return toastInfo('No Markdown, HTML or backup files were found in that upload.'); const plan = await planImport(entries, label); if (!plan.pages.length) return toastInfo('Nothing to import there.'); importPreview(plan, label); }

@@ -414,6 +414,21 @@ function pgPillWire(el) { let st = null; let TAPACT = '', TAPT = 0; // (a tap's 
   const all = () => document.querySelectorAll(SEL).forEach(one);
   document.addEventListener('scroll', e => { const el = e.target; if (el && el.matches && el.matches(SEL)) one(el); }, true);
   addEventListener('resize', () => requestAnimationFrame(all)); setInterval(all, 900); })();
+// Windows that scroll as a whole (desktop pop-ups, dice rollers): the strip beside the title bar where the scrollbar
+// sits is painted like the title bar, and the scrollbar starts under the bar (see .pg-wsb).
+(() => { if (window.__pgWsb) return; window.__pgWsb = 1;
+  const SEL = '.modal-bg > .modal, .drwin, .hub-modal > .hub-card, .pg-out > .pg-out-card', VARS = ['--wsb-t', '--wsb-h', '--wsb-w', '--wsb-bg', '--wsb-ln'];
+  const set = (st, k, v) => { if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
+  const one = el => { const cs = getComputedStyle(el), bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0, sbw = el.offsetWidth - el.clientWidth - bl - br;
+    const h = sbw > 0 && /auto|scroll/.test(cs.overflowY) ? [...el.querySelectorAll(':scope > .mw-head, :scope > * > .mw-head, :scope > .dr-head')].find(x => x.offsetHeight && getComputedStyle(x).position === 'sticky') : null;
+    if (!h) { if (el.classList.contains('pg-wsb')) { el.classList.remove('pg-wsb'); VARS.forEach(k => el.style.removeProperty(k)); } return; }
+    const hs = getComputedStyle(h), st = el.style;
+    set(st, '--wsb-t', el.clientTop + 'px'); set(st, '--wsb-h', h.offsetHeight + 'px'); set(st, '--wsb-w', (sbw + br) + 'px'); set(st, '--wsb-bg', hs.backgroundColor); set(st, '--wsb-ln', hs.borderBottomColor);
+    if (!el.classList.contains('pg-wsb')) el.classList.add('pg-wsb'); };
+  const all = () => document.querySelectorAll(SEL).forEach(el => { try { one(el); } catch (e) {} });
+  let raf = 0; const soon = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; all(); }); };
+  new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'open'] });
+  addEventListener('resize', soon); setInterval(all, 800); })();
 // Desktop: the site's pop-ups (lobby, party page, admin) are floating windows like the dice roller and chat: a title bar
 // to drag and a ✕, with the page behind still usable.
 const pgMwDesk = () => innerWidth > 884 && !document.documentElement.classList.contains('mobile');

@@ -3858,3 +3858,9 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   :where(body.hubbody) .tk-box { width: min(100%, 260px); }
 }
 @media (max-width: 370px) { :where(body.hubbody) .tk-sws { gap: 5px; } :where(body.hubbody) .tk-sw { width: 25px; height: 25px; } }
+/* Windows that scroll as a whole (desktop pop-ups, dice rollers): the scrollbar starts under the title bar instead of
+   running beside it, and the strip beside the title bar is painted like the bar, divider line included. The page
+   loader measures the bar and sets these. */
+.pg-wsb { background-image: linear-gradient(transparent 0 var(--wsb-t), var(--wsb-bg) var(--wsb-t) calc(var(--wsb-t) + var(--wsb-h) - 1px), var(--wsb-ln) calc(var(--wsb-t) + var(--wsb-h) - 1px) calc(var(--wsb-t) + var(--wsb-h)), transparent calc(var(--wsb-t) + var(--wsb-h))) !important;
+  background-origin: border-box !important; background-position: right top !important; background-size: var(--wsb-w) 100% !important; background-repeat: no-repeat !important; }
+@supports selector(::-webkit-scrollbar) { .pg-wsb::-webkit-scrollbar-track:vertical { margin-top: calc(var(--wsb-h) + 6px); } }
