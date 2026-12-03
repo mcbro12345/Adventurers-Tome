@@ -1944,6 +1944,7 @@ async function onClick(e) {
     case 'edsave': return saveEditor();
     case 'edimg': { const f = $('.dk-imgf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (!file) return; thumbImage(file).then(url => { readEditor(); ED.c.img = url; const keep = ED; openEditor(ED.c, keep.isNew, keep.from); ED.isNew = keep.isNew; }, e => toast({ title: 'Couldn’t use that picture', det: esc(e.message), cls: 'bad' })); }; return f.click(); }
     case 'edimgx': readEditor(); ED.c.img = ''; { const keep = ED; openEditor(ED.c, keep.isNew, keep.from); } return;
+    case 'mnloot': closeModal(true); edSave(true); UI.tab = 'loot'; paint(); return;
     case 'exportall': return download('dm-desk-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, savedAt: S.savedAt, settings: S.settings, creatures: S.creatures, sessions: S.sessions }, null, 1));
     case 'exportmine': return download('dm-desk-creatures-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, creatures: S.creatures }, null, 1));
     case 'import': { const f = $('.dk-impf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) doImport(file); }; return f.click(); }
@@ -2855,7 +2856,8 @@ function clean(html) {
         if (!k) { el = SAFE_DOC.createElement('p'); walkBlock(n, el, to, depth); return; }
         el = SAFE_DOC.createElement('div'); el.className = k; const kind = n.getAttribute('data-kind'); if (k === 'callout' && CALL_KINDS.includes(kind)) el.setAttribute('data-kind', kind);
       } else if (tag === 'span') {
-        const cid = n.getAttribute('data-cid') || ''; if (/\bmn\b/.test(cls) && /^[a-z0-9:_-]{2,60}$/i.test(cid)) { el = SAFE_DOC.createElement('span'); el.className = 'mn'; el.setAttribute('data-cid', cid); }
+        const cid = n.getAttribute('data-cid') || '', sid = n.getAttribute('data-sid') || '', lid = n.getAttribute('data-lid') || '', okId = v => /^[a-z0-9:_-]{2,60}$/i.test(v);
+        if (/\bmn\b/.test(cls) && (okId(cid) || okId(sid) || okId(lid))) { el = SAFE_DOC.createElement('span'); el.className = 'mn'; if (okId(cid)) el.setAttribute('data-cid', cid); else if (okId(sid)) el.setAttribute('data-sid', sid); else el.setAttribute('data-lid', lid); }
         else { walk(n, to, depth + 1); return; }
       } else {
         el = SAFE_DOC.createElement(tag);
@@ -3104,7 +3106,8 @@ function notesAfterPaint() {
   if (UI.tab !== 'notes') return;
   $$('.dk-page2 img[data-img], .dk-nhcard img[data-img]').forEach(im => { getImg(im.dataset.img).then(u => { if (u && im.isConnected) im.src = u; else if (!u) im.classList.add('missing'); }); });
   $$('.dk-ed span.mn, .dk-pop span.mn').forEach(a => { const c = getC(a.dataset.cid); if (c) { const u = tokenURL(c); if (u) a.style.setProperty('--tok', `url("${u.replace(/"/g, '%22')}")`); } });
-  $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => { a.setAttribute('contenteditable', 'false'); if (a.classList.contains('wl')) { const p = pageById(a.dataset.page) || pageByTitle(a.dataset.title); a.classList.toggle('broken', !p); if (p) a.textContent = a.textContent || p.title; } });
+  $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => { a.setAttribute('contenteditable', 'false'); if (a.classList.contains('wl')) { const p = pageById(a.dataset.page) || pageByTitle(a.dataset.title); a.classList.toggle('broken', !p); if (p) a.textContent = a.textContent || p.title; }
+    else if (a.dataset.sid) a.classList.toggle('broken', !S.sessions.some(x => x.id === a.dataset.sid)); else if (a.dataset.lid && LOOT.list) a.classList.toggle('broken', !lootById(a.dataset.lid)); });
   if (AUTO && !AUTO.node.isConnected) { const ap = $('.dk-auto'); if (ap) ap.hidden = true; AUTO = null; }
   edBlank(edEl()); const p = pageById(UI.np); if (p && p.type === 'map') mapInit(p);
 }
@@ -3180,7 +3183,12 @@ function edAuto() {
   const q = m[1].trim().toLowerCase(); let items = [];
   if (kind === 'wiki') { items = pagesList().filter(p => p.id !== UI.np && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => (b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q)) || N(b.edited) - N(a.edited)).slice(0, 8).map(p => ({ id: p.id, label: p.title, sub: (NTYPES[p.type] || NTYPES.blank).n + (dupName(p) ? ' · in ' + pagePath(p) : ''), icon: nIcon(p.type) }));
     if (q) items.push({ id: '__new', label: m[1].trim(), sub: pagesNamed(m[1]).length ? 'Create another page with this name' : 'Create this page', icon: ICON.plus }); }
-  else { const seen = new Set(); sessionInsts().forEach(x => { const c = instC(x); if (c && (!q || x.name.toLowerCase().includes(q))) { seen.add(x.name); items.push({ id: c.id, label: x.name, sub: 'In this encounter · CR ' + crLabel(N(c.cr)), icon: ICON.sword }); } }); items = items.slice(0, 4).concat(searchCreatures(q || 'a', 8).filter(c => !seen.has(c.name)).map(c => ({ id: c.id, label: c.name, sub: 'Bestiary · CR ' + crLabel(N(c.cr)), icon: ICON.book }))).slice(0, 9); }
+  else { const seen = new Set(); sessionInsts().forEach(x => { const c = instC(x); if (c && (!q || x.name.toLowerCase().includes(q))) { seen.add(x.name); items.push({ id: c.id, label: x.name, sub: 'In this encounter · CR ' + crLabel(N(c.cr)), icon: ICON.sword }); } }); items = items.slice(0, 4).concat(searchCreatures(q || 'a', 8).filter(c => !seen.has(c.name)).map(c => ({ id: c.id, label: c.name, sub: 'Bestiary · CR ' + crLabel(N(c.cr)), icon: ICON.book })));
+    // encounters and loot items can be mentioned too
+    if (LOOT.list == null && !LOOT.loading && BASE) lootLoad();
+    const encs = S.sessions.filter(x => !q || String(x.title || '').toLowerCase().includes(q)).slice(0, 3).map(x => ({ id: x.id, kind: 's', label: x.title || 'Untitled encounter', sub: 'Encounter · ' + plural(x.groups.reduce((t, g) => t + g.list.length, 0), 'creature'), icon: ICON.swords || ICON.sword }));
+    const its = lootStuff().filter(e => e.kind === 'item' && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
+    items = (q ? items.slice(0, 5) : items.slice(0, 4)).concat(encs, its).slice(0, 11); }
   if (!items.length) { pop.hidden = true; AUTO = null; return; }
   AUTO = { kind, q: m[0], node: r.startContainer, off: r.startOffset, items, i: 0 };
   const rc = r.getBoundingClientRect(), host = ROOT.getBoundingClientRect();
@@ -3193,7 +3201,7 @@ function edAutoPick(i) {
   const rr = document.createRange(); rr.setStart(a.node, a.off - a.q.length); rr.setEnd(a.node, a.off); rr.deleteContents();
   let el;
   if (a.kind === 'wiki') { let p = it.id === '__new' ? null : pageById(it.id); if (!p) { const cur = pageById(UI.np); p = newPage({ title: String(it.label).trim() || 'Untitled', parent: cur ? cur.parent : '' }); nSave(p); toastInfo(`Made a new page: <b>${esc(p.title)}</b>.`); setTimeout(paint, 0); /* (so it shows in the page list) */ } el = document.createElement('a'); el.className = 'wl'; el.setAttribute('data-page', p.id); el.textContent = p.title; }
-  else { el = document.createElement('span'); el.className = 'mn'; el.setAttribute('data-cid', it.id); el.textContent = it.label; }
+  else { el = document.createElement('span'); el.className = 'mn'; el.setAttribute(it.kind === 's' ? 'data-sid' : it.kind === 'l' ? 'data-lid' : 'data-cid', it.id); el.textContent = it.label; }
   el.setAttribute('contenteditable', 'false'); rr.insertNode(el); const sp = document.createTextNode(' '); el.after(sp); placeCaret(sp, true);
   $('.dk-auto').hidden = true; AUTO = null; ed.focus(); edSave(); setTimeout(() => { const b = $('.dk-back'); if (b && a.kind === 'wiki') { /* backlinks update on next open */ } }, 0);
 }
@@ -3209,6 +3217,19 @@ function showPreview(a) {
   const T = NTYPES[NKIND(p.type)], r = a.getBoundingClientRect();
   pop.innerHTML = `<header>${nIcon(p.type)}<b>${esc(p.title)}</b><small style="color:${T.c}">${esc(T.n)}</small></header>${T.props.length ? `<dl>${T.props.filter(([k, , kind]) => (p.props || {})[k] && kind !== 'stat').slice(0, 3).map(([k, lb, kind]) => `<dt>${lb}</dt><dd>${esc(kind === 'page' ? (pageById(p.props[k]) || {}).title || '' : p.props[k])}</dd>`).join('')}</dl>` : ''}<p>${esc(pageText(p).slice(0, 220))}${pageText(p).length > 220 ? '…' : ''}</p>`;
   pop.hidden = false; const w = Math.min(300, innerWidth - 24); pop.style.width = w + 'px'; pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px'; pop.style.top = (r.bottom + 8 > innerHeight - 200 ? r.top - 8 - pop.offsetHeight : r.bottom + 8) + 'px';
+}
+// What a mention is: a creature's line, an encounter's creatures, an item's details
+function mnItemInfo(e, full) { const it = e.item || {}, txt = String(it.summary || it.desc || it.notes || e.note || '').trim();
+  return `<p class="dk-hint">${esc([e.cat, e.rarity && cap(e.rarity), N(e.qty) > 1 ? '× ' + N(e.qty) : '', it.attune ? 'needs attunement' : ''].filter(Boolean).join(' · ') || 'Item')}</p>${txt ? `<p>${esc(full ? txt : txt.slice(0, 220) + (txt.length > 220 ? '…' : ''))}</p>` : ''}`; }
+function showMnPreview(a) {
+  const pop = $('.dk-pop'); if (!pop) return; let h = '';
+  if (a.dataset.sid) { const se = S.sessions.find(x => x.id === a.dataset.sid); if (!se) { pop.hidden = true; return; }
+    const L = [].concat(...se.groups.map(g => g.list)), cnt = new Map(); L.forEach(x => { const n = (instC(x) || {}).name || x.name; cnt.set(n, (cnt.get(n) || 0) + 1); });
+    h = `<header>${ICON.swords || ICON.sword}<b>${esc(se.title || 'Encounter')}</b><small>Encounter</small></header><p>${L.length ? [...cnt].slice(0, 8).map(([n, k]) => esc(k > 1 ? `${n} × ${k}` : n)).join(', ') + (cnt.size > 8 ? '…' : '') : 'No creatures yet.'}</p>`; }
+  else if (a.dataset.lid) { const e = lootById(a.dataset.lid); if (!e) { pop.hidden = true; return; } h = `<header>${ICON.gem || ICON.box || ICON.book}<b>${esc(e.name || 'Item')}</b><small>Loot</small></header>${mnItemInfo(e)}`; }
+  else { const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (!c) { pop.hidden = true; return; }
+    h = `<header>${ICON.book}<b>${esc(c.name)}</b><small>CR ${esc(crLabel(N(c.cr)))}</small></header><p>${esc([c.size, c.type].filter(Boolean).join(' ') || 'Creature')} · AC ${N(c.ac)} · ${N(c.hp) || hpFor(c)} HP</p>`; }
+  pop.innerHTML = h; const r = a.getBoundingClientRect(); pop.hidden = false; const w = Math.min(300, innerWidth - 24); pop.style.width = w + 'px'; pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px'; pop.style.top = (r.bottom + 8 > innerHeight - 160 ? r.top - 8 - pop.offsetHeight : r.bottom + 8) + 'px';
 }
 // ----- tree drag and drop -----
 let DRAG = null;
@@ -3407,6 +3428,21 @@ function importPreview(plan, label) {
   $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
     (plan.lk ? commitLk(plan) : commitImport(plan)).catch(e => { toast({ title: 'Import stopped', det: esc(e.message), cls: 'bad' }); closeModal(true); }).finally(() => { IMPORTING = false; }); };
 }
+// From a notes backup: its creatures (kept as they are when this desk already has the same one), its encounters (added
+// as new ones) and its items (added to Loot with their category). Returns old id -> new id maps for the mentions.
+async function notesRefsIn(d) {
+  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0;
+  Object.values(d.creatures && typeof d.creatures === 'object' ? d.creatures : {}).forEach(cr => { if (!cr || !cr.name || !Array.isArray(cr.ab) || !cr.id) return; const old = cr.id, have = S.creatures[old];
+    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; } const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
+  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
+    x.groups = x.groups.filter(Boolean).map(g => Object.assign({}, g, { id: 'g' + uid(), list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { iid: 'i' + uid(), cid: c.get(z.cid) || z.cid, tg: '' })).filter(z => getC(z.cid)) }));
+    if (!x.groups.length) x.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); sessTop(x); S.sessions.unshift(x); s.set(se.id, x.id); ns++; });
+  if (nc || ns) save();
+  const its = Array.isArray(d.items) ? d.items : []; if (its.length && BASE) { if (LOOT.list == null) await lootLoad();
+    for (const it of its) { if (!it || !it.id || !it.name) continue; try { const e = await lootAdd({ kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') }); l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
+  if (nc || ns || nl) toastInfo(`Also brought in ${[nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean).join(', ')} that the notes mention.`);
+  return { c, s, l };
+}
 let IMPORTING = false;
 async function commitImport(plan) {
   const idOf = new Map(), made = []; let failed = 0;
@@ -3414,9 +3450,11 @@ async function commitImport(plan) {
   if (plan.backup) {
     const d = plan.backup; for (const [id, data] of Object.entries(d.images || {})) { if (!/^i[a-z0-9]{4,24}$/.test(id) || !/^data:image\//.test(data)) continue; IMGC[id] = data; if (IBASE) await IBASE.doc(id).set({ savedAt: Date.now(), data, w: 0, h: 0 }); }
     const safeMap = m => m && typeof m === 'object' ? { img: /^i[a-z0-9]{4,24}$/.test(m.img || '') ? m.img : '', w: Math.max(0, N(m.w)), h: Math.max(0, N(m.h)), pins: (Array.isArray(m.pins) ? m.pins : []).slice(0, 500).map(x => ({ id: 'n' + uid(), x: Math.max(0, Math.min(1, N(x && x.x))), y: Math.max(0, Math.min(1, N(x && x.y))), label: String((x && x.label) || '').slice(0, 120), page: String((x && x.page) || ''), color: /^#[0-9a-f]{3,8}$/i.test((x && x.color) || '') ? x.color : '' })) } : undefined;
+    const ref = await notesRefsIn(d);
     (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
     // links, pins and page fields that pointed at a restored page now point at its copy
-    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`);
+    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
+        .replace(/data-cid="([^"]+)"/g, (m, id) => `data-cid="${ref.c.get(id) || id}"`).replace(/data-sid="([^"]+)"/g, (m, id) => `data-sid="${ref.s.get(id) || id}"`).replace(/data-lid="([^"]+)"/g, (m, id) => `data-lid="${ref.l.get(id) || id}"`);
       if (np.map) np.map.pins.forEach(x => { if (idOf.has(x.page)) x.page = idOf.get(x.page); });
       ((NTYPES[np.type] || {}).props || []).forEach(([k, , kind]) => { if (kind === 'page' && np.props && idOf.has(np.props[k])) np.props[k] = idOf.get(np.props[k]); }); });
   } else {
@@ -3464,9 +3502,20 @@ function openImport() {
     <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { focus: false });
   $$('.dk-impopt').forEach(b => b.onclick = () => { const f = $(b.dataset.imp === 'dir' ? '.dk-ndirf' : '.dk-nimpf'); f.click(); });
 }
+// The encounters, your own creatures and the loot items that notes mention go into a notes backup with them, so the
+// mentions still work when the backup is brought into another desk (items land in Loot, in their category).
+async function notesRefs(pages) {
+  const html = pages.map(p => String(p.html || '')).join(' '), ids = re => [...new Set([...html.matchAll(re)].map(m => m[1]))];
+  const encounters = ids(/data-sid="([^"]+)"/g).map(id => S.sessions.find(x => x.id === id)).filter(Boolean).map(clone);
+  const cids = new Set(ids(/data-cid="([^"]+)"/g)); encounters.forEach(se => se.groups.forEach(g => g.list.forEach(x => cids.add(x.cid))));
+  const creatures = {}; cids.forEach(id => { if (S.creatures[id]) creatures[id] = clone(S.creatures[id]); });
+  const lids = ids(/data-lid="([^"]+)"/g); if (lids.length && LOOT.list == null && BASE) await lootLoad();
+  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => ({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }));
+  return { creatures, encounters, items };
+}
 async function exportNotes(kind) {
   if (kind === 'json') { const images = {}; for (const p of pagesList()) for (const m of String(p.html).matchAll(/data-img="(i[a-z0-9]+)"/g)) images[m[1]] = await getImg(m[1]); for (const p of pagesList()) if (p.map && p.map.img) images[p.map.img] = await getImg(p.map.img);
-    return download('dm-desk-notes-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk-notes', v: 1, pages: pagesList(), images })); }
+    return download('dm-desk-notes-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(Object.assign({ app: 'dm-desk-notes', v: 1, pages: pagesList(), images }, await notesRefs(pagesList())))); }
   await loadScript(LIBS.zip); const zip = new window.JSZip(), used = new Set();
   const fname = (dir, t) => { let f = (t || 'Untitled').replace(/[\\/:*?"<>|#^[\]]/g, '-').slice(0, 80), k = 2, n = f; while (used.has(dir + n)) n = f + ' ' + k++; used.add(dir + n); return n; };
   const walk = async (pid, dir) => { for (const p of kids(pid)) { const n = fname(dir, p.title); const fm = ['---', `title: "${p.title.replace(/\n/g, ' ')}"`, `type: ${p.type}`].concat(p.tags && p.tags.length ? [`tags: [${p.tags.join(', ')}]`] : [], (p.aliases || []).length ? [`aliases: [${p.aliases.join(', ')}]`] : [], Object.entries(p.props || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' ')}`), ['---', '']).join('\n');
@@ -3844,7 +3893,11 @@ function onNotesClick(e) {
   if (UI.tab !== 'notes') return false;
   const pin = e.target.closest('.dk-pin'); if (pin) { const p = pageById(UI.np), x = p && p.map && (p.map.pins || []).find(z => z.id === pin.dataset.pin); if (x) pinPop(p, x, pin); return true; }
   const a = e.target.closest('a.wl, .dk-ed span.mn, .dk-ed a[href]'); if (a && ROOT.contains(a)) {
-    if (a.classList.contains('mn')) { const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) { e.preventDefault(); openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); } return true; }
+    if (a.classList.contains('mn')) { e.preventDefault();
+      if (a.dataset.sid) { const se = S.sessions.find(x => x.id === a.dataset.sid); if (!se) { toastInfo('That encounter isn’t on this desk any more.'); return true; } edSave(true); UI.tab = 'sessions'; UI.session = se.id; UI.sel = ''; UI.open[se.id] = true; paint(); return true; }
+      if (a.dataset.lid) { const it = lootById(a.dataset.lid); if (!it) { toastInfo(LOOT.list == null ? 'Loading your loot — try again in a moment.' : 'That item isn’t in your loot any more.'); if (LOOT.list == null) lootLoad(); return true; }
+        openModal(`<h2>${esc(it.name || 'Item')}</h2>${mnItemInfo(it, true)}<div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-act="mnloot">Open in Loot</button></div>`, { focus: false }); return true; }
+      const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); return true; }
     if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
@@ -3924,8 +3977,8 @@ function onNotesKey(e) {
   return false;
 }
 function onNotesOver(e) {
-  if (UI.tab !== 'notes') return; const a = e.target.closest && e.target.closest('a.wl'); const pop = $('.dk-pop'); if (!pop) return;
-  if (a && ROOT.contains(a)) { clearTimeout(onNotesOver.t); onNotesOver.t = setTimeout(() => showPreview(a), 280); } else if (!e.target.closest('.dk-pop')) { clearTimeout(onNotesOver.t); pop.hidden = true; }
+  if (UI.tab !== 'notes') return; const a = e.target.closest && e.target.closest('a.wl, .dk-ed span.mn'); const pop = $('.dk-pop'); if (!pop) return;
+  if (a && ROOT.contains(a)) { clearTimeout(onNotesOver.t); onNotesOver.t = setTimeout(() => a.classList.contains('mn') ? showMnPreview(a) : showPreview(a), 280); } else if (!e.target.closest('.dk-pop')) { clearTimeout(onNotesOver.t); pop.hidden = true; }
 }
 // ----- links to the rest of the desk -----
 function npcToNotes(n, stat) {
