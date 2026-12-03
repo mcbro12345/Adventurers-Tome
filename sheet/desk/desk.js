@@ -1776,6 +1776,9 @@ function doImport(file) {
   r.onload = () => {
     let d = null; try { d = JSON.parse(r.result); } catch (e) {}
     if (!d || typeof d !== 'object') { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
+    // a notes backup picked here goes to the notes import (it brings its pages, encounters, creatures and loot)
+    if (d.app === 'dm-desk-notes' || Array.isArray(d.pages)) { closeModal(true); runImport([file]); return; }
+    if (!d.creatures && !d.sessions) { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
     let nc = 0, ns = 0;
     const cr = d.creatures ? (Array.isArray(d.creatures) ? d.creatures : Object.values(d.creatures)) : [];
     cr.forEach(c => { if (c && c.name && Array.isArray(c.ab)) { if (!c.id || SRD[c.id]) c.id = 'c' + uid(); if (!c.src || c.src === 'SRD') c.src = 'Custom'; S.creatures[c.id] = c; nc++; } });
@@ -3582,6 +3585,8 @@ async function runImport(files) {
   files = Array.from(files || []); if (!files.length) return;
   const label = files.length === 1 ? files[0].name : (files[0].webkitRelativePath || '').split('/')[0] || plural(files.length, 'file');
   if (files.length === 1 && /\.docx$/i.test(files[0].name)) return importDocx(files[0]);
+  // a desk backup or a creatures file picked here goes to the encounters import, which is where it belongs
+  if (files.length === 1 && /\.json$/i.test(files[0].name)) { try { const d = JSON.parse(await files[0].text()); if (d && typeof d === 'object' && d.app !== 'dm-desk-notes' && !Array.isArray(d.pages) && (d.app === 'dm-desk' || d.creatures || d.sessions)) return doImport(files[0]); } catch (e) {} }
   if (files.length === 1 && /\.(lk|json)$/i.test(files[0].name)) { try { const root = await readLkFile(files[0]); if (root) return importPreview(planLk(root, files[0].name), files[0].name); } catch (e) { if (/\.lk$/i.test(files[0].name)) return toast({ title: 'Couldn’t open that .lk file', det: esc(e.message || ''), cls: 'bad' }); } }
   toastInfo('Reading your files…', null, 'nimp');
   try { const entries = await collectEntries(files); if (!entries.some(e => e.text != null)) return toastInfo('No Markdown, HTML or backup files were found in that upload.'); const plan = await planImport(entries, label); if (!plan.pages.length) return toastInfo('Nothing to import there.'); importPreview(plan, label); }
