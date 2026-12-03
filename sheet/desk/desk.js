@@ -1396,7 +1396,7 @@ function railHTML(cur) {
     const kids = open ? `<div class="dk-tkids">${s.groups.map(g => `${multi || g.list.length === 0 ? `<div class="dk-tg"><span>${esc(g.name)}</span><small>${g.list.length}</small></div>` : ''}${g.list.map(x => {
       const p = hpPct(x);
       return `<button class="dk-tc${x.iid === UI.sel ? ' on' : ''}${x.down ? ' down' : ''}" data-act="sel" data-sid="${s.id}" data-iid="${x.iid}">${tokenHTML(instC(x), 22)}<span class="dk-tcn">${esc(x.name)}${x.conc ? `<i class="dk-cdot" title="Concentrating">${ICON.conc}</i>` : ''}${(x.conds || []).length ? `<i class="dk-cn" title="${esc(x.conds.map(c => c.n).join(', '))}">${x.conds.length}</i>` : ''}</span><span class="dk-tch"><span>${x.hp}<small>/${x.max}</small></span><span class="dk-tbar"><i class="${hpCls(p)}" style="width:${p}%"></i></span></span></button>`; }).join('')}`).join('')}${all.length ? '' : '<p class="dk-tnone">No creatures yet</p>'}</div>` : '';
-    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow">${S.sessions.length > 1 ? '<span class="dk-tsgrip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>' : ''}<button class="dk-caret${open ? ' open' : ''}" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
+    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow"><button class="dk-caret${open ? ' open' : ''}" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
   }).join('');
   return `<div class="dk-railhd"><span>Encounters</span><button class="dk-btn sm gold" data-act="newsess">${ICON.plus} New</button><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div><div class="dk-tree" data-keep="tree">${tree || '<p class="dk-tnone">No encounters yet</p>'}</div>`;
 }
@@ -2089,12 +2089,12 @@ function mount(root, ctx) {
   // each top-bar button stays lit while the window it opened is up
   try { let q = 0; const mo = new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; litTop(); }); }); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); LISTEN.push([{ removeEventListener: () => mo.disconnect() }, 'x', null]); } catch (e) {}
   try { const top = root.querySelector('.dk-top'), setH = () => root.style.setProperty('--toph', Math.round(top.getBoundingClientRect().height) + 'px'); setH(); if (window.ResizeObserver) { const ro = new ResizeObserver(setH); ro.observe(top); LISTEN.push([{ removeEventListener: () => ro.disconnect() }, 'x', null]); } } catch (e) {}
-  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); // (clicking a page link or a mention in notes opens it without selecting text) on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; UI[k] = 0; saveUI(); try { localStorage.removeItem('pg-desk-' + k); } catch (x) {} nrSet(NRW0, false, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
+  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); /* (clicking a page link or a mention in notes opens it without selecting text) */ on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; UI[k] = 0; saveUI(); try { localStorage.removeItem('pg-desk-' + k); } catch (x) {} nrSet(NRW0, false, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
   on(root, 'mouseover', onNotesOver); on(root, 'contextmenu', e => { if (!sCtx(e) && !lootCtx(e)) nCtx(e); }); on(root, 'pointerdown', ctxLongPress); on(root, 'pointermove', ctxLongMove); on(root, 'pointerup', ctxLongEnd); on(root, 'pointercancel', ctxLongEnd);
-  root.addEventListener('click', e => { if (LP && LP.fired) { const own = LP.row.contains(e.target); LP = null; if (own) { e.preventDefault(); e.stopPropagation(); } } }, true); // (the tap that ends a long press doesn't also open the row) on(window, 'beforeunload', notesLeave); on(window, 'pagehide', notesLeave); on(document, 'visibilitychange', () => { if (document.hidden) notesLeave(); else notesRefresh(); });
+  root.addEventListener('click', e => { if (LP && LP.fired) { const own = LP.row.contains(e.target); LP = null; if (own) { e.preventDefault(); e.stopPropagation(); } } }, true); /* (the tap that ends a long press doesn't also open the row) */ on(window, 'beforeunload', notesLeave); on(window, 'pagehide', notesLeave); on(document, 'visibilitychange', () => { if (document.hidden) notesLeave(); else notesRefresh(); });
   on(document, 'keydown', onKey); on(document, 'mousedown', onDocDown); on(document, 'touchstart', onDocDown, { passive: true });
   on(window, 'message', onR20Msg); on(document, 'visibilitychange', onVis); on(window, 'storage', onStorage);
   setTimeout(r20Hello, 400);
@@ -3051,7 +3051,7 @@ const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') +
 function snippet(p, q) { const t = pageText(p); if (!q) return esc(cut(t, 160)); const i = t.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(cut(t, 160)); const a = Math.max(0, i - 40); return (a ? '…' : '') + esc(t.slice(a, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length, i + q.length + 70)); }
 function treeHTML(pid, depth) {
   return kids(pid).map(p => { const ks = kids(p.id), open = !!UI.nopen[p.id];
-    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" draggable="true" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
+    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
 }
 function notesRailHTML() {
   const res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
@@ -4848,7 +4848,33 @@ async function onLootAct(act, b) {
   }
 }
 // ==== ITEMPARSE END ====
-// Reordering encounters: hold the ⠿ grip and drag, the same as reordering characters in the lobby. The row itself
+// Hold-to-drag, for the Encounters list and the Notes tree: press on a row and either hold it a moment or start moving,
+// and it picks up (the pointer turns into a grabbing hand). A quick click still just clicks; the click that ends a drag
+// is swallowed so the row doesn't also open.
+const HOLD = (sel, ok, start) => { let H = null;
+  const clear = () => { if (H) clearTimeout(H.t); H = null; };
+  const go = () => { const h = H; H = null; clearTimeout(h.t); const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', sw, true); document.addEventListener('pointerup', () => setTimeout(() => document.removeEventListener('click', sw, true), 0), { once: true }); start(h.row, h.e); };
+  document.addEventListener('pointerdown', e => { clear(); if (e.button > 0 || e.pointerType === 'touch' || !e.target.closest || !ROOT || !ROOT.contains(e.target)) return; if (e.target.closest('input, textarea, select, [contenteditable=true]')) return; const row = e.target.closest(sel); if (!row || !ok(row)) return;
+    H = { row, e, x: e.clientX, y: e.clientY, t: setTimeout(() => H && go(), 230) }; });
+  document.addEventListener('pointermove', e => { if (H && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 6) { H.e = e; go(); } });
+  document.addEventListener('pointerup', clear); document.addEventListener('pointercancel', clear); };
+// Notes tree: the held page follows the pointer as a small label; the blue line (or highlight) shows where it'll land
+(() => { let ND = null;
+  const fake = (x, y) => ({ target: document.elementFromPoint(x, y) || document.body, clientX: x, clientY: y, preventDefault() {} });
+  HOLD('.dk-ntrow[data-drag]', () => true, (row, e) => { const p = pageById(row.dataset.drag); if (!p) return;
+    DRAG = p.id; row.classList.add('dragging'); ROOT.classList.add('dk-dragon'); document.body.classList.add('dk-ntdragging'); getSelection && getSelection().removeAllRanges();
+    const g = document.createElement('div'); g.className = 'dk-ntghost'; g.textContent = p.title || 'Untitled'; ROOT.appendChild(g);
+    ND = { g, x: e.clientX, y: e.clientY, raf: 0 }; move(); });
+  const move = () => { const d = ND; if (!d) return; d.raf = 0; d.g.style.transform = `translate(${d.x + 14}px, ${d.y - 12}px)`; onDragOver(fake(d.x, d.y));
+    const tr = $('.dk-notesv .dk-rail .dk-tree') || $('.dk-rail .dk-tree'); if (!tr) return; const b = tr.getBoundingClientRect();
+    if (d.y < b.top + 36 && tr.scrollTop > 0) { tr.scrollTop -= 8; d.raf = requestAnimationFrame(move); } else if (d.y > b.bottom - 36 && tr.scrollTop + tr.clientHeight < tr.scrollHeight) { tr.scrollTop += 8; d.raf = requestAnimationFrame(move); } };
+  document.addEventListener('pointermove', e => { if (!ND) return; e.preventDefault(); ND.x = e.clientX; ND.y = e.clientY; if (!ND.raf) ND.raf = requestAnimationFrame(move); }, { passive: false });
+  const end = (drop, e) => { if (!ND) return; const d = ND; ND = null; if (d.raf) cancelAnimationFrame(d.raf); d.g.remove(); document.body.classList.remove('dk-ntdragging');
+    if (drop) { dPend('Move'); onDrop(fake(e.clientX, e.clientY)); }
+    DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); $$('.dk-ntrow.drop-before, .dk-ntrow.drop-after, .dk-ntrow.drop-inside, .dk-ntdrop.on').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-inside', 'on')); };
+  document.addEventListener('pointerup', e => end(true, e)); document.addEventListener('pointercancel', e => end(false, e));
+  document.addEventListener('keydown', e => { if (ND && e.key === 'Escape') end(false, e); }); })();
+// Reordering encounters: hold a row and drag, the same as reordering characters in the lobby. The row itself
 // lifts and follows your pointer (an open encounter folds up while you carry it), the others slide out of the way, and
 // letting go drops it there — opening it back up if it was open.
 (() => { let RD = null;
@@ -4856,12 +4882,12 @@ async function onLootAct(act, b) {
   const slide = (rows, mutate) => { const before = new Map(rows.map(x => [x, x.getBoundingClientRect().top])); mutate();
     rows.forEach(x => { const dy = before.get(x) - x.getBoundingClientRect().top; if (!dy) return; x.style.transition = 'none'; x.style.transform = `translateY(${dy}px)`; requestAnimationFrame(() => { x.style.transition = 'transform .18s ease'; x.style.transform = ''; }); }); };
   const natTop = r => r.getBoundingClientRect().top - (RD ? RD.t : 0); // where the row sits without the drag offset
-  document.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.dk-tsgrip'); if (!g || e.button > 0) return; const r = g.closest('.dk-ts'), list = r && r.parentElement; if (!list) return; e.preventDefault();
+  HOLD('.dk-rail .dk-tsrow', () => S.sessions.length > 1, (g, e) => { const r = g.closest('.dk-ts'), list = r && r.parentElement; if (!list) return; getSelection && getSelection().removeAllRanges();
     const kids = r.querySelector(':scope > .dk-tkids'), y0 = r.getBoundingClientRect().top;
     // fold an open encounter while it's carried (the rows under it close the gap)
     if (kids) slide(rowsOf(list).filter(x => x !== r), () => { kids.style.display = 'none'; });
     r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
-    RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; try { g.setPointerCapture(e.pointerId); } catch (x) {} });
+    RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; RD.raf = requestAnimationFrame(step); });
   const place = () => { const d = RD, lr = d.list.getBoundingClientRect(), h = d.r.offsetHeight, want = Math.max(lr.top, Math.min(lr.bottom - h, d.y - d.dy)); d.t = 0; d.r.style.transform = ''; d.t = want - d.r.getBoundingClientRect().top; d.r.style.transform = `translateY(${d.t}px)`; return want; };
   const step = () => { const d = RD; if (!d) return; d.raf = 0; const want = place(), h = d.r.offsetHeight;
     const peers = rowsOf(d.list).filter(x => x !== d.r), mid = want + h / 2, tgt = peers.find(x => { const bb = x.getBoundingClientRect(); return mid < bb.top + bb.height / 2; }), last = peers[peers.length - 1];

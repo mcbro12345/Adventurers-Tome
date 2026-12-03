@@ -1933,7 +1933,7 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .dk-shade::before, .dk-shade::after { border-color: var(--line2) !important; }
 
 /* Reordering encounters: a ⠿ grip at the start of each row (always there on touch screens, on hover with a mouse) */
-.dk-tsgrip { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
+/* (the grip is gone: hold the row instead) */ .dk-tsgrip-old { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
 @media (hover: hover) { .dk-tsgrip { opacity: 0; transition: opacity .15s; } .dk-tsrow:hover .dk-tsgrip { opacity: 1; } .dk-tsgrip:hover { color: var(--ink); } }
 .dk-ts.dk-tslift { position: relative; z-index: 5; background: var(--card2); border-radius: 10px; outline: 1px solid var(--line); }
 .dk-ts.dk-tslift .dk-tsgrip { opacity: 1; cursor: grabbing; }
@@ -1956,3 +1956,9 @@ body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-sel
 }
 /* (Chrome-based browsers: the slim gold scrollbar, not the built-in thin one whose arrows get cut off by rounded corners) */
 @supports selector(::-webkit-scrollbar) { .dk-track { scrollbar-width: auto; scrollbar-color: auto; } }
+/* the creature card stays exactly where it is while the stat block beside it scrolls: it fits inside the area's padding
+   (18px top, 48px bottom), so reaching the end of the stat block never pushes it up */
+@media (min-width: 901px) { .dk[data-tab=sessions] .dk-sess > .dk-main .dk-track { top: 0; max-height: calc(100dvh - var(--toph, 66px) - 66px); } }
+/* hold-to-drag in Notes: a small label rides with the pointer, and the hand closes */
+.dk-ntghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; max-width: 240px; padding: 6px 12px; border-radius: 10px; background: var(--card2); color: var(--ink); border: 1px solid var(--gold); font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-select: none !important; }
