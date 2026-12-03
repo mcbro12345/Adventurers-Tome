@@ -1400,7 +1400,7 @@ function railHTML(cur) {
     const kids = open ? `<div class="dk-tkids">${s.groups.map(g => `${multi || g.list.length === 0 ? `<div class="dk-tg"><span>${esc(g.name)}</span><small>${g.list.length}</small></div>` : ''}${g.list.map(x => {
       const p = hpPct(x);
       return `<button class="dk-tc${x.iid === UI.sel ? ' on' : ''}${x.down ? ' down' : ''}" data-act="sel" data-sid="${s.id}" data-iid="${x.iid}">${tokenHTML(instC(x), 22)}<span class="dk-tcn">${esc(x.name)}${x.conc ? `<i class="dk-cdot" title="Concentrating">${ICON.conc}</i>` : ''}${(x.conds || []).length ? `<i class="dk-cn" title="${esc(x.conds.map(c => c.n).join(', '))}">${x.conds.length}</i>` : ''}</span><span class="dk-tch"><span>${x.hp}<small>/${x.max}</small></span><span class="dk-tbar"><i class="${hpCls(p)}" style="width:${p}%"></i></span></span></button>`; }).join('')}`).join('')}${all.length ? '' : '<p class="dk-tnone">No creatures yet</p>'}</div>` : '';
-    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow"><button class="dk-caret${open ? ' open' : ''}" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
+    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow"><button class="dk-caret${open ? ' open' : ''}" data-press="up" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-press="up" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
   }).join('');
   return `<div class="dk-railhd"><span>Encounters</span><button class="dk-btn sm gold" data-act="newsess">${ICON.plus} New</button><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div><div class="dk-tree" data-keep="tree">${tree || '<p class="dk-tnone">No encounters yet</p>'}</div>`;
 }
@@ -3055,7 +3055,7 @@ const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') +
 function snippet(p, q) { const t = pageText(p); if (!q) return esc(cut(t, 160)); const i = t.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(cut(t, 160)); const a = Math.max(0, i - 40); return (a ? '…' : '') + esc(t.slice(a, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length, i + q.length + 70)); }
 function treeHTML(pid, depth) {
   return kids(pid).map(p => { const ks = kids(p.id), open = !!UI.nopen[p.id];
-    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
+    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-press="up" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-press="up" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
 }
 function notesRailHTML() {
   const res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
@@ -3195,7 +3195,7 @@ function edAuto() {
     // encounters and loot items can be mentioned too
     if (LOOT.list == null && !LOOT.loading && BASE) lootLoad();
     const encs = S.sessions.filter(x => !q || String(x.title || '').toLowerCase().includes(q)).slice(0, 3).map(x => ({ id: x.id, kind: 's', label: x.title || 'Untitled encounter', sub: 'Encounter · ' + plural(x.groups.reduce((t, g) => t + g.list.length, 0), 'creature'), icon: ICON.swords || ICON.sword }));
-    const its = lootStuff().filter(e => e.kind === 'item' && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
+    const its = lootStuff().filter(e => (e.kind === 'item' || e.kind === 'named') && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
     items = (q ? items.slice(0, 5) : items.slice(0, 4)).concat(encs, its).slice(0, 11); }
   if (!items.length) { pop.hidden = true; AUTO = null; return; }
   AUTO = { kind, q: m[0], node: r.startContainer, off: r.startOffset, items, i: 0 };
@@ -3489,14 +3489,37 @@ async function notesRefsIn(d, mode = 'new') {
         if (!b && !par) b = (LOOT.list || []).find(e => e.kind === 'box' && String(e.name || '').trim().toLowerCase() === nm.toLowerCase());
         if (!b) b = await lootAdd({ kind: 'box', name: nm, note: '', qty: 0, box: par }); par = b.id; } return par; };
     for (const it of its) { if (!it || !it.name) continue; const bx = it.box || it.container || it.in; try {
-      const box = bx ? await boxFor(typeof bx === 'object' ? bx.name : bx) : null, f = { name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') };
-      const have = upd && it.id && lootById(it.id); if (have && have.kind === 'item') { Object.assign(have, f, box != null ? { box } : {}); await lootSave(have, it.name); l.set(it.id, have.id); ul++; continue; }
-      if (mode === 'update') continue; const e = await lootAdd(Object.assign({ kind: 'item' }, f, box != null ? { box } : {})); if (it.id) l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
+      const box = bx ? await boxFor(typeof bx === 'object' ? bx.name : bx) : null, row = await lootCatRow(it.name);
+      // (an item the rule books already have arrives as that item; only one they don't is homebrew)
+      const f = row ? { kind: 'named', name: row.n, qty: Math.max(1, N(it.qty) || 1), rarity: row.rar || String(it.rarity || ''), cat: row.cat }
+        : { kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') };
+      if (f.kind === 'item' && !f.item) f.item = { name: f.name, qty: 1, notes: String(it.notes || it.desc || ''), weight: 0 };
+      const have = upd && it.id && lootById(it.id); if (have && (have.kind === 'item' || have.kind === 'named')) { if (f.kind === 'named') delete have.item; Object.assign(have, f, box != null ? { box } : {}); await lootSave(have, it.name); l.set(it.id, have.id); ul++; continue; }
+      if (mode === 'update') continue; const e = await lootAdd(Object.assign({}, f, box != null ? { box } : {})); if (it.id) l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
   const said = [nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean), upd2 = [uc && plural(uc, 'creature'), us && plural(us, 'encounter'), ul && plural(ul, 'loot item')].filter(Boolean);
   if (said.length || upd2.length) toastInfo([said.length ? `Also brought in ${said.join(', ')} that the notes mention.` : '', upd2.length ? `Updated ${upd2.join(', ')}.` : ''].filter(Boolean).join(' '));
   return { c, s, l };
 }
 let IMPORTING = false;
+// Imported text that names an encounter, a creature or a loot item links to it, like an @ mention typed here: "@Name"
+// (the way a Markdown export writes mentions), or a [[Name]] link that isn't a page. Encounters win over items, items
+// over creatures; the longest name that fits is used.
+function impRefs(html) {
+  if (!/@|class="wl"/.test(html)) return html;
+  const T = []; const add = (n, a, id) => { n = String(n || '').trim(); if (n.length >= 2) T.push({ n, k: n.toLowerCase(), a, id }); };
+  S.sessions.forEach(x => add(x.title, 'data-sid', x.id)); (LOOT.list || []).filter(e => e.kind === 'item' || e.kind === 'named').forEach(e => add(e.name, 'data-lid', e.id));
+  Object.values(S.creatures).forEach(c => add(c.name, 'data-cid', c.id)); (DATA.monsters || []).forEach(c => add(c.name, 'data-cid', c.id));
+  if (!T.length) return html; const seen = new Set(), L = T.filter(t => !seen.has(t.k) && seen.add(t.k)).sort((a, b) => b.n.length - a.n.length);
+  const mk = (doc, t, txt) => { const el = doc.createElement('span'); el.className = 'mn'; el.setAttribute(t.a, t.id); el.textContent = txt || t.n; return el; };
+  const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html'), body = doc.body;
+  body.querySelectorAll('a.wl[data-title]').forEach(a => { const k = (a.getAttribute('data-title') || '').trim().toLowerCase(), t = L.find(x => x.k === k); if (t) a.replaceWith(mk(doc, t, a.textContent)); });
+  const w = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes('@') && !n.parentElement.closest('a, span.mn, code, pre')) nodes.push(n);
+  nodes.forEach(n => { const v = n.nodeValue, low = v.toLowerCase(), frag = doc.createDocumentFragment(); let i = 0, last = 0;
+    while ((i = v.indexOf('@', i)) >= 0) { const t = L.find(x => low.startsWith(x.k, i + 1) && !/[\w'’]/.test(v.charAt(i + 1 + x.n.length) || ' '));
+      if (t) { frag.append(v.slice(last, i), mk(doc, t, v.substr(i + 1, t.n.length))); i += 1 + t.n.length; last = i; } else i++; }
+    if (last) { frag.append(v.slice(last)); n.replaceWith(frag); } });
+  return body.innerHTML;
+}
 const impSaid = (made, plan, from = '') => [made.length ? `Imported ${plural(made.length, 'page')}${from}` : '', plan.upd.length ? `${made.length ? 'updated' : 'Updated'} ${plural(plan.upd.length, 'page')}${made.length ? '' : from}` : ''].filter(Boolean).join(', ') || 'Nothing to import';
 async function commitImport(plan) {
   const idOf = new Map(), made = []; let failed = 0;
@@ -3526,7 +3549,7 @@ async function commitImport(plan) {
       reps.forEach(([a, b]) => { h = h.split(a).join(b); });
       h = clean(h); // (puts every link's class and name in the same order, so the next step finds them all)
       h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const x = t.replace(/&amp;/g, '&').toLowerCase(), id = titleMap.get(x) || (pageByTitle(x) || {}).id; return id ? `<a class="wl" data-page="${id}">` : m; });
-      const np = pageById(p._id); np.html = clean(h) || '<p></p>';
+      const np = pageById(p._id); np.html = clean(impRefs(clean(h))) || '<p></p>';
     }
   }
   made.concat(plan.upd).forEach(p => nSave(p)); const root = made.find(p => !p.parent) || plan.upd[0]; if (root) { UI.np = root.id; UI.nopen[root.id] = true; }
@@ -3565,7 +3588,7 @@ async function notesRefs(pages) {
   const creatures = {}; cids.forEach(id => { if (S.creatures[id]) creatures[id] = clone(S.creatures[id]); });
   const lids = ids(/data-lid="([^"]+)"/g); if (lids.length && LOOT.list == null && BASE) await lootLoad();
   const boxPath = e => { const out = []; let b = e.box && lootById(e.box); while (b && out.length < 4) { out.unshift(b.name || 'Container'); b = b.box && lootById(b.box); } return out.join(' > '); };
-  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => Object.assign({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }, e.box ? { box: boxPath(e) } : {}));
+  const items = lids.map(id => lootById(id)).filter(e => e && (e.kind === 'item' || e.kind === 'named')).map(e => Object.assign({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.kind === 'item' ? e.item || null : null }, e.kind === 'named' ? { kind: 'named' } : {}, e.box ? { box: boxPath(e) } : {}));
   return { creatures, encounters, items };
 }
 async function exportNotes(kind) {
@@ -3721,7 +3744,7 @@ async function commitLk(plan) {
   for (const p of plan.pages) { if (!idOf.has(p.key)) continue;
     const np = pageById(idOf.get(p.key)); let h = p.html.replace(/<a class="wl" data-lkid="([^"]+)">/g, (m, id) => byLk.get(id) ? `<a class="wl" data-page="${byLk.get(id)}">` : '<a class="wl">');
     h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.concat(plan.upd).filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
-    np.html = clean(h) || '<p></p>';
+    np.html = clean(impRefs(clean(h))) || '<p></p>';
     if (np.map) np.map.pins.forEach(pin => { if (pin.lkuri && byLk.get(pin.lkuri)) pin.page = byLk.get(pin.lkuri); delete pin.lkuri; });
   }
   made.concat(plan.upd).forEach(p => nSave(p)); const first = made.find(p => !p.parent) || plan.upd[0]; if (first) { UI.np = first.id; }
@@ -4773,6 +4796,13 @@ function lootCoinsModal(e) {
     const name = String(($('#dk-lc-n') || {}).value || '').trim().slice(0, 80) || 'Coins'; closeModal(true);
     if (e) { e.coins = coins; e.name = name; lootSave(e, 'the coins'); } else runOk(() => lootAdd({ kind: 'coins', name, coins })); };
 }
+// the rule books' items by name (weapons, armor, gear, magic items): an imported item with one of these names is that
+// item, not homebrew
+let LCAT = null;
+async function lootCatRow(name) { if (!LCAT) { await deskDND(); const D = window.DND || {}; LCAT = new Map();
+    (D.magic || []).forEach(m => LCAT.set(String(m[0]).toLowerCase(), { n: m[0], cat: (HB_TYPES.find(x => x[0] === m[2]) || [, cap(m[2] || 'magic item')])[1], rar: m[3] || '' }));
+    (D.weapons || []).forEach(w => LCAT.set(String(w[0]).toLowerCase(), { n: w[0], cat: 'Weapon', rar: '' })); (D.armor || []).forEach(a => LCAT.set(String(a[0]).toLowerCase(), { n: a[0], cat: 'Armor', rar: '' })); (D.gear || []).forEach(g => LCAT.has(String(g[0]).toLowerCase()) || LCAT.set(String(g[0]).toLowerCase(), { n: g[0], cat: 'Gear', rar: '' })); }
+  const k = String(name || '').trim().toLowerCase(); return LCAT.get(k) || LCAT.get(k.replace(/\s*\(\d+\)$/, '')) || null; }
 function lootCatalog() {
   openModal(`<h2>Add an item</h2><p class="dk-hint">Weapons, armor, gear and magic items from the rule books. They arrive on the sheet with their full rules.</p><input class="dk-f" id="dk-lcq" type="search" placeholder="Search items…" aria-label="Search items"><div class="dk-lcat" id="dk-lcl"><p class="dk-hint">Loading the item lists…</p></div><div class="dk-acts"><button class="dk-btn" data-act="close">Done</button></div>`, { wide: true });
   deskDND().then(() => { const D = window.DND || {}, rows = [];
@@ -4905,7 +4935,7 @@ const HOLD = (sel, ok, start) => { let H = null;
   const clear = () => { if (H) clearTimeout(H.t); H = null; };
   const go = () => { const h = H; H = null; clearTimeout(h.t);
     // (the list may have been redrawn since the press: pick up the row that's under the press now)
-    if (!h.row.isConnected) { const el = document.elementFromPoint(h.x, h.y), r2 = el && el.closest && el.closest(sel); if (!r2 || !ok(r2)) return; h.row = r2; } const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', sw, true); document.addEventListener('pointerup', () => setTimeout(() => document.removeEventListener('click', sw, true), 0), { once: true }); start(h.row, h.e); };
+    if (!h.row.isConnected) { const el = document.elementFromPoint(h.x, h.y), r2 = el && el.closest && el.closest(sel); if (!r2 || !ok(r2)) return; h.row = r2; } const sw = ev => { ev.stopImmediatePropagation(); ev.preventDefault(); }; window.addEventListener('click', sw, true); window.addEventListener('pointerup', () => setTimeout(() => window.removeEventListener('click', sw, true), 0), { once: true, capture: true }); start(h.row, h.e); };
   document.addEventListener('pointerdown', e => { clear(); if (e.button > 0 || e.pointerType === 'touch' || !e.target.closest || !ROOT || !ROOT.contains(e.target)) return; if (e.target.closest('input, textarea, select, [contenteditable=true]')) return; const row = e.target.closest(sel); if (!row || !ok(row)) return;
     H = { row, e, x: e.clientX, y: e.clientY, t: setTimeout(() => H && go(), 230) }; });
   document.addEventListener('pointermove', e => { if (H && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 6) { H.e = e; go(); } });

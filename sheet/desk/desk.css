@@ -1968,3 +1968,6 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 /* the carried encounter is a solid card with a gold edge (nothing shows through it), like a carried card in the lobby */
 .dk-rail .dk-ts.dk-tslift { background: var(--card) !important; border: 1px solid var(--gold) !important; border-radius: 12px; outline: none !important; box-shadow: 0 8px 22px rgba(0,0,0,.28); opacity: 1 !important; }
 .dk-rail .dk-ts.dk-tslift .dk-tsrow { background: transparent !important; }
+/* Desk windows scroll as a whole under their title bar: the scrollbar starts below the bar, so it never runs into the
+   window's rounded top corner (and ends short of the bottom one) */
+@supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mcard::-webkit-scrollbar-track:vertical { margin-top: 52px; margin-bottom: 12px; } }

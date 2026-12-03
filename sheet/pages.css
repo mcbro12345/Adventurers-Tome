@@ -3415,7 +3415,10 @@ html.pgpill-on .pgp { transition: opacity .18s ease, visibility 0s linear 0s; }
 html.pgpill-on:has(.hub-modal.on, #modal.open, .modal-bg.open, .pg-out, .ptyask-bg, .wizard.open, .ha-sheet, .pg-crop, #pg-msg .pgm-card) .pgp { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s ease, visibility 0s linear .15s; }
 
 /* pop-ups on a phone: scrolling stops dead at the ends instead of bouncing or carrying on into the page */
-:is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
+/* (touch screens only: with a mouse it also stopped the wheel from passing from a box that can't scroll to the window
+   around it, so some windows wouldn't scroll at all) */
+@media (pointer: coarse), (hover: none) { :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; } }
+html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
 /* phone lobby rows sit on whole pixels (rounded line heights) and are always positioned, so opening a ⋯ menu doesn't
    nudge a row (or everything under it) by a fraction of a pixel as the menu lifts it above its neighbours */
 :where(body.hubbody) .hub-list :is(.hr, .hc) { position: relative; }

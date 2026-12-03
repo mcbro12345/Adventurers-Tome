@@ -903,6 +903,10 @@ function casterInfo(c) {
 }
 
 // Damage multiplier for a creature taking damage of a type: 0 immune, .5 resistant, 2 vulnerable.
+// Damage-type lists for a creature's HP box, the same as a character sheet's: bludgeoning, piercing and slashing also
+// come as "(magical)", and the types it's immune to, resists or is vulnerable to are marked in the list.
+function deskDmgOpts(c, sel) { const tag = (t, mg) => { const m = c ? dmgMult(c, t, mg) : 1; const k = m === 0 ? 'imm' : m === 2 ? 'vul' : m === .5 ? 'res' : ''; return k ? ` data-tag="${k}" title="${k === 'imm' ? 'immune' : k === 'res' ? 'resistant' : 'vulnerable'}"` : ''; }, nm = d => d[0].toUpperCase() + d.slice(1);
+  return `<option value="">Any</option>` + DTYPES.map(d => `<option value="${d}"${sel === d ? ' selected' : ''}${tag(d, false)}>${nm(d)}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(d) ? `<option value="${d} (magical)"${sel === d + ' (magical)' ? ' selected' : ''}${tag(d, true)}>${nm(d)} (magical)</option>` : '')).join(''); }
 function dmgMult(c, type, magical) {
   if (!c || !type) return 1;
   const t = type.toLowerCase();
@@ -1622,7 +1626,11 @@ function paintDice() {
 }
 // Repaints the open page, keeping scroll positions and the field being typed in.
 let PAINTING = false, PAINT_AGAIN = false;
+// while a row is being carried (Encounters, Notes) the page isn't redrawn under it; it catches up when it's let go
+let DRAG_LOCK = false, DRAG_MISSED = false;
+const dragLock = on => { DRAG_LOCK = on; if (!on && DRAG_MISSED) { DRAG_MISSED = false; setTimeout(paint, 0); } };
 function paint() {
+  if (DRAG_LOCK) { DRAG_MISSED = true; return; }
   try { edFlush(); } catch (e) {}
   if (!ROOT) return; const pg = $('.dk-page'); if (!pg) return;
   if (PAINTING) { if (!PAINT_AGAIN) { PAINT_AGAIN = true; setTimeout(() => { PAINT_AGAIN = false; paint(); }, 0); } return; }
@@ -1657,9 +1665,9 @@ function sessionsHTML() {
   const s = curSession();
   if (s && UI.sel && !sessionInsts(s).some(x => x.iid === UI.sel)) UI.sel = '';
   const sel = UI.sel ? findInst(UI.sel) : null;
-  return `<div class="dk-sess">
+  return `<div class="dk-sess" style="--srw:${nrW('srw')}px">
     <div class="dk-scrim" data-act="tree"></div>
-    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav>
+    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav><div class="dk-nsplit" data-w="srw" role="separator" aria-orientation="vertical" aria-label="Encounter list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="smain-${s ? s.id : ''}-${UI.sel || ''}-${UI.sv || ''}">${s ? `${phoneBar(s, sel)}${sel ? detailHTML(sel, s) : overviewHTML(s)}` : emptyHTML()}</main></div>`;
 }
 function emptyHTML() {
@@ -1671,7 +1679,7 @@ function railHTML(cur) {
     const kids = open ? `<div class="dk-tkids">${s.groups.map(g => `${multi || g.list.length === 0 ? `<div class="dk-tg"><span>${esc(g.name)}</span><small>${g.list.length}</small></div>` : ''}${g.list.map(x => {
       const p = hpPct(x);
       return `<button class="dk-tc${x.iid === UI.sel ? ' on' : ''}${x.down ? ' down' : ''}" data-act="sel" data-sid="${s.id}" data-iid="${x.iid}">${tokenHTML(instC(x), 22)}<span class="dk-tcn">${esc(x.name)}${x.conc ? `<i class="dk-cdot" title="Concentrating">${ICON.conc}</i>` : ''}${(x.conds || []).length ? `<i class="dk-cn" title="${esc(x.conds.map(c => c.n).join(', '))}">${x.conds.length}</i>` : ''}</span><span class="dk-tch"><span>${x.hp}<small>/${x.max}</small></span><span class="dk-tbar"><i class="${hpCls(p)}" style="width:${p}%"></i></span></span></button>`; }).join('')}`).join('')}${all.length ? '' : '<p class="dk-tnone">No creatures yet</p>'}</div>` : '';
-    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow">${S.sessions.length > 1 ? '<span class="dk-tsgrip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>' : ''}<button class="dk-caret${open ? ' open' : ''}" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
+    return `<div class="dk-ts${s === cur ? ' cur' : ''}" data-sid="${s.id}"><div class="dk-tsrow"><button class="dk-caret${open ? ' open' : ''}" data-press="up" data-act="toggle" data-sid="${s.id}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(s.title)}">${ICON.caret}</button><button class="dk-tsn" data-press="up" data-act="opensess" data-sid="${s.id}" title="${esc(plural(all.length, 'creature'))}"><b>${esc(s.title)}</b>${all.filter(x => x.down).length ? `<i class="dk-tsdn" title="${all.filter(x => x.down).length} down">${all.filter(x => x.down).length} down</i>` : ''}<i class="dk-tscnt" aria-label="${esc(plural(all.length, 'creature'))}">${all.length}</i></button></div>${kids}</div>`;
   }).join('');
   return `<div class="dk-railhd"><span>Encounters</span><button class="dk-btn sm gold" data-act="newsess">${ICON.plus} New</button><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div><div class="dk-tree" data-keep="tree">${tree || '<p class="dk-tnone">No encounters yet</p>'}</div>`;
 }
@@ -1720,7 +1728,7 @@ function cardHTML(x) {
   return `<article class="dk-ccard dk-comp2${x.down ? ' down' : ''}" data-iid="${x.iid}">
     <div class="dk-ch2"><button class="dk-chtok" data-act="sel" data-iid="${x.iid}" aria-label="Open ${esc(x.name)}">${tokenHTML(c, 46, 'dk-cctok')}</button><button class="dk-chname" data-act="sel" data-iid="${x.iid}"><b class="dk-cname">${esc(x.name)}</b><span class="dk-ctags">${c ? tags.map(t => `<span class="dk-tag">${esc(t)}</span>`).join('') : '<span class="dk-tag bad">stat block missing</span>'}${CTX.party && inTurn(x.iid) ? '<span class="dk-tag to">Turn order</span>' : ''}</span></button>${econMini(x)}</div>
     <div class="dk-cstat2"><div class="dk-chp2" data-hpflash="${x.iid}"><div class="dk-chp-ring" title="${x.hp} of ${x.max} HP${N(x.temp) ? ' (+' + x.temp + ' temporary)' : ''}"><span class="dk-ring">${hpRing(x)}</span><span class="dk-chp-c"><b class="${p <= 35 ? 'low' : ''}">${x.hp}</b>${N(x.temp) ? `<em>+${x.temp}</em>` : ''}<small>of ${x.max}</small></span></div>
-      <div class="dk-chp-side"><select class="dk-f dk-qtype sel-dmg" data-qt="${x.iid}" aria-label="Damage type for ${esc(x.name)} (resistances and immunities apply)" title="Damage type: its resistances and immunities apply"><option value="">Any</option>${DTYPES.map(d => `<option value="${d}"${QTYPE[x.iid] === d ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(d) ? `<option value="${d} (magical)"${QTYPE[x.iid] === d + ' (magical)' ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)} (magical)</option>` : '')).join('')}</select><input class="dk-f" id="dk-q-${x.iid}" data-q="${x.iid}" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount for ${esc(x.name)}">
+      <div class="dk-chp-side"><select class="dk-f dk-qtype sel-dmg" data-qt="${x.iid}" aria-label="Damage type for ${esc(x.name)} (resistances and immunities apply)" title="Damage type: its resistances and immunities apply">${deskDmgOpts(instC(x), QTYPE[x.iid] || '')}</select><input class="dk-f" id="dk-q-${x.iid}" data-q="${x.iid}" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount for ${esc(x.name)}">
         <div class="dk-chp-btns"><button class="dk-hpi dmg sm" data-act="qdmg" data-iid="${x.iid}" title="Damage" aria-label="Damage ${esc(x.name)}">${ICON.hpDmg}</button><button class="dk-hpi heal sm" data-act="qheal" data-iid="${x.iid}" title="Heal" aria-label="Heal ${esc(x.name)}">${ICON.hpHeal}</button><button class="dk-hpi tmp sm" data-act="qtemp" data-iid="${x.iid}" title="Temporary HP (they don’t stack — the higher stays)" aria-label="Temporary HP for ${esc(x.name)}">${ICON.hpTemp}</button></div></div></div>
       <div class="dk-csts"><span class="dk-cst"><small>AC</small><b>${x.ac}</b></span><span class="dk-cst wide" title="${esc(c ? c.speed || '' : '')}"><small>Speed</small><b>${c ? speedFt(c) + ' ft' : '—'}</b>${sp.length > 1 ? `<i>${esc(sp.slice(1).map(z => z.replace(/\s*ft\.?/i, '')).join(' · '))}</i>` : ''}</span></div></div>
     ${chips ? `<div class="dk-ccfoot">${chips}</div>` : ''}
@@ -1742,9 +1750,9 @@ function detailHTML(x, s) {
       <div class="dk-ringw"><div class="dk-ring">${hpRing(x)}</div>
         <div class="dk-ringc"><div class="dk-ringcur"><input class="dk-hpcur ${hpCls(p)}" id="dk-hp-${x.iid}" data-ch="hp" data-iid="${x.iid}" value="${x.hp}" inputmode="numeric" aria-label="Current HP">${N(x.temp) ? `<span class="dk-tmpb" title="Temporary hit points">+${x.temp}</span>` : ''}</div>
           <div class="dk-ringmax">of <input class="dk-hpmax" id="dk-mx-${x.iid}" data-ch="max" data-iid="${x.iid}" value="${x.max}" inputmode="numeric" aria-label="Max HP"></div></div></div>
-      <div class="dk-hpside"><div class="dk-hpamt"><select class="dk-f dk-hpsel sel-dmg" id="dk-hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: its resistances and immunities apply"><option value="">Any</option>${DTYPES.map(d => `<option value="${d}">${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select><input class="dk-f" id="dk-hpAmt" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount"></div>
+      <div class="dk-hpside"><div class="dk-hpamt"><select class="dk-f dk-hpsel sel-dmg" id="dk-hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: its resistances and immunities apply">${deskDmgOpts(c, '')}</select><input class="dk-f" id="dk-hpAmt" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount"></div>
         <div class="dk-hpib"><button class="dk-hpi dmg" data-act="hpdmg" data-iid="${x.iid}" title="Damage" aria-label="Damage">${ICON.hpDmg}</button><button class="dk-hpi heal" data-act="hpheal" data-iid="${x.iid}" title="Heal" aria-label="Heal">${ICON.hpHeal}</button><button class="dk-hpi tmp" data-act="hptemp" data-iid="${x.iid}" title="Temporary HP (the higher stays)" aria-label="Temporary HP">${ICON.hpTemp}</button></div>
-        <label class="dk-chk dk-hpmag"><input type="checkbox" id="dk-hpMagic"> Magical damage</label></div>
+</div>
     </div>
     <div class="dk-tiles"><label class="dk-tile"><span class="dk-lbl">AC</span><input class="dk-tin" id="dk-ac-${x.iid}" data-ch="ac" data-iid="${x.iid}" value="${x.ac}" inputmode="numeric" aria-label="Armor class"></label>
       <button class="dk-tile" data-act="init" title="Roll initiative"><span class="dk-lbl">Initiative</span><b>${c ? sg(cInit(c)) : '—'}</b></button>
@@ -2186,7 +2194,7 @@ async function onClick(e) {
     case 'rest': restInst(x); save(); paint(); return toastInfo(`${esc(x.name)} is fresh: full HP, conditions cleared, every use back.`);
     case 'movegrp': { const g = groupOf(iid), to = g.s.groups.find(z => z.id === b.dataset.gid); g.g.list = g.g.list.filter(z => z !== x); to.list.push(x); save(); paint(); return; }
     case 'rm': return confirmBox(`Remove <b>${esc(x.name)}</b> from this encounter?`, 'Remove', () => { const g = groupOf(iid); g.g.list = g.g.list.filter(z => z !== x); sessionInsts(g.s).forEach(z => { if (z.tg === iid) z.tg = ''; }); if (CTX.party && inTurn(iid)) { const t = toRead(); t.rows = t.rows.filter(r => r.desk !== iid); toWrite(t); } UI.sel = ''; save(); paint(); }, true);
-    case 'hpdmg': case 'hpheal': case 'hptemp': { const amt = hpAmt($('#dk-hpAmt').value).n; if (!amt) { $('#dk-hpAmt').focus(); return; } if (act === 'hpdmg') { const t = $('#dk-hpType').value; if (t) applyParts(x, [{ total: amt, type: t }], $('#dk-hpMagic').checked); else applyDamage(x, amt); } else if (act === 'hpheal') heal(x, amt); else setTemp(x, amt); return; }
+    case 'hpdmg': case 'hpheal': case 'hptemp': { const amt = hpAmt($('#dk-hpAmt').value).n; if (!amt) { $('#dk-hpAmt').focus(); return; } if (act === 'hpdmg') { const t0 = $('#dk-hpType').value, mg = /\(magical\)/.test(t0), t = t0.replace(/\s*\(magical\)/, ''); if (t) applyParts(x, [{ total: amt, type: t }], mg); else applyDamage(x, amt); } else if (act === 'hpheal') heal(x, amt); else setTemp(x, amt); return; }
     case 'econ': { const t = turnOf(x), k = b.dataset.k; t[k] = t[k] ? 0 : 1; save(); return paint(); }
     case 'move': { const t = turnOf(x); t.mv = Math.min(moveMax(x), N(t.mv) + N(b.dataset.f)); save(); return paint(); }
     case 'dash': { const t = turnOf(x); if (!t.dash) { t.dash = 1; useEcon(x, 'a', 'Dash'); } else t.dash = 0; save(); return paint(); }
@@ -2364,12 +2372,12 @@ function mount(root, ctx) {
   // each top-bar button stays lit while the window it opened is up
   try { let q = 0; const mo = new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; litTop(); }); }); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); LISTEN.push([{ removeEventListener: () => mo.disconnect() }, 'x', null]); } catch (e) {}
   try { const top = root.querySelector('.dk-top'), setH = () => root.style.setProperty('--toph', Math.round(top.getBoundingClientRect().height) + 'px'); setH(); if (window.ResizeObserver) { const ro = new ResizeObserver(setH); ro.observe(top); LISTEN.push([{ removeEventListener: () => ro.disconnect() }, 'x', null]); } } catch (e) {}
-  on(root, 'click', onClick); on(root, 'dblclick', e => { if (e.target.closest && e.target.closest('.dk-nsplit')) { UI.nrw = 0; saveUI(); try { localStorage.removeItem(NRW_K); } catch (x) {} nrSet(NRW0); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
+  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); /* (clicking a page link or a mention in notes opens it without selecting text) */ on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; UI[k] = 0; saveUI(); try { localStorage.removeItem('pg-desk-' + k); } catch (x) {} nrSet(NRW0, false, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
   on(root, 'mouseover', onNotesOver); on(root, 'contextmenu', e => { if (!sCtx(e) && !lootCtx(e)) nCtx(e); }); on(root, 'pointerdown', ctxLongPress); on(root, 'pointermove', ctxLongMove); on(root, 'pointerup', ctxLongEnd); on(root, 'pointercancel', ctxLongEnd);
-  root.addEventListener('click', e => { if (LP && LP.fired) { const own = LP.row.contains(e.target); LP = null; if (own) { e.preventDefault(); e.stopPropagation(); } } }, true); // (the tap that ends a long press doesn't also open the row) on(window, 'beforeunload', notesLeave); on(window, 'pagehide', notesLeave); on(document, 'visibilitychange', () => { if (document.hidden) notesLeave(); else notesRefresh(); });
+  root.addEventListener('click', e => { if (LP && LP.fired) { const own = LP.row.contains(e.target); LP = null; if (own) { e.preventDefault(); e.stopPropagation(); } } }, true); /* (the tap that ends a long press doesn't also open the row) */ on(window, 'beforeunload', notesLeave); on(window, 'pagehide', notesLeave); on(document, 'visibilitychange', () => { if (document.hidden) notesLeave(); else notesRefresh(); });
   on(document, 'keydown', onKey); on(document, 'mousedown', onDocDown); on(document, 'touchstart', onDocDown, { passive: true });
   on(window, 'message', onR20Msg); on(document, 'visibilitychange', onVis); on(window, 'storage', onStorage);
   setTimeout(r20Hello, 400);
@@ -3326,7 +3334,7 @@ const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') +
 function snippet(p, q) { const t = pageText(p); if (!q) return esc(cut(t, 160)); const i = t.toLowerCase().indexOf(q.toLowerCase()); if (i < 0) return esc(cut(t, 160)); const a = Math.max(0, i - 40); return (a ? '…' : '') + esc(t.slice(a, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length, i + q.length + 70)); }
 function treeHTML(pid, depth) {
   return kids(pid).map(p => { const ks = kids(p.id), open = !!UI.nopen[p.id];
-    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" draggable="true" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
+    return `<div class="dk-nt" data-nid="${p.id}"><div class="dk-ntrow${p.id === UI.np ? ' on' : ''}" data-drag="${p.id}" style="--d:${depth}">${ks.length ? `<button class="dk-caret${open ? ' open' : ''}" data-press="up" data-act="ntoggle" data-id="${p.id}" aria-label="${open ? 'Collapse' : 'Expand'}">${ICON.caret}</button>` : '<span class="dk-ntsp"></span>'}<button class="dk-ntn" data-press="up" data-act="nopen" data-id="${p.id}">${nIcon(p.type, '', p.color)}<span>${esc(p.title)}</span>${p.fav ? '<i class="dk-star">★</i>' : ''}</button></div>${ks.length && open ? treeHTML(p.id, depth + 1) : ''}</div>`; }).join('');
 }
 function notesRailHTML() {
   const res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
@@ -3466,7 +3474,7 @@ function edAuto() {
     // encounters and loot items can be mentioned too
     if (LOOT.list == null && !LOOT.loading && BASE) lootLoad();
     const encs = S.sessions.filter(x => !q || String(x.title || '').toLowerCase().includes(q)).slice(0, 3).map(x => ({ id: x.id, kind: 's', label: x.title || 'Untitled encounter', sub: 'Encounter · ' + plural(x.groups.reduce((t, g) => t + g.list.length, 0), 'creature'), icon: ICON.swords || ICON.sword }));
-    const its = lootStuff().filter(e => e.kind === 'item' && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
+    const its = lootStuff().filter(e => (e.kind === 'item' || e.kind === 'named') && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
     items = (q ? items.slice(0, 5) : items.slice(0, 4)).concat(encs, its).slice(0, 11); }
   if (!items.length) { pop.hidden = true; AUTO = null; return; }
   AUTO = { kind, q: m[0], node: r.startContainer, off: r.startOffset, items, i: 0 };
@@ -3530,16 +3538,17 @@ function movePage(id, parent, at) {
 // the divider between the page list and the page: drag it (or arrow keys); the width is remembered on this device
 const NRW0 = 290, nrClamp = w => Math.round(Math.max(180, Math.min(w, Math.min(640, innerWidth - 420))));
 // The notes list's width is kept on this device (for every party and the Desk on its own), not per account or party
-const NRW_K = 'pg-desk-nrw', nrSaved = () => { try { return N(localStorage.getItem(NRW_K)); } catch (e) { return 0; } };
-const nrW = () => nrClamp(nrSaved() || N(UI.nrw) || NRW0);
-function nrSet(w, keep) { const v = $('.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--nrw', w + 'px'); if (keep) { UI.nrw = w; saveUI(); try { localStorage.setItem(NRW_K, String(w)); } catch (e) {} } return w; }
+const NRW_K = 'pg-desk-nrw', nrSaved = (k = 'nrw') => { try { return N(localStorage.getItem('pg-desk-' + k)); } catch (e) { return 0; } };
+const nrW = (k = 'nrw') => nrClamp(nrSaved(k) || N(UI[k]) || NRW0);
+// (the Encounters list — 'srw' — sizes the same way as the notes list)
+function nrSet(w, keep, k = 'nrw') { const v = $(k === 'srw' ? '.dk-sess:not(.dk-notesv)' : '.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--' + k, w + 'px'); if (keep) { UI[k] = w; saveUI(); try { localStorage.setItem('pg-desk-' + k, String(w)); } catch (e) {} } return w; }
 function nrDrag(e) {
   const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp || e.button > 0) return; e.preventDefault();
-  const cx0 = e.clientX, w0 = nrW(); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
-  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true); };
+  const k = sp.dataset.w || 'nrw', cx0 = e.clientX, w0 = nrW(k); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
+  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0, false, k); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true, k); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
-function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); nrSet(nrW() + d, true); return true; }
+function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); const k = sp.dataset.w || 'nrw'; nrSet(nrW(k) + d, true, k); return true; }
 
 // the [[ / @ menu follows the caret: moving it away (arrow keys, a click) closes or updates the menu
 document.addEventListener('selectionchange', () => { if (!AUTO) return; const r = selRange(); if (!r || r.startContainer !== AUTO.node || r.startOffset !== AUTO.off) edAuto(); });
@@ -3693,7 +3702,30 @@ function findImg(src, dir, images, byBase) {
   for (const t of tries) { const norm = t.split('/').reduce((a, x) => { if (x === '..') a.pop(); else if (x && x !== '.') a.push(x); return a; }, []).join('/'); if (images.has(norm)) return images.get(norm); }
   return byBase.get(s.split('/').pop().toLowerCase()) || null;
 }
+// Which imported pages are ones this desk already has: a backup page by its id, a LegendKeeper page by its LegendKeeper
+// id, and otherwise the same name under the same parent (a page whose parent is new is new too). key -> existing page id.
+function importMatch(plan) {
+  const by = new Map(plan.pages.map(p => [p.key, p])), out = new Map(), taken = new Set(), seen = new Set(), all = pagesList();
+  const lkOf = new Map(all.filter(x => x.lk && x.lk.id).map(x => [x.lk.id, x.id]));
+  const m = p => { if (out.has(p.key) || seen.has(p.key)) return out.get(p.key) || ''; seen.add(p.key);
+    let id = ''; if (plan.backup && pageById(p.key)) id = p.key; else if (p.lkid && lkOf.has(p.lkid)) id = lkOf.get(p.lkid);
+    if (!id) { const par = p.parentKey && by.has(p.parentKey) ? m(by.get(p.parentKey)) : ''; if (!(p.parentKey && by.has(p.parentKey) && !par)) { const t = String(p.title || '').trim().toLowerCase();
+      const hit = all.find(x => !taken.has(x.id) && (x.parent || '') === par && String(x.title || '').trim().toLowerCase() === t); if (hit) id = hit.id; } }
+    if (id && taken.has(id)) id = ''; if (id) { taken.add(id); out.set(p.key, id); } return id; };
+  plan.pages.forEach(m); return out;
+}
+// Makes an imported page, or (when updating) writes it over the page it matches: the content, tags, fields and names
+// change; where the page sits in the tree, its pin and its id stay. Returns null for a new page in "only update" mode.
+function impPage(plan, key, o) {
+  const ex = plan.mode !== 'new' && plan.match && plan.match.get(key) ? pageById(plan.match.get(key)) : null;
+  if (ex) { if (!plan.undo.has(ex.id)) plan.undo.set(ex.id, clone(ex)); ['title', 'type', 'tags', 'props', 'aliases', 'html', 'map', 'xprops', 'color', 'lk'].forEach(k => { if (o[k] !== undefined) ex[k] = o[k]; });
+    if (!o.map && ex.map && plan.backup) delete ex.map; plan.upd.push(ex); return ex; }
+  if (plan.mode === 'update') return null;
+  return newPage(o);
+}
+const impUndo = plan => { (plan.undo || new Map()).forEach((v, id) => { NT.pages[id] = v; }); };
 function importPreview(plan, label) {
+  plan.match = importMatch(plan); plan.mode = 'new'; plan.upd = []; plan.undo = new Map(); const nm = plan.match.size;
   const n = plan.pages.length, P = {}; plan.pages.forEach(p => { (P[p.parentKey || ''] = P[p.parentKey || ''] || []).push(p); });
   const tree = (k, d) => (P[k] || []).slice(0, 60).map(p => `<div class="dk-ipt" style="--d:${d}">${nIcon(p.type || 'blank', '', p.color)} ${esc(p.title)}${p.tags && p.tags.length ? ` <small>#${esc(p.tags.slice(0, 3).join(' #'))}</small>` : ''}</div>${d < 6 ? tree(p.key, d + 1) : ''}`).join('');
   openModal(`<h2>Import ${esc(label)}</h2>
@@ -3702,37 +3734,82 @@ function importPreview(plan, label) {
     ${plan.unresolved.length ? `<details><summary class="dk-hint">Links that don’t point to a page yet (they stay as links; clicking one makes the page)</summary><p class="dk-hint">${esc(plan.unresolved.slice(0, 40).join(', '))}${plan.unresolved.length > 40 ? '…' : ''}</p></details>` : ''}
     ${plan.missing.length ? `<details><summary class="dk-hint">Pictures that weren’t in the upload</summary><p class="dk-hint">${esc(plan.missing.slice(0, 30).join(', '))}</p></details>` : ''}
     ${plan.lk ? `<p class="dk-hint">Names, aliases, tags, icon colours, the page tree and its order come across exactly. ${plan.stats.maps ? 'Map pictures aren’t inside a .lk file — open each map page and upload its picture; the pins are already placed. ' : ''}${plan.stats.media ? 'Pictures in pages stay as links to LegendKeeper. ' : ''}</p>` : ''}
-    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
+    ${nm ? `<div class="dk-impmode"><span class="dk-lbl">${nm === n ? `All ${plural(n, 'page')} are already in your notes` : `${nm} of ${plural(n, 'page')} are already in your notes`}</span>
+      <div class="dk-seg2" role="radiogroup" aria-label="What to do with them">${[['new', 'Add everything as new'], ['merge', 'Update mine, add the rest'], ['update', 'Only update mine']].map(([k, t]) => `<button role="radio" aria-checked="${k === 'new'}" class="${k === 'new' ? 'on' : ''}" data-imode="${k}">${t}</button>`).join('')}</div></div>` : ''}
+    <p class="dk-hint" id="dk-imphint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-impGo">Import ${plural(n, 'page')}</button></div>`, { wide: true, focus: false });
-  $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
+  const HINT = { new: 'Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.',
+    merge: 'Pages you already have get the imported text, tags and fields (they stay where they are in your list); the others are added. Encounters, creatures and loot the notes mention are updated the same way.',
+    update: 'Only pages you already have change: they get the imported text, tags and fields. Nothing new is added.' };
+  const GO = { new: `Import ${plural(n, 'page')}`, merge: `Update ${nm}, add ${n - nm}`, update: `Update ${plural(nm, 'page')}` };
+  $$('[data-imode]').forEach(b => b.onclick = () => { plan.mode = b.dataset.imode; $$('[data-imode]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); $('#dk-imphint').textContent = HINT[plan.mode]; $('#dk-impGo').textContent = GO[plan.mode]; });
+  $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; plan.upd = []; plan.undo = new Map(); $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
     (plan.lk ? commitLk(plan) : commitImport(plan)).catch(e => { toast({ title: 'Import stopped', det: esc(e.message), cls: 'bad' }); closeModal(true); }).finally(() => { IMPORTING = false; }); };
 }
 // From a notes backup: its creatures (kept as they are when this desk already has the same one), its encounters (added
 // as new ones) and its items (added to Loot with their category). Returns old id -> new id maps for the mentions.
-async function notesRefsIn(d) {
-  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0;
+async function notesRefsIn(d, mode = 'new') {
+  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0, uc = 0, us = 0, ul = 0; const upd = mode !== 'new';
   Object.values(d.creatures && typeof d.creatures === 'object' ? d.creatures : {}).forEach(cr => { if (!cr || !cr.name || !Array.isArray(cr.ab) || !cr.id) return; const old = cr.id, have = S.creatures[old];
-    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; } const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
-  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
+    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; }
+    if (upd && have && !SRD[old]) { S.creatures[old] = Object.assign(clone(cr), { id: old }); c.set(old, old); uc++; return; } if (mode === 'update') return; const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
+  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const mine = upd && S.sessions.find(z => z.id === se.id);
+    if (mine) { const keep = { id: mine.id, ord: mine.ord, made: mine.made }; Object.keys(mine).forEach(k => delete mine[k]); Object.assign(mine, clone(se), keep);
+      mine.groups = (mine.groups || []).filter(Boolean).map(g => Object.assign({}, g, { list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { cid: c.get(z.cid) || z.cid })).filter(z => getC(z.cid)) })); if (!mine.groups.length) mine.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); s.set(se.id, mine.id); us++; return; }
+    if (mode === 'update') return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
     x.groups = x.groups.filter(Boolean).map(g => Object.assign({}, g, { id: 'g' + uid(), list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { iid: 'i' + uid(), cid: c.get(z.cid) || z.cid, tg: '' })).filter(z => getC(z.cid)) }));
     if (!x.groups.length) x.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); sessTop(x); S.sessions.unshift(x); s.set(se.id, x.id); ns++; });
-  if (nc || ns) save();
+  if (nc || ns || uc || us) save();
   const its = Array.isArray(d.items) ? d.items : []; if (its.length && BASE) { if (LOOT.list == null) await lootLoad();
-    for (const it of its) { if (!it || !it.id || !it.name) continue; try { const e = await lootAdd({ kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') }); l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
-  if (nc || ns || nl) toastInfo(`Also brought in ${[nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean).join(', ')} that the notes mention.`);
+    // an item can name the container it goes in ("box", "container" or "in": a name, or a path like "Wagon > Chest");
+    // one with that name is used, or made
+    const boxFor = async v => { const path = String(v || '').split(/\s*(?:>|\/)\s*/).map(x => x.trim().slice(0, 80)).filter(Boolean).slice(0, 4); let par = '';
+      for (const nm of path) { let b = (LOOT.list || []).find(e => e.kind === 'box' && String(e.name || '').trim().toLowerCase() === nm.toLowerCase() && (e.box || '') === par);
+        if (!b && !par) b = (LOOT.list || []).find(e => e.kind === 'box' && String(e.name || '').trim().toLowerCase() === nm.toLowerCase());
+        if (!b) b = await lootAdd({ kind: 'box', name: nm, note: '', qty: 0, box: par }); par = b.id; } return par; };
+    for (const it of its) { if (!it || !it.name) continue; const bx = it.box || it.container || it.in; try {
+      const box = bx ? await boxFor(typeof bx === 'object' ? bx.name : bx) : null, row = await lootCatRow(it.name);
+      // (an item the rule books already have arrives as that item; only one they don't is homebrew)
+      const f = row ? { kind: 'named', name: row.n, qty: Math.max(1, N(it.qty) || 1), rarity: row.rar || String(it.rarity || ''), cat: row.cat }
+        : { kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') };
+      if (f.kind === 'item' && !f.item) f.item = { name: f.name, qty: 1, notes: String(it.notes || it.desc || ''), weight: 0 };
+      const have = upd && it.id && lootById(it.id); if (have && (have.kind === 'item' || have.kind === 'named')) { if (f.kind === 'named') delete have.item; Object.assign(have, f, box != null ? { box } : {}); await lootSave(have, it.name); l.set(it.id, have.id); ul++; continue; }
+      if (mode === 'update') continue; const e = await lootAdd(Object.assign({}, f, box != null ? { box } : {})); if (it.id) l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
+  const said = [nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean), upd2 = [uc && plural(uc, 'creature'), us && plural(us, 'encounter'), ul && plural(ul, 'loot item')].filter(Boolean);
+  if (said.length || upd2.length) toastInfo([said.length ? `Also brought in ${said.join(', ')} that the notes mention.` : '', upd2.length ? `Updated ${upd2.join(', ')}.` : ''].filter(Boolean).join(' '));
   return { c, s, l };
 }
 let IMPORTING = false;
+// Imported text that names an encounter, a creature or a loot item links to it, like an @ mention typed here: "@Name"
+// (the way a Markdown export writes mentions), or a [[Name]] link that isn't a page. Encounters win over items, items
+// over creatures; the longest name that fits is used.
+function impRefs(html) {
+  if (!/@|class="wl"/.test(html)) return html;
+  const T = []; const add = (n, a, id) => { n = String(n || '').trim(); if (n.length >= 2) T.push({ n, k: n.toLowerCase(), a, id }); };
+  S.sessions.forEach(x => add(x.title, 'data-sid', x.id)); (LOOT.list || []).filter(e => e.kind === 'item' || e.kind === 'named').forEach(e => add(e.name, 'data-lid', e.id));
+  Object.values(S.creatures).forEach(c => add(c.name, 'data-cid', c.id)); (DATA.monsters || []).forEach(c => add(c.name, 'data-cid', c.id));
+  if (!T.length) return html; const seen = new Set(), L = T.filter(t => !seen.has(t.k) && seen.add(t.k)).sort((a, b) => b.n.length - a.n.length);
+  const mk = (doc, t, txt) => { const el = doc.createElement('span'); el.className = 'mn'; el.setAttribute(t.a, t.id); el.textContent = txt || t.n; return el; };
+  const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html'), body = doc.body;
+  body.querySelectorAll('a.wl[data-title]').forEach(a => { const k = (a.getAttribute('data-title') || '').trim().toLowerCase(), t = L.find(x => x.k === k); if (t) a.replaceWith(mk(doc, t, a.textContent)); });
+  const w = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes('@') && !n.parentElement.closest('a, span.mn, code, pre')) nodes.push(n);
+  nodes.forEach(n => { const v = n.nodeValue, low = v.toLowerCase(), frag = doc.createDocumentFragment(); let i = 0, last = 0;
+    while ((i = v.indexOf('@', i)) >= 0) { const t = L.find(x => low.startsWith(x.k, i + 1) && !/[\w'’]/.test(v.charAt(i + 1 + x.n.length) || ' '));
+      if (t) { frag.append(v.slice(last, i), mk(doc, t, v.substr(i + 1, t.n.length))); i += 1 + t.n.length; last = i; } else i++; }
+    if (last) { frag.append(v.slice(last)); n.replaceWith(frag); } });
+  return body.innerHTML;
+}
+const impSaid = (made, plan, from = '') => [made.length ? `Imported ${plural(made.length, 'page')}${from}` : '', plan.upd.length ? `${made.length ? 'updated' : 'Updated'} ${plural(plan.upd.length, 'page')}${made.length ? '' : from}` : ''].filter(Boolean).join(', ') || 'Nothing to import';
 async function commitImport(plan) {
   const idOf = new Map(), made = []; let failed = 0;
   try {
   if (plan.backup) {
     const d = plan.backup; for (const [id, data] of Object.entries(d.images || {})) { if (!/^i[a-z0-9]{4,24}$/.test(id) || !/^data:image\//.test(data)) continue; IMGC[id] = data; if (IBASE) await IBASE.doc(id).set({ savedAt: Date.now(), data, w: 0, h: 0 }); }
     const safeMap = m => m && typeof m === 'object' ? { img: /^i[a-z0-9]{4,24}$/.test(m.img || '') ? m.img : '', w: Math.max(0, N(m.w)), h: Math.max(0, N(m.h)), pins: (Array.isArray(m.pins) ? m.pins : []).slice(0, 500).map(x => ({ id: 'n' + uid(), x: Math.max(0, Math.min(1, N(x && x.x))), y: Math.max(0, Math.min(1, N(x && x.y))), label: String((x && x.label) || '').slice(0, 120), page: String((x && x.page) || ''), color: /^#[0-9a-f]{3,8}$/i.test((x && x.color) || '') ? x.color : '' })) } : undefined;
-    const ref = await notesRefsIn(d);
-    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
+    const ref = await notesRefsIn(d, plan.mode);
+    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = impPage(plan, p.id, Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np) return; if (!np.map) delete np.map; idOf.set(p.id, np.id); if (!plan.upd.includes(np)) made.push(np); });
     // links, pins and page fields that pointed at a restored page now point at its copy
-    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
+    made.concat(plan.upd).forEach(np => { if (made.includes(np) && np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
         .replace(/data-cid="([^"]+)"/g, (m, id) => `data-cid="${ref.c.get(id) || id}"`).replace(/data-sid="([^"]+)"/g, (m, id) => `data-sid="${ref.s.get(id) || id}"`).replace(/data-lid="([^"]+)"/g, (m, id) => `data-lid="${ref.l.get(id) || id}"`);
       if (np.map) np.map.pins.forEach(x => { if (idOf.has(x.page)) x.page = idOf.get(x.page); });
       ((NTYPES[np.type] || {}).props || []).forEach(([k, , kind]) => { if (kind === 'page' && np.props && idOf.has(np.props[k])) np.props[k] = idOf.get(np.props[k]); }); });
@@ -3740,23 +3817,23 @@ async function commitImport(plan) {
     // create pages parents-first so every child knows its parent's id
     const order = []; const visit = k => plan.pages.filter(p => (p.parentKey || '') === k).forEach(p => { order.push(p); visit(p.key); }); visit(''); if (plan.pages.some(p => p.key === plan.rootKey)) { /* root included */ } else plan.pages.forEach(p => { if (!order.includes(p)) order.push(p); });
     let i = 0;
-    for (const p of order) { i++; const np = newPage({ title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
+    for (const p of order) { i++; const np = impPage(plan, p.key, { title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); if (!np) continue; idOf.set(p.key, np.id); p._id = np.id; if (!plan.upd.includes(np)) made.push(np); }
     const titleMap = new Map(), put = (k, id) => { if (k && !titleMap.has(k)) titleMap.set(k, id); };
-    order.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
+    const ord2 = order.filter(p => p._id); ord2.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); ord2.forEach(p => put(p.title.toLowerCase(), p._id)); ord2.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
     let done = 0; const total = plan.found; const stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… pictures ${done}/${total}`; };
-    for (const p of order) {
+    for (const p of order) { if (!p._id) continue;
       let h = p.html; const reps = [];
       for (const m of h.matchAll(/<img([^>]*?)data-src="([^"]+)"([^>]*)>/g)) { const e = findImg(m[2], p.dir || '', plan.images, plan.imgByBase); if (!e) { reps.push([m[0], '']); continue; } if (!e._id) { try { e._id = (await storeImage(e.blob, 1800)).id; } catch (x) { e._id = ''; failed++; } done++; stamp(); } reps.push([m[0], e._id ? `<img data-img="${e._id}" alt="">` : '']); }
       for (const m of h.matchAll(/<img([^>]*?)data-inline="(data:image\/[^"]+)"([^>]*)>/g)) { let id = ''; try { id = (await storeImage(m[2], 1800)).id; } catch (x) { failed++; } done++; stamp(); reps.push([m[0], id ? `<img data-img="${id}" alt="">` : '']); }
       reps.forEach(([a, b]) => { h = h.split(a).join(b); });
       h = clean(h); // (puts every link's class and name in the same order, so the next step finds them all)
       h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const x = t.replace(/&amp;/g, '&').toLowerCase(), id = titleMap.get(x) || (pageByTitle(x) || {}).id; return id ? `<a class="wl" data-page="${id}">` : m; });
-      const np = pageById(p._id); np.html = clean(h) || '<p></p>';
+      const np = pageById(p._id); np.html = clean(impRefs(clean(h))) || '<p></p>';
     }
   }
-  made.forEach(p => nSave(p)); const root = made.find(p => !p.parent); if (root) { UI.np = root.id; UI.nopen[root.id] = true; }
-  } catch (e) { made.forEach(p => { delete NT.pages[p.id]; }); writeNotesLocal(); throw e; } // (a failed import leaves nothing half-made behind)
-  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(`Imported ${plural(made.length, 'page')}.` + (failed ? ` ${plural(failed, 'picture')} couldn’t be read and ${failed === 1 ? 'was' : 'were'} left out.` : ''), null, 'nimp');
+  made.concat(plan.upd).forEach(p => nSave(p)); const root = made.find(p => !p.parent) || plan.upd[0]; if (root) { UI.np = root.id; UI.nopen[root.id] = true; }
+  } catch (e) { made.forEach(p => { delete NT.pages[p.id]; }); impUndo(plan); writeNotesLocal(); throw e; } // (a failed import leaves nothing half-made behind)
+  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(impSaid(made, plan) + '.' + (failed ? ` ${plural(failed, 'picture')} couldn’t be read and ${failed === 1 ? 'was' : 'were'} left out.` : ''), null, 'nimp');
 }
 async function runImport(files) {
   files = Array.from(files || []); if (!files.length) return;
@@ -3789,7 +3866,8 @@ async function notesRefs(pages) {
   const cids = new Set(ids(/data-cid="([^"]+)"/g)); encounters.forEach(se => se.groups.forEach(g => g.list.forEach(x => cids.add(x.cid))));
   const creatures = {}; cids.forEach(id => { if (S.creatures[id]) creatures[id] = clone(S.creatures[id]); });
   const lids = ids(/data-lid="([^"]+)"/g); if (lids.length && LOOT.list == null && BASE) await lootLoad();
-  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => ({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }));
+  const boxPath = e => { const out = []; let b = e.box && lootById(e.box); while (b && out.length < 4) { out.unshift(b.name || 'Container'); b = b.box && lootById(b.box); } return out.join(' > '); };
+  const items = lids.map(id => lootById(id)).filter(e => e && (e.kind === 'item' || e.kind === 'named')).map(e => Object.assign({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.kind === 'item' ? e.item || null : null }, e.kind === 'named' ? { kind: 'named' } : {}, e.box ? { box: boxPath(e) } : {}));
   return { creatures, encounters, items };
 }
 async function exportNotes(kind) {
@@ -3936,20 +4014,20 @@ async function commitLk(plan) {
   const ranks = new Map();
   for (const p of plan.pages) {
     const parent = p.parentKey ? idOf.get(p.parentKey) || '' : ''; const k = parent || '__top'; const r = (ranks.get(k) || 0) + 1; ranks.set(k, r);
-    const np = newPage({ title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
+    const np = impPage(plan, p.key, { title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' }); if (!np) continue;
     if (p.xprops && p.xprops.length) np.xprops = p.xprops; if (p.color) np.color = p.color; if (p.lkid) np.lk = { id: p.lkid, pos: p.lkpos };
-    if (p.map) np.map = { pins: p.map.pins, w: 0, h: 0, img: '', lkBounds: p.map.bounds };
-    idOf.set(p.key, np.id); made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
+    if (p.map) np.map = Object.assign({}, np.map && plan.upd.includes(np) ? { w: np.map.w || 0, h: np.map.h || 0, img: np.map.img || '' } : { w: 0, h: 0, img: '' }, { pins: p.map.pins, lkBounds: p.map.bounds });
+    idOf.set(p.key, np.id); if (!plan.upd.includes(np)) made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
   }
-  const byLk = new Map(plan.pages.filter(p => p.lkid).map(p => [p.lkid, idOf.get(p.key)]));
-  for (const p of plan.pages) {
+  const byLk = new Map(plan.pages.filter(p => p.lkid && idOf.has(p.key)).map(p => [p.lkid, idOf.get(p.key)]));
+  for (const p of plan.pages) { if (!idOf.has(p.key)) continue;
     const np = pageById(idOf.get(p.key)); let h = p.html.replace(/<a class="wl" data-lkid="([^"]+)">/g, (m, id) => byLk.get(id) ? `<a class="wl" data-page="${byLk.get(id)}">` : '<a class="wl">');
-    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
-    np.html = clean(h) || '<p></p>';
+    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.concat(plan.upd).filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
+    np.html = clean(impRefs(clean(h))) || '<p></p>';
     if (np.map) np.map.pins.forEach(pin => { if (pin.lkuri && byLk.get(pin.lkuri)) pin.page = byLk.get(pin.lkuri); delete pin.lkuri; });
   }
-  made.forEach(p => nSave(p)); const first = made.find(p => !p.parent); if (first) { UI.np = first.id; }
-  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(`Imported ${plural(made.length, 'page')} from LegendKeeper${plan.stats.maps ? ` — ${plural(plan.stats.maps, 'map')} need their pictures uploaded` : ''}.`, null, 'nimp');
+  made.concat(plan.upd).forEach(p => nSave(p)); const first = made.find(p => !p.parent) || plan.upd[0]; if (first) { UI.np = first.id; }
+  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(impSaid(made, plan, ' from LegendKeeper') + `${plan.stats.maps && made.some(x => x.map) ? ` — ${plural(plan.stats.maps, 'map')} need their pictures uploaded` : ''}.`, null, 'nimp');
 }
 async function runLkImport(file) {
   toastInfo('Reading your LegendKeeper project…', null, 'nimp');
@@ -4997,6 +5075,13 @@ function lootCoinsModal(e) {
     const name = String(($('#dk-lc-n') || {}).value || '').trim().slice(0, 80) || 'Coins'; closeModal(true);
     if (e) { e.coins = coins; e.name = name; lootSave(e, 'the coins'); } else runOk(() => lootAdd({ kind: 'coins', name, coins })); };
 }
+// the rule books' items by name (weapons, armor, gear, magic items): an imported item with one of these names is that
+// item, not homebrew
+let LCAT = null;
+async function lootCatRow(name) { if (!LCAT) { await deskDND(); const D = window.DND || {}; LCAT = new Map();
+    (D.magic || []).forEach(m => LCAT.set(String(m[0]).toLowerCase(), { n: m[0], cat: (HB_TYPES.find(x => x[0] === m[2]) || [, cap(m[2] || 'magic item')])[1], rar: m[3] || '' }));
+    (D.weapons || []).forEach(w => LCAT.set(String(w[0]).toLowerCase(), { n: w[0], cat: 'Weapon', rar: '' })); (D.armor || []).forEach(a => LCAT.set(String(a[0]).toLowerCase(), { n: a[0], cat: 'Armor', rar: '' })); (D.gear || []).forEach(g => LCAT.has(String(g[0]).toLowerCase()) || LCAT.set(String(g[0]).toLowerCase(), { n: g[0], cat: 'Gear', rar: '' })); }
+  const k = String(name || '').trim().toLowerCase(); return LCAT.get(k) || LCAT.get(k.replace(/\s*\(\d+\)$/, '')) || null; }
 function lootCatalog() {
   openModal(`<h2>Add an item</h2><p class="dk-hint">Weapons, armor, gear and magic items from the rule books. They arrive on the sheet with their full rules.</p><input class="dk-f" id="dk-lcq" type="search" placeholder="Search items…" aria-label="Search items"><div class="dk-lcat" id="dk-lcl"><p class="dk-hint">Loading the item lists…</p></div><div class="dk-acts"><button class="dk-btn" data-act="close">Done</button></div>`, { wide: true });
   deskDND().then(() => { const D = window.DND || {}, rows = [];
@@ -5122,7 +5207,35 @@ async function onLootAct(act, b) {
   }
 }
 // ==== ITEMPARSE END ====
-// Reordering encounters: hold the ⠿ grip and drag, the same as reordering characters in the lobby. The row itself
+// Hold-to-drag, for the Encounters list and the Notes tree: press on a row and either hold it a moment or start moving,
+// and it picks up (the pointer turns into a grabbing hand). A quick click still just clicks; the click that ends a drag
+// is swallowed so the row doesn't also open.
+const HOLD = (sel, ok, start) => { let H = null;
+  const clear = () => { if (H) clearTimeout(H.t); H = null; };
+  const go = () => { const h = H; H = null; clearTimeout(h.t);
+    // (the list may have been redrawn since the press: pick up the row that's under the press now)
+    if (!h.row.isConnected) { const el = document.elementFromPoint(h.x, h.y), r2 = el && el.closest && el.closest(sel); if (!r2 || !ok(r2)) return; h.row = r2; } const sw = ev => { ev.stopImmediatePropagation(); ev.preventDefault(); }; window.addEventListener('click', sw, true); window.addEventListener('pointerup', () => setTimeout(() => window.removeEventListener('click', sw, true), 0), { once: true, capture: true }); start(h.row, h.e); };
+  document.addEventListener('pointerdown', e => { clear(); if (e.button > 0 || e.pointerType === 'touch' || !e.target.closest || !ROOT || !ROOT.contains(e.target)) return; if (e.target.closest('input, textarea, select, [contenteditable=true]')) return; const row = e.target.closest(sel); if (!row || !ok(row)) return;
+    H = { row, e, x: e.clientX, y: e.clientY, t: setTimeout(() => H && go(), 230) }; });
+  document.addEventListener('pointermove', e => { if (H && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 6) { H.e = e; go(); } });
+  document.addEventListener('pointerup', clear); document.addEventListener('pointercancel', clear); };
+// Notes tree: the held page follows the pointer as a small label; the blue line (or highlight) shows where it'll land
+(() => { let ND = null;
+  const fake = (x, y) => ({ target: document.elementFromPoint(x, y) || document.body, clientX: x, clientY: y, preventDefault() {} });
+  HOLD('.dk-ntrow[data-drag]', () => true, (row, e) => { const p = pageById(row.dataset.drag); if (!p) return;
+    dragLock(true); DRAG = p.id; row.classList.add('dragging'); ROOT.classList.add('dk-dragon'); document.body.classList.add('dk-ntdragging'); getSelection && getSelection().removeAllRanges();
+    const g = document.createElement('div'); g.className = 'dk-ntghost'; g.textContent = p.title || 'Untitled'; ROOT.appendChild(g);
+    ND = { g, x: e.clientX, y: e.clientY, raf: 0 }; move(); });
+  const move = () => { const d = ND; if (!d) return; d.raf = 0; d.g.style.transform = `translate(${d.x + 14}px, ${d.y - 12}px)`; onDragOver(fake(d.x, d.y));
+    const tr = $('.dk-notesv .dk-rail .dk-tree') || $('.dk-rail .dk-tree'); if (!tr) return; const b = tr.getBoundingClientRect();
+    if (d.y < b.top + 36 && tr.scrollTop > 0) { tr.scrollTop -= 8; d.raf = requestAnimationFrame(move); } else if (d.y > b.bottom - 36 && tr.scrollTop + tr.clientHeight < tr.scrollHeight) { tr.scrollTop += 8; d.raf = requestAnimationFrame(move); } };
+  document.addEventListener('pointermove', e => { if (!ND) return; e.preventDefault(); ND.x = e.clientX; ND.y = e.clientY; if (!ND.raf) ND.raf = requestAnimationFrame(move); }, { passive: false });
+  const end = (drop, e) => { if (!ND) return; const d = ND; ND = null; if (d.raf) cancelAnimationFrame(d.raf); d.g.remove(); document.body.classList.remove('dk-ntdragging');
+    dragLock(false); if (drop) { dPend('Move'); onDrop(fake(e.clientX, e.clientY)); }
+    DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); $$('.dk-ntrow.drop-before, .dk-ntrow.drop-after, .dk-ntrow.drop-inside, .dk-ntdrop.on').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-inside', 'on')); };
+  document.addEventListener('pointerup', e => end(true, e)); document.addEventListener('pointercancel', e => end(false, e));
+  document.addEventListener('keydown', e => { if (ND && e.key === 'Escape') end(false, e); }); })();
+// Reordering encounters: hold a row and drag, the same as reordering characters in the lobby. The row itself
 // lifts and follows your pointer (an open encounter folds up while you carry it), the others slide out of the way, and
 // letting go drops it there — opening it back up if it was open.
 (() => { let RD = null;
@@ -5130,12 +5243,12 @@ async function onLootAct(act, b) {
   const slide = (rows, mutate) => { const before = new Map(rows.map(x => [x, x.getBoundingClientRect().top])); mutate();
     rows.forEach(x => { const dy = before.get(x) - x.getBoundingClientRect().top; if (!dy) return; x.style.transition = 'none'; x.style.transform = `translateY(${dy}px)`; requestAnimationFrame(() => { x.style.transition = 'transform .18s ease'; x.style.transform = ''; }); }); };
   const natTop = r => r.getBoundingClientRect().top - (RD ? RD.t : 0); // where the row sits without the drag offset
-  document.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.dk-tsgrip'); if (!g || e.button > 0) return; const r = g.closest('.dk-ts'), list = r && r.parentElement; if (!list) return; e.preventDefault();
+  HOLD('.dk-rail .dk-tsrow', () => S.sessions.length > 1, (g, e) => { const r = g.closest('.dk-ts'), list = r && r.parentElement; if (!list) return; getSelection && getSelection().removeAllRanges();
     const kids = r.querySelector(':scope > .dk-tkids'), y0 = r.getBoundingClientRect().top;
     // fold an open encounter while it's carried (the rows under it close the gap)
     if (kids) slide(rowsOf(list).filter(x => x !== r), () => { kids.style.display = 'none'; });
-    r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
-    RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; try { g.setPointerCapture(e.pointerId); } catch (x) {} });
+    dragLock(true); r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
+    RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; RD.raf = requestAnimationFrame(step); });
   const place = () => { const d = RD, lr = d.list.getBoundingClientRect(), h = d.r.offsetHeight, want = Math.max(lr.top, Math.min(lr.bottom - h, d.y - d.dy)); d.t = 0; d.r.style.transform = ''; d.t = want - d.r.getBoundingClientRect().top; d.r.style.transform = `translateY(${d.t}px)`; return want; };
   const step = () => { const d = RD; if (!d) return; d.raf = 0; const want = place(), h = d.r.offsetHeight;
     const peers = rowsOf(d.list).filter(x => x !== d.r), mid = want + h / 2, tgt = peers.find(x => { const bb = x.getBoundingClientRect(); return mid < bb.top + bb.height / 2; }), last = peers[peers.length - 1];
@@ -5151,7 +5264,7 @@ async function onLootAct(act, b) {
       const moved = ids.join() !== S.sessions.map(s => s.id).join();
       // unfold it again if it was open
       if (d.kids) slide(rowsOf(d.list).filter(x => x !== d.r), () => { d.kids.style.display = ''; });
-      if (!moved) return;
+      dragLock(false); if (!moved) return;
       S.sessions.sort((a, b) => (at.has(a.id) ? at.get(a.id) : 1e9) - (at.has(b.id) ? at.get(b.id) : 1e9)); S.sessions.forEach((s, i) => { s.ord = i; });
       setTimeout(() => { save(); paint(); }, 200); }, 170); };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end); })();

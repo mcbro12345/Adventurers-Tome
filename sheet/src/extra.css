@@ -4005,7 +4005,9 @@ html.mobile .pcwin .ptychat-l.pg-shade::before, html.mobile .pcwin .ptychat-l.pg
 #pcwin #ptychat-in { border-bottom-style: solid !important; }
 
 /* pop-ups on a phone: scrolling stops dead at the ends instead of bouncing or carrying on into the page */
-:is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
+/* (touch screens only: with a mouse it stopped the wheel passing from a box that can't scroll to the window around it) */
+@media (pointer: coarse), (hover: none) { :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; } }
+html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
 
 /* ===== Roll cards (2026): the site's panel look, the math always showing, a × to close ===== */
 #rolls { top: max(16px, 18%); width: min(560px, calc(100vw - 24px)); }
