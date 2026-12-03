@@ -1637,7 +1637,7 @@ function condPanel(x) {
     + (x.conc ? `<span class="dk-cchip conc"><span class="ccn">${ICON.conc} ${esc(x.conc)}</span><button data-act="rmconc" data-iid="${x.iid}" aria-label="End concentration">✕</button></span>` : '')
     + (ex ? `<span class="dk-cchip exh"><span class="ccn">Exhaustion ${ex}</span><button class="dk-ctip" data-act="condinfo" data-n="Exhaustion" aria-label="What exhaustion does">ⓘ</button><button data-act="exh" data-d="-1" data-iid="${x.iid}" aria-label="Less exhaustion">−</button><button data-act="exh" data-d="1" data-iid="${x.iid}" aria-label="More exhaustion">+</button></span>` : '');
   return `<div class="dk-sec dk-condsec"><div class="dk-condhd"><span class="dk-lbl">Conditions</span><span class="dk-grow"></span>${cs.some(cd => N(cd.r)) ? `<button class="dk-addc" data-act="tick" data-iid="${x.iid}" title="Count timed conditions down by one round">−1 round</button>` : ''}<button class="dk-addc" data-act="condwin" data-iid="${x.iid}">+ Add</button></div>
-    <div class="dk-condchips">${chips || '<span class="dk-hint">None</span>'}</div></div>`;
+    <div class="dk-condchips${chips ? '' : ' none'}">${chips || '<span class="dk-hint">None</span>'}</div></div>`;
 }
 const EXH_TEXT = 'Each level gives −2 to every d20 test and −5 ft speed (2024 rules); at 6 it dies. A long rest removes one level.';
 // the window: tap a condition to put it on, tap again to take it off
