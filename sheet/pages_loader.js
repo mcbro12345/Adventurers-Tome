@@ -3644,8 +3644,8 @@ function hub(fs, auth, G, ctx) {
       return { name: String(f.name || 'attachment').slice(0, 120), kb: (n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')(Number(f.size) || dt.length * .75), url, img }; }).filter(Boolean), x => { delete BATT[id]; return []; }));
     const bugView = f => { const v = document.createElement('div'); v.className = 'bg-view'; v.innerHTML = `<figure><img src="${f.url}" alt="${esc(f.name)}"><figcaption>${esc(f.name)} · ${esc(f.kb)} <a href="${f.url}" download="${esc(f.name)}">Download</a></figcaption></figure><button class="bg-vx" aria-label="Close">✕</button>`;
       const shut = () => { v.remove(); document.removeEventListener('keydown', k); }, k = e => { if (e.key === 'Escape') shut(); }; v.onclick = e => { if (e.target === v || e.target.closest('.bg-vx')) shut(); }; document.addEventListener('keydown', k); document.body.appendChild(v); };
-    // Copy for Claude: every open report as text, plus all their pictures stitched into one tall image (each under a
-    // "Report 3 · picture 1" label the text points to), put on the clipboard together for a single paste.
+    // Copy for Claude: one tall image with every open report written out (summary, details, who, when, where) and its
+    // pictures right under it, for a single paste. (The plain text goes on the clipboard too, for apps that take text.)
     function bugCopy(btn) {
       const rows = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).slice().sort((a, b) => (a.at || 0) - (b.at || 0)); if (!rows.length) return;
       const day = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
@@ -3654,27 +3654,39 @@ function hub(fs, auth, G, ctx) {
         return `Open bug reports and feedback from Adventurer's Tome (${rows.length})` + (total ? ` — ${total} picture${total === 1 ? '' : 's'} in the attached image, labelled by report` : '') + '\n\n' +
           rows.map((b, i) => [`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
             `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, pics[i].length ? `   Pictures: ${pics[i].map((f, k) => `Report ${i + 1} · picture ${k + 1}`).join(', ')}` : b.files ? '   (its attachments aren\'t pictures)' : ''].filter(Boolean).join('\n')).join('\n\n'); });
-      const imgP = picsP.then(async pics => { const L = []; pics.forEach((p, i) => p.forEach((f, k) => L.push({ f, lab: `Report ${i + 1} · picture ${k + 1}` }))); if (!L.length) return null;
+      // the image: every report written out (summary, details, who, when, where) with its pictures under it
+      const imgP = picsP.then(async pics => {
         const load = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-        const ims = (await Promise.all(L.map(x => load(x.f.url)))).map((im, i) => im && { im, lab: L[i].lab }).filter(Boolean); if (!ims.length) return null;
-        // one column, each picture at most 1100 wide; the whole thing kept under the size browsers can draw
-        const W = 1100, LAB = 44, GAP = 18; let sz = ims.map(x => { const sc = Math.min(1, W / x.im.naturalWidth); return [Math.round(x.im.naturalWidth * sc), Math.round(x.im.naturalHeight * sc)]; });
-        let H = sz.reduce((t, [, h]) => t + h + LAB + GAP, GAP); const shrink = Math.min(1, 30000 / H, 60e6 / (W * H)); if (shrink < 1) { sz = sz.map(([w, h]) => [Math.round(w * shrink), Math.round(h * shrink)]); H = sz.reduce((t, [, h]) => t + h + LAB + GAP, GAP); }
-        const c = document.createElement('canvas'); c.width = W + 2 * GAP; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#0f1420'; g.fillRect(0, 0, c.width, c.height);
-        let y = GAP; ims.forEach((x, i) => { g.fillStyle = '#e3a933'; g.font = 'bold 26px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText(x.lab, GAP, y + LAB / 2); y += LAB; g.drawImage(x.im, GAP, y, sz[i][0], sz[i][1]); y += sz[i][1] + GAP; });
+        const ims = await Promise.all(pics.map(p => Promise.all(p.map(f => load(f.url))).then(a => a.filter(Boolean))));
+        const W = 1100, PAD = 24, GAP = 16, F = 'system-ui, -apple-system, Segoe UI, sans-serif', c = document.createElement('canvas'), g = c.getContext('2d');
+        const wrap = (txt, font, w) => { g.font = font; const out = []; String(txt || '').split('\n').forEach(par => { let line = ''; par.split(/\s+/).forEach(wd => { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { out.push(line); line = wd; } else line = t; }); out.push(line); }); return out; };
+        // lay everything out first (text lines and picture sizes), then draw
+        const blocks = rows.map((b, i) => ({ head: wrap(`${i + 1}. ${b.sum || '(no summary)'}`, `bold 30px ${F}`, W), desc: b.desc ? wrap(b.desc, `26px ${F}`, W) : [],
+          meta: [`From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`, `Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`].flatMap(t => wrap(t, `22px ${F}`, W)),
+          ims: ims[i], sz: ims[i].map(im => { const sc = Math.min(1, W / im.naturalWidth); return [Math.round(im.naturalWidth * sc), Math.round(im.naturalHeight * sc)]; }) }));
+        const textH = bl => bl.head.length * 40 + bl.desc.length * 34 + bl.meta.length * 30 + 10;
+        const picH = sc => blocks.reduce((t, bl) => t + bl.sz.reduce((u, [, h]) => u + Math.round(h * sc) + GAP, 0), 0);
+        const fixed = blocks.reduce((t, bl) => t + textH(bl) + 2 * PAD, PAD);
+        const sc = Math.max(.15, Math.min(1, (30000 - fixed) / Math.max(1, picH(1)), Math.sqrt(80e6 / ((W + 2 * PAD) * (fixed + picH(1))))));
+        c.width = W + 2 * PAD; c.height = Math.min(32000, fixed + picH(sc)); g.fillStyle = '#0f1420'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'top';
+        let y = PAD; blocks.forEach((bl, i) => { if (i) { g.fillStyle = '#2c3548'; g.fillRect(PAD, y - PAD / 2, W, 2); }
+          g.fillStyle = '#e3a933'; g.font = `bold 30px ${F}`; bl.head.forEach(l => { g.fillText(l, PAD, y); y += 40; });
+          g.fillStyle = '#ece5d4'; g.font = `26px ${F}`; bl.desc.forEach(l => { g.fillText(l, PAD, y); y += 34; });
+          g.fillStyle = '#9aa4b8'; g.font = `22px ${F}`; bl.meta.forEach(l => { g.fillText(l, PAD, y); y += 30; }); y += 10;
+          bl.ims.forEach((im, k) => { const [w, h] = bl.sz[k].map(v => Math.round(v * sc)); g.drawImage(im, PAD, y, w, h); y += h + GAP; }); y += 2 * PAD - GAP; });
         return new Promise(res => c.toBlob(res, 'image/png')); });
       btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Copying…';
       const done = (msg) => { btn.disabled = false; btn.textContent = t0; toast(msg); };
       const asText = () => textP.then(t => navigator.clipboard.writeText(t)).then(() => done('Copied the reports as text — paste them to Claude.'), x => done('Couldn\'t copy: ' + (x && x.message || x)));
       // (the clipboard item is made right away, inside the click, with its contents still loading — browsers only
       // allow copying during the click itself)
-      if (!rows.some(b => b.files) || typeof ClipboardItem === 'undefined') return asText();
+      if (typeof ClipboardItem === 'undefined') return asText();
       let item; try { item = new ClipboardItem({ 'text/plain': textP.then(t => new Blob([t], { type: 'text/plain' })), 'image/png': imgP.then(png => png || Promise.reject(new Error('no pictures'))) }); } catch (x) { return asText(); }
-      navigator.clipboard.write([item]).then(() => done('Copied the reports and one image of their pictures — paste them to Claude.'), () => imgP.then(png => asText().then(() => { if (png) toast('Your browser would only copy the text, not the pictures.'); })));
+      navigator.clipboard.write([item]).then(() => done('Copied: one image with every open report and its pictures — paste it to Claude.'), () => imgP.then(png => asText().then(() => { if (png) toast('Your browser would only copy the text, not the pictures.'); })));
     }
     function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).length;
-        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Copy every open report, with their pictures stitched into one image, to paste to Claude">Copy ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
+        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Copy every open report — its text, details and pictures — as one image to paste to Claude">Copy ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
         const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugCopy(cb); const sb = HA().querySelector('#bg-seen');
         if (sb) sb.onclick = async () => { const t = Date.now(); try { await UREF.update({ bugsCheckedAt: t }); BCHECKED = t; BUGN = 0; bugBadge(); paintBugs(); toast('Marked as read.'); } catch (x) { toast('Couldn\'t save that: ' + (x.message || x)); } }; }
       const rows = BROWS.filter(b => BF === 'all' || (BF === 'open' ? !/^(fixed|declined)$/.test(b.status) : b.status === BF));
