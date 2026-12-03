@@ -3402,7 +3402,7 @@ function importPreview(plan, label) {
     ${plan.unresolved.length ? `<details><summary class="dk-hint">Links that don’t point to a page yet (they stay as links; clicking one makes the page)</summary><p class="dk-hint">${esc(plan.unresolved.slice(0, 40).join(', '))}${plan.unresolved.length > 40 ? '…' : ''}</p></details>` : ''}
     ${plan.missing.length ? `<details><summary class="dk-hint">Pictures that weren’t in the upload</summary><p class="dk-hint">${esc(plan.missing.slice(0, 30).join(', '))}</p></details>` : ''}
     ${plan.lk ? `<p class="dk-hint">Names, aliases, tags, icon colours, the page tree and its order come across exactly. ${plan.stats.maps ? 'Map pictures aren’t inside a .lk file — open each map page and upload its picture; the pins are already placed. ' : ''}${plan.stats.media ? 'Pictures in pages stay as links to LegendKeeper. ' : ''}</p>` : ''}
-    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages with a name you already use get a number added.</p>
+    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-impGo">Import ${plural(n, 'page')}</button></div>`, { wide: true, focus: false });
   $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
     (plan.lk ? commitLk(plan) : commitImport(plan)).catch(e => { toast({ title: 'Import stopped', det: esc(e.message), cls: 'bad' }); closeModal(true); }).finally(() => { IMPORTING = false; }); };
@@ -3414,7 +3414,7 @@ async function commitImport(plan) {
   if (plan.backup) {
     const d = plan.backup; for (const [id, data] of Object.entries(d.images || {})) { if (!/^i[a-z0-9]{4,24}$/.test(id) || !/^data:image\//.test(data)) continue; IMGC[id] = data; if (IBASE) await IBASE.doc(id).set({ savedAt: Date.now(), data, w: 0, h: 0 }); }
     const safeMap = m => m && typeof m === 'object' ? { img: /^i[a-z0-9]{4,24}$/.test(m.img || '') ? m.img : '', w: Math.max(0, N(m.w)), h: Math.max(0, N(m.h)), pins: (Array.isArray(m.pins) ? m.pins : []).slice(0, 500).map(x => ({ id: 'n' + uid(), x: Math.max(0, Math.min(1, N(x && x.x))), y: Math.max(0, Math.min(1, N(x && x.y))), label: String((x && x.label) || '').slice(0, 120), page: String((x && x.page) || ''), color: /^#[0-9a-f]{3,8}$/i.test((x && x.color) || '') ? x.color : '' })) } : undefined;
-    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: uniqueTitle(String(p.title || 'Untitled').slice(0, 120)), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
+    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
     // links, pins and page fields that pointed at a restored page now point at its copy
     made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`);
       if (np.map) np.map.pins.forEach(x => { if (idOf.has(x.page)) x.page = idOf.get(x.page); });
@@ -3423,7 +3423,7 @@ async function commitImport(plan) {
     // create pages parents-first so every child knows its parent's id
     const order = []; const visit = k => plan.pages.filter(p => (p.parentKey || '') === k).forEach(p => { order.push(p); visit(p.key); }); visit(''); if (plan.pages.some(p => p.key === plan.rootKey)) { /* root included */ } else plan.pages.forEach(p => { if (!order.includes(p)) order.push(p); });
     let i = 0;
-    for (const p of order) { i++; const np = newPage({ title: uniqueTitle(p.title || 'Untitled'), type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
+    for (const p of order) { i++; const np = newPage({ title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
     const titleMap = new Map(), put = (k, id) => { if (k && !titleMap.has(k)) titleMap.set(k, id); };
     order.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
     let done = 0; const total = plan.found; const stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… pictures ${done}/${total}`; };
@@ -3601,15 +3601,14 @@ function planLk(root, label) {
   return { lk: true, pages, rootKey: null, images: new Map(), imgByBase: new Map(), unresolved: [...ctx.unresolved], missing: [], found: 0, stats: { maps, pins: pins.length, hiddenDocs, props, media: ctx.media, cals: (root.calendars || []).length }, label };
 }
 async function commitLk(plan) {
-  const idOf = new Map(), made = [], before = new Set(pagesList().map(p => p.title.toLowerCase()));
-  const uniq = t => { let s = t, n = 2; while (before.has(s.toLowerCase())) s = `${t} (${n++})`; return s; };
+  const idOf = new Map(), made = [];
   const topBase = Math.max(0, ...kids('').map(p => N(p.order))) + 1;
   let n = 0; const total = plan.pages.length, stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… ${n}/${total}`; };
   // pages arrive parents-first and already in sibling order
   const ranks = new Map();
   for (const p of plan.pages) {
     const parent = p.parentKey ? idOf.get(p.parentKey) || '' : ''; const k = parent || '__top'; const r = (ranks.get(k) || 0) + 1; ranks.set(k, r);
-    const np = newPage({ title: uniq(p.title), type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
+    const np = newPage({ title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
     if (p.xprops && p.xprops.length) np.xprops = p.xprops; if (p.color) np.color = p.color; if (p.lkid) np.lk = { id: p.lkid, pos: p.lkpos };
     if (p.map) np.map = { pins: p.map.pins, w: 0, h: 0, img: '', lkBounds: p.map.bounds };
     idOf.set(p.key, np.id); made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
@@ -3617,7 +3616,7 @@ async function commitLk(plan) {
   const byLk = new Map(plan.pages.filter(p => p.lkid).map(p => [p.lkid, idOf.get(p.key)]));
   for (const p of plan.pages) {
     const np = pageById(idOf.get(p.key)); let h = p.html.replace(/<a class="wl" data-lkid="([^"]+)">/g, (m, id) => byLk.get(id) ? `<a class="wl" data-page="${byLk.get(id)}">` : '<a class="wl">');
-    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const x = pageByTitle(t.replace(/&amp;/g, '&')); return x ? `<a class="wl" data-page="${x.id}">` : m; });
+    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
     np.html = clean(h) || '<p></p>';
     if (np.map) np.map.pins.forEach(pin => { if (pin.lkuri && byLk.get(pin.lkuri)) pin.page = byLk.get(pin.lkuri); delete pin.lkuri; });
   }
