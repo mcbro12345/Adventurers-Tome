@@ -3803,3 +3803,17 @@ html.mobile #pgturn-btn { bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   *::-webkit-scrollbar-track:horizontal { margin-inline: 12px; }
   *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }
+/* the site's suggestion list (replaces the browser's datalist popup): each match with its kind on the right */
+.sel-pop.sp-dl .sp-o { text-align: left; }
+.sel-pop.sp-dl .sp-o > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sel-pop.sp-dl .sp-o small { flex: none; font-size: .74rem; opacity: .6; }
+.sel-pop.sp-dl .sp-o.act { background: var(--gold-soft, rgba(201,150,43,.18)); color: var(--gold-ink, #e0aa3a); }
+input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+/* number boxes: the site's own up/down buttons in place of the browser's spinner */
+.pg-numw { position: relative; display: block; min-width: 0; }
+.pg-numw > input { width: 100%; padding-right: 34px !important; -moz-appearance: textfield; appearance: textfield; }
+.pg-numw > input::-webkit-inner-spin-button, .pg-numw > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pg-step { position: absolute; right: 5px; top: 5px; bottom: 5px; display: flex; flex-direction: column; gap: 2px; width: 22px; }
+.pg-step button { flex: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: rgba(201,150,43,.12); color: #c9962b; cursor: pointer; transition: background .15s, color .15s; min-height: 0; }
+.pg-step button:hover { background: #c9962b; color: #1a2131; }
+.pg-step button:active { transform: scale(.94); }

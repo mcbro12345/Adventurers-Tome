@@ -4015,6 +4015,20 @@ html.mobile #pgturn-btn { bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   *::-webkit-scrollbar-track:horizontal { margin-inline: 12px; }
   *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }
+/* the site's suggestion list (replaces the browser's datalist popup): each match with its kind on the right */
+.sel-pop.sp-dl .sp-o { text-align: left; }
+.sel-pop.sp-dl .sp-o > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sel-pop.sp-dl .sp-o small { flex: none; font-size: .74rem; opacity: .6; }
+.sel-pop.sp-dl .sp-o.act { background: var(--gold-soft, rgba(201,150,43,.18)); color: var(--gold-ink, #e0aa3a); }
+input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+/* number boxes: the site's own up/down buttons in place of the browser's spinner */
+.pg-numw { position: relative; display: block; min-width: 0; }
+.pg-numw > input { width: 100%; padding-right: 34px !important; -moz-appearance: textfield; appearance: textfield; }
+.pg-numw > input::-webkit-inner-spin-button, .pg-numw > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pg-step { position: absolute; right: 5px; top: 5px; bottom: 5px; display: flex; flex-direction: column; gap: 2px; width: 22px; }
+.pg-step button { flex: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: rgba(201,150,43,.12); color: #c9962b; cursor: pointer; transition: background .15s, color .15s; min-height: 0; }
+.pg-step button:hover { background: #c9962b; color: #1a2131; }
+.pg-step button:active { transform: scale(.94); }
 </style>
 </head>
 <body>
@@ -4968,7 +4982,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261202212423', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.add8bc2558dc.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.69656e2caee7.html", "desk": "a/desk.531fe535ed79.js", "deskcss": "a/deskcss.56db6255dd4f.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261202212725', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.add8bc2558dc.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.69656e2caee7.html", "desk": "a/desk.531fe535ed79.js", "deskcss": "a/deskcss.56db6255dd4f.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -8715,7 +8729,7 @@ function partyModule(H) {
     const chip = i => { const c = cardFor(i); return `<button class="pa-who${sel.has(i) ? ' on' : ''}" data-who="${esc(i)}" aria-pressed="${sel.has(i)}">${c.thumb ? `<img src="${esc(c.thumb)}" alt=""${accStyle(c)}>` : `<span class="pa-ini">${esc(initials(c.name || '?'))}</span>`}<span class="pa-wt"><b>${esc(c.name || 'A character')}</b>${Number(c.maxhp) ? `<small>${Number(c.hp) || 0}/${c.maxhp} HP</small>` : ''}</span></button>`; };
     const seg = (key, opts) => `<div class="pa-seg">${opts.map(([v, t]) => `<button class="${String(F[key]) === String(v) ? 'on' : ''}" data-f="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
     const field = (lbl, html, cls) => `<label class="pa-fld${cls ? ' ' + cls : ''}"><span>${lbl}</span>${html}</label>`;
-    const inp = (key, o = {}) => `<input class="pa-in${o.num ? ' num' : ''}" data-in="${key}" value="${esc(F[key] === 'max' ? '' : F[key])}"${o.num ? ' type="number" min="0" inputmode="numeric"' : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}>`;
+    const inp = (key, o = {}) => { const h = `<input class="pa-in${o.num ? ' num' : ''}" data-in="${key}" value="${esc(F[key] === 'max' ? '' : F[key])}"${o.num ? ' type="number" min="0" inputmode="numeric"' : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}>`; return o.num ? pgStepper(h) : h; };
     const form = () => {
       if (kind === 'dmg') return `<div class="pa-row">${field('Amount', inp('n', { num: 1, ph: '0' }), 'sm')}${field('Damage type', `<select class="pa-in sel-dmg" data-in="type"><option value="">Any</option>${PTY_DMG.map(t => `<option value="${t}"${F.type === t ? ' selected' : ''}>${ptyDtLabel(t)}</option>`).join('')}</select>`)}</div>
         ${field('What hit them <em>(they see this)</em>', inp('why', { ph: 'e.g. Falling rocks', max: 80 }))}<p class="pa-note">${F.save ? 'Each player rolls the save on their sheet; the damage lands once they have.' : 'It’s taken off their HP straight away (after temp HP, resistances and immunities).'}</p>`;
@@ -8732,7 +8746,7 @@ function partyModule(H) {
         ${F.cmode === 'add' && F.conds.length ? `<div class="pa-row">${field('For how many rounds <em>(optional)</em>', inp('rounds', { num: 1, ph: 'until removed' }), 'sm')}${field('Why <em>(optional)</em>', inp('why', { ph: 'e.g. Spider bite', max: 80 }))}</div>` : ''}`;
       if (kind === 'loot') return `${field('Item', inp('item', { ph: 'Search the item lists, or type your own', list: 'pa-ql', max: 120 }))}<datalist id="pa-ql"></datalist>
         <div class="pa-row">${field('How many', inp('qty', { num: 1 }), 'sm')}${field('Notes <em>(optional)</em>', inp('note', { ph: 'e.g. Engraved with a raven', max: 300 }))}</div><p class="pa-note">Items from the lists arrive with their stats (weapons, armor, magic items); anything else arrives as a custom item. ${sel.size > 1 ? 'Each of them gets this many.' : ''}</p>`;
-      if (kind === 'coins') return `<div class="pa-coins">${['pp', 'gp', 'ep', 'sp', 'cp'].map(c => `<label class="pa-fld"><span>${c.toUpperCase()}</span><input class="pa-in num" data-coin="${c}" type="number" min="0" inputmode="numeric" placeholder="0" value="${esc(F.coins[c] || '')}"></label>`).join('')}</div>
+      if (kind === 'coins') return `<div class="pa-coins">${['pp', 'gp', 'ep', 'sp', 'cp'].map(c => `<label class="pa-fld"><span>${c.toUpperCase()}</span>${pgStepper(`<input class="pa-in num" data-coin="${c}" type="number" min="0" inputmode="numeric" placeholder="0" value="${esc(F.coins[c] || '')}">`)}</label>`).join('')}</div>
         ${sel.size > 1 ? `${field('How', seg('split', [[true, 'Split it between them'], [false, 'Each gets this much']]))}` : ''}`;
       if (kind === 'insp') return `<p class="pa-note big">${sel.size > 1 ? 'Each of them gets' : 'They get'} Inspiration: advantage on one attack roll, saving throw or ability check of their choice.</p>`;
       if (kind === 'rest') return `${field('Which rest', seg('rest', [['short', 'Short rest'], ['long', 'Long rest']]))}<p class="pa-note">It pops up on their sheet with a button to take it, so they still choose hit dice, spells and the rest.</p>`;
@@ -9019,6 +9033,43 @@ function pgRevealPanels() { try { if (matchMedia('(prefers-reduced-motion: reduc
     else if (e.key === 'Tab') close();
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { const k = e.key.toLowerCase(), from = Math.max(0, i + 1), hit = bs.slice(from).concat(bs.slice(0, from)).find(b => b.textContent.trim().toLowerCase().startsWith(k)); if (hit) { e.preventDefault(); hit.focus(); } } }, true);
   addEventListener('scroll', e => { if (open && !(e.target.closest && e.target.closest('.sel-pop'))) close(); }, true); addEventListener('resize', () => close()); addEventListener('blur', () => close());
+})();
+// Number boxes get the site's own up/down buttons instead of the browser's grey spinner arrows
+const PG_CHEV = d => `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function pgStepper(input) { return `<span class="pg-numw">${input}<span class="pg-step"><button type="button" tabindex="-1" data-step="1" aria-label="One more">${PG_CHEV('M6 15l6-6 6 6')}</button><button type="button" tabindex="-1" data-step="-1" aria-label="One less">${PG_CHEV('M6 9l6 6 6-6')}</button></span></span>`; }
+(function () { if (window.__pgStep) return; window.__pgStep = 1;
+  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.pg-step')) e.preventDefault(); }, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.pg-step [data-step]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const i = b.closest('.pg-numw').querySelector('input'); if (!i || i.disabled) return; const min = i.min !== '' ? Number(i.min) : -Infinity, max = i.max !== '' ? Number(i.max) : Infinity;
+    i.value = String(Math.max(min, Math.min(max, (Number(i.value) || 0) + Number(b.dataset.step)))); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, true); })();
+// Boxes with a suggestion list (giving an item, picking a spell…) open the site's own list as you type, not the browser's
+// plain black one: matches first by how the name starts, then anywhere in it; arrow keys and Enter pick, and anything
+// not on the list can still be typed.
+(function () { if (window.__pgDl) return; window.__pgDl = 1;
+  let open = null, quiet = false;
+  const ESC = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const adopt = i => { if (!i || i.tagName !== 'INPUT' || !i.hasAttribute('list')) return i && i.dataset && i.dataset.dl ? i : null; i.dataset.dl = i.getAttribute('list'); i.removeAttribute('list'); i.setAttribute('autocomplete', 'off'); i.setAttribute('role', 'combobox'); i.setAttribute('aria-autocomplete', 'list'); return i; };
+  const items = i => { const dl = document.getElementById(i.dataset.dl); return dl ? [...dl.options].map(o => { const v = o.value || o.textContent, t = (o.label && o.label !== v ? o.label : o.textContent !== v ? o.textContent : '') || ''; return [v, t.trim()]; }).filter(x => x[0]) : []; };
+  const close = () => { if (!open) return; const { pop, inp } = open; open = null; pop.classList.add('out'); setTimeout(() => pop.remove(), 120); inp.setAttribute('aria-expanded', 'false'); };
+  const pick = v => { const i = open && open.inp; if (!i) return; close(); quiet = true; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); quiet = false; };
+  const mark = k => { if (!open) return; const bs = [...open.pop.querySelectorAll('.sp-o')]; if (!bs.length) return; open.act = (k + bs.length) % bs.length; bs.forEach((b, j) => b.classList.toggle('act', j === open.act)); bs[open.act].scrollIntoView({ block: 'nearest' }); };
+  const show = i => { const q = i.value.trim().toLowerCase(), all = items(i); if (!all.length) return close();
+    const st = [], mid = []; for (const x of all) { const n = x[0].toLowerCase(); if (!q || n.startsWith(q)) st.push(x); else if (n.includes(q) || x[1].toLowerCase().includes(q)) mid.push(x); }
+    const hits = st.concat(mid).slice(0, 80); if (!hits.length || (hits.length === 1 && hits[0][0].toLowerCase() === q)) return close();
+    let pop = open && open.inp === i ? open.pop : null; if (!pop) { close(); pop = document.createElement('div'); pop.className = 'sel-pop sp-dl'; pop.setAttribute('role', 'listbox'); document.body.appendChild(pop);
+      pop.addEventListener('mousedown', e => e.preventDefault()); pop.addEventListener('click', e => { const b = e.target.closest('.sp-o'); if (b) pick(b.dataset.v); }); open = { pop, inp: i, act: -1 }; i.setAttribute('aria-expanded', 'true'); }
+    pop.innerHTML = hits.map(([v, t]) => `<button type="button" tabindex="-1" role="option" class="sp-o" data-v="${ESC(v)}"><span>${ESC(v)}</span>${t ? `<small>${ESC(t)}</small>` : ''}</button>`).join(''); open.act = -1; pop.scrollTop = 0;
+    const r = i.getBoundingClientRect(), below = innerHeight - r.bottom - 10, h = Math.min(pop.scrollHeight, 320), up = below < Math.min(h, 200) && r.top > below, mh = Math.max(140, Math.min(320, (up ? r.top : below) - 10));
+    Object.assign(pop.style, { left: Math.max(8, Math.min(innerWidth - r.width - 8, r.left)) + 'px', width: Math.min(innerWidth - 16, Math.max(r.width, 220)) + 'px', maxHeight: mh + 'px', top: (up ? Math.max(8, r.top - 6 - Math.min(h, mh)) : r.bottom + 6) + 'px' }); pop.classList.toggle('up', up); };
+  document.addEventListener('focusin', e => { const i = adopt(e.target); if (i) show(i); }, true);
+  document.addEventListener('mousedown', e => { const i = adopt(e.target); if (i && document.activeElement === i && !open) show(i); else if (open && !e.target.closest('.sp-dl') && e.target !== open.inp) close(); }, true);
+  document.addEventListener('input', e => { if (quiet) return; const i = adopt(e.target); if (i) show(i); }, true);
+  document.addEventListener('focusout', e => { if (open && e.target === open.inp) setTimeout(() => { if (open && document.activeElement !== open.inp) close(); }, 0); }, true);
+  document.addEventListener('keydown', e => { if (!open || e.target !== open.inp) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(open.act < 0 && e.key === 'ArrowUp' ? -1 : open.act + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'Enter' && open.act >= 0) { e.preventDefault(); e.stopPropagation(); pick(open.pop.querySelectorAll('.sp-o')[open.act].dataset.v); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === 'Tab') close(); }, true);
+  addEventListener('scroll', e => { if (open && !(e.target.closest && e.target.closest('.sp-dl'))) { const i = open.inp; if (e.target.contains && e.target.contains(i)) show(i); } }, true); addEventListener('resize', () => close()); addEventListener('blur', () => close());
 })();
 // The front page and the lobby have big faint d20 outlines drifting slowly behind everything, like the tour video.
 // One copy sits behind the page, one in the lobby's sticky top bar (which hides what scrolls under it) and one on the
