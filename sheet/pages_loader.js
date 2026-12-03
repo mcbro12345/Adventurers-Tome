@@ -1677,6 +1677,9 @@ function wireDie(root) {
       if (!d) return; let data = {}; try { data = JSON.parse(d.data || '{}'); } catch (e) {}
       PTY_Q.push({ kind: d.kind, data, from: d.from || '', fromName: d.fromName || '', by: d.by || '', at: d.at || Date.now(), p: d.p, ref: d.ref || ch.doc.id }); ptyDeliver(); }), () => { inboxOn = false; }); }
   // ----- the players' chat (the DM can't see it; never logged; cleared after 12 hours) -----
+  // Chat messages are put in order by when they were sent, so each device's clock is set against the server's (from
+  // the web server's Date header): a computer whose clock runs a minute fast no longer jumps its messages ahead.
+  let CLK = 0; (() => { const t0 = Date.now(); fetch('/version.json?clk=' + t0, { cache: 'no-store' }).then(r => { const d = Date.parse(r.headers.get('date') || ''), t1 = Date.now(); if (d && t1 - t0 < 5000) { const off = d + 500 - (t0 + t1) / 2; if (Math.abs(off) > 1500) CLK = Math.round(off); } }).catch(() => {}); })();
   const CHAT_TTL = 12 * 3600e3; let CHAT = [], unChat = null, chatPid = '', chatFirst = true, WH = {}, unW = [];
   // only the character's own player sees its party chat (editors and viewers get an empty panel saying so)
   const chatOK = pd => OWNER === EMAIL && (pd.people || []).includes(EMAIL) && pd.dm !== EMAIL && !(pd.mgrs || []).includes(EMAIL);
@@ -1753,7 +1756,7 @@ function wireDie(root) {
       // to: a character id in the party for a whisper (only you and that character's player see it)
       send: (t, to) => { t = String(t || '').trim().slice(0, 1000); if (!t || !unChat) return Promise.reject(new Error('Not in the chat')); if (OWNER !== EMAIL) return Promise.reject(new Error('Only this character’s player can send messages from it.')); let nm = ''; try { nm = window.sheetSummary().name; } catch (e) {}
         // the chat shows people as themselves: their name and account picture go with each message
-        const av = avaOf(ME), pp = String(av.pic || ''), base = { at: Date.now(), by: EMAIL, c: C, n: String(nm || 'Someone').slice(0, 120), t, pn: String(NAME || '').slice(0, 60), pp: pp.length <= 60000 ? pp : '', pc: String(av.color || '').slice(0, 20), pk: !!av.clear };
+        const av = avaOf(ME), pp = String(av.pic || ''), base = { at: Date.now() + CLK, by: EMAIL, c: C, n: String(nm || 'Someone').slice(0, 120), t, pn: String(NAME || '').slice(0, 60), pp: pp.length <= 60000 ? pp : '', pc: String(av.color || '').slice(0, 20), pk: !!av.clear };
         if (!to) return PCOL.doc(chatPid).collection('chat').add(base);
         const card = PTY_CARDS[to] || {}, live = PTY_LIVE[to] || {}, toEm = card.owner || live.owner || '';
         if (!toEm) return Promise.reject(new Error('Couldn’t find that character’s player.'));
@@ -3640,8 +3643,8 @@ function hub(fs, auth, G, ctx) {
     const BATT = {}, b64Blob = (d, type) => { const k = d.indexOf(','), bin = atob(d.slice(k + 1)), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type }); };
     const bugAtt = id => BATT[id] || (BATT[id] = bugsAdm.doc(id).collection('files').get().then(qs => qs.docs.sort((a, b) => Number(a.id) - Number(b.id)).map(d => { const f = d.data(), dt = String(f.data || '');
       if (!/^data:[\w.+-]+\/[\w.+-]+(;[\w=.+-]+)*;base64,/.test(dt)) return null; const img = /^image\/(png|jpeg|webp|gif|bmp|avif)$/.test(f.type) && dt.startsWith('data:' + f.type + ';');
-      let url = ''; try { url = URL.createObjectURL(b64Blob(dt, img ? f.type : 'application/octet-stream')); } catch (x) { return null; }
-      return { name: String(f.name || 'attachment').slice(0, 120), kb: (n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')(Number(f.size) || dt.length * .75), url, img }; }).filter(Boolean), x => { delete BATT[id]; return []; }));
+      let url = '', blob = null; try { blob = b64Blob(dt, img ? f.type : 'application/octet-stream'); url = URL.createObjectURL(blob); } catch (x) { return null; }
+      return { name: String(f.name || 'attachment').slice(0, 120), kb: (n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')(Number(f.size) || dt.length * .75), url, img, blob }; }).filter(Boolean), x => { delete BATT[id]; return []; }));
     const bugView = f => { const v = document.createElement('div'); v.className = 'bg-view'; v.innerHTML = `<figure><img src="${f.url}" alt="${esc(f.name)}"><figcaption>${esc(f.name)} · ${esc(f.kb)} <a href="${f.url}" download="${esc(f.name)}">Download</a></figcaption></figure><button class="bg-vx" aria-label="Close">✕</button>`;
       const shut = () => { v.remove(); document.removeEventListener('keydown', k); }, k = e => { if (e.key === 'Escape') shut(); }; v.onclick = e => { if (e.target === v || e.target.closest('.bg-vx')) shut(); }; document.addEventListener('keydown', k); document.body.appendChild(v); };
     // Download for Claude: one zip with every open report written out in reports.txt (summary, details, who, when, where)
@@ -3663,7 +3666,8 @@ function hub(fs, auth, G, ctx) {
         const files = [], lines = [];
         for (let i = 0; i < rows.length; i++) { const b = rows[i], att = b.files ? await bugAtt(b.id) : [], names = [];
           for (let k = 0; k < att.length; k++) { const f = att[k], ext = (String(f.name).match(/\.([a-z0-9]{1,5})$/i) || [, f.img ? 'png' : 'bin'])[1].toLowerCase();
-            try { const data = new Uint8Array(await (await fetch(f.url)).arrayBuffer()); const nm = `report-${i + 1}-${f.img ? 'picture' : 'file'}-${k + 1}.${ext}`; files.push({ name: nm, data }); names.push(nm); } catch (x) {} }
+            try { const data = new Uint8Array(await f.blob.arrayBuffer()); // (the site's security rules block fetch() of its own blob: links)
+ const nm = `report-${i + 1}-${f.img ? 'picture' : 'file'}-${k + 1}.${ext}`; files.push({ name: nm, data }); names.push(nm); } catch (x) {} }
           lines.push([`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
             `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, b.ua ? `   Browser: ${b.ua}` : '', names.length ? `   Attached: ${names.join(', ')}` : b.files ? '   (its attachments didn\'t come through)' : ''].filter(Boolean).join('\n')); }
         const txt = `Open bug reports and feedback from Adventurer's Tome — ${rows.length} report${rows.length === 1 ? '' : 's'}, downloaded ${day(Date.now())}\n\n` + lines.join('\n\n') + '\n';
@@ -4880,7 +4884,7 @@ function pgRevealPanels() { try { if (matchMedia('(prefers-reduced-motion: reduc
   const pick = (sel, v) => { if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } close(true); };
   const show = sel => { close(); const r = sel.getBoundingClientRect(), pop = document.createElement('div'); pop.className = 'sel-pop'; pop.setAttribute('role', 'listbox');
     const ESC = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]), OPTS = [...sel.options];
-    const opt = o => { const i = OPTS.indexOf(o); return o.hidden ? '' : `<button type="button" role="option" class="sp-o${o.selected ? ' on' : ''}" data-i="${i}" aria-selected="${o.selected}"${o.disabled ? ' disabled' : ''}><span>${ESC(o.textContent)}</span>${o.selected ? TICK : ''}</button>`; };
+    const opt = o => { const i = OPTS.indexOf(o); return o.hidden ? '' : `<button type="button" role="option" class="sp-o${o.selected ? ' on' : ''}${o.dataset.tag ? ' sp-t-' + o.dataset.tag : ''}" data-i="${i}" aria-selected="${o.selected}"${o.disabled ? ' disabled' : ''}><span>${o.dataset.tag ? `<i class="sp-tag" aria-hidden="true">${{ imm: '⊘', res: '½', vul: '×2', mix: '±' }[o.dataset.tag] || ''}</i>` : ''}${ESC(o.textContent)}${o.dataset.tag ? `<small class="sp-tagw">${{ imm: 'immune', res: 'resistant', vul: 'vulnerable', mix: 'resistant + vulnerable' }[o.dataset.tag] || ''}</small>` : ''}</span>${o.selected ? TICK : ''}</button>`; };
     pop.innerHTML = [...sel.children].map(c => c.tagName === 'OPTGROUP' ? (c.hidden ? '' : `<div class="sp-g" role="presentation">${ESC(c.label || '')}</div>` + [...c.children].map(opt).join('')) : c.tagName === 'OPTION' ? opt(c) : '').join('');
     Object.assign(pop.style, { width: 'max-content', minWidth: Math.max(r.width, 180) + 'px', maxWidth: Math.min(380, innerWidth - 16) + 'px' }); document.body.appendChild(pop); const w = pop.offsetWidth + 1, h = pop.offsetHeight, below = innerHeight - r.bottom - 10, up = below < Math.min(h, 240) && r.top > below;
     // (a list long enough to scroll gets room for its scrollbar, so no option wraps onto two lines)
@@ -4934,7 +4938,7 @@ function pgRevealPanels() { try { if (matchMedia('(prefers-reduced-motion: reduc
   const browser = () => { const ua = navigator.userAgent || '', br = ((navigator.userAgentData && navigator.userAgentData.brands) || []).map(b => b.brand).join(' ');
     if (/Firefox\//.test(ua)) return { name: 'Firefox', ff: true, url: 'about:debugging#/runtime/this-firefox' };
     if (/Edg\//.test(ua) || /Edge/.test(br)) return { name: 'Microsoft Edge', url: 'edge://extensions', add: 'Get', extra: 'If Edge asks, click <b>Allow extensions from other stores</b> first.' };
-    if (/OPR\//.test(ua) || /Opera/.test(br)) return { name: 'Opera', url: 'opera://extensions', add: 'Add to Opera', extra: 'Opera needs its <a href="https://addons.opera.com/extensions/details/install-chrome-extensions/" target="_blank" rel="noopener">Install Chrome Extensions</a> add-on for this.' };
+    if (/OPR\//.test(ua) || /Opera/.test(br)) return { name: 'Opera', url: 'opera://extensions', add: 'Add to Opera' };
     if (navigator.brave || /Brave/.test(br)) return { name: 'Brave', url: 'brave://extensions', add: 'Add to Brave' };
     if (/Vivaldi/.test(ua)) return { name: 'Vivaldi', url: 'vivaldi://extensions', add: 'Add to Chrome' };
     return { name: 'Chrome', url: 'chrome://extensions', add: 'Add to Chrome' }; };

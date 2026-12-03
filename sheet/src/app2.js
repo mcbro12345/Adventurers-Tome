@@ -43,7 +43,7 @@ function rollExpr0(expr, opts) {
   // A fixed number (Armor of Agathys' 5 temp HP) isn't a roll: never ask for it or send it to Roll20.
   if (!/\d*d\d+/i.test(String(expr))) return rollLocal(expr, opts);
   const mode = diceMode();
-  if (mode === 'sheet' || opts.local) return rollLocal(expr, opts);
+  if (mode === 'sheet' || opts.local) { const r = rollLocal(expr, opts); if (mode === 'sheet' && !opts.local) sheetToR20(expr, opts, r); return r; }
   if (mode === 'manual' && !opts.need) { SKIPPED.push({ expr: String(expr), label: opts.label || '', min2: opts.min2, mixed: !!(opts.min2Terms && opts.min2Terms.includes(false)) }); return { total: 0, detail: '', d20: null, skipped: true }; }
   if (ROLLQ) {
     if (ROLLQ.length) {
@@ -272,7 +272,7 @@ function toast(html, cls = '', ms = 4500, action) {
   let box = $('#toasts');
   if (isRoll || cls === 'manual') logRoll(t.innerHTML, cls); else logEvent(t.innerHTML, cls);
   if (isRoll && cls !== 'manual') statFlush();
-  if (isRoll && cls !== 'manual') postSheetRoll(t);
+
   const rollLike = isRoll || asCard;
   if (rollLike) { box = $('#rolls'); if (!box) { box = document.createElement('div'); box.id = 'rolls'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); } t.classList.add('rollcard'); ms = Math.max(ms, 6500); }
   // A new roll while one is showing: like a carousel, the new card slides down into the top spot from just above, the
@@ -571,7 +571,7 @@ function renderVitals() {
         <div class="hp-center">${f ? inp('form.hp', { num: 1, cls: 'cur', label: 'Form HP' }) + `<div class="hp-max">of ${N(f.maxhp)}</div>` : `<div class="curline">` + inp('hp.cur', { num: 1, cls: 'cur', label: 'Current HP' }) + `<span class="tmpbadge" data-calc="tmpb" title="Temporary hit points"></span></div><div class="hp-max">of <span class="maxv" data-calc="hpmaxv"></span></div>`}</div></div>
       <div class="hp-side">
         ${f ? `<div class="formnote">Your HP: <b data-calc="truehp"></b> <button class="btn sm" data-act="endform">Revert</button></div>` : ''}
-        <div class="hp-actions"><div class="hp-amtrow"><select class="f hptype sel-dmg" id="hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: your resistances and immunities apply">${dmgTypeOpts()}</select><input class="f" id="hpAmt" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="Amount" aria-label="HP amount: type -20 (or 20) and press Enter for damage, +20 to heal"></div>
+        <div class="hp-actions"><div class="hp-amtrow"><select class="f hptype sel-dmg" id="hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: your resistances and immunities apply">${dmgTypeOpts('Any', true)}</select><input class="f" id="hpAmt" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="Amount" aria-label="HP amount: type -20 (or 20) and press Enter for damage, +20 to heal"></div>
           <button class="btn red hpi" data-act="dmg" title="Take damage" aria-label="Take damage">${ICON.hpDmg}</button><button class="btn hpi heal" data-act="heal" title="Heal" aria-label="Heal">${ICON.hpHeal}</button><button class="btn hpi tmpbtn" data-act="tmphp" title="Gain temporary HP (they don't stack — the higher stays). 0 clears them." aria-label="Gain temporary HP">${ICON.hpTemp}</button></div>
         <div class="rest-actions"><button class="btn rest short" data-act="short" title="1 hour: spend Hit Dice, refresh short-rest features and Pact slots"><span class="ri">${ICON.hourglass}</span><span class="rl">Short Rest</span></button><button class="btn rest long" data-act="long" title="8 hours: full HP, all slots, features and Hit Dice"><span class="ri">${ICON.moon}</span><span class="rl">Long Rest</span></button></div>
       </div>
@@ -1086,19 +1086,17 @@ function atkDmgRows(a) {
 }
 
 // ---------- Rolling on the sheet, shown in Roll20 too (Settings → Dice) ----------
-// The sheet rolls as usual; the result (not a new roll) is posted to your Roll20 game's chat through the extension.
-function postSheetRoll(t) {
-  if (diceMode() !== 'sheet' || !ST('sheetToR20') || !R20.ok || !window.SHEET_PAGES) return;
-  const q = s => t.querySelector(s), txt = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-  const total = txt(q('b.total')), name = txt(q('.rc-name')) || txt(q('b.total + div > div')) || 'Roll', lbl = txt(q('.rc-lbl'));
-  const dmg = q('.rc-dmg') && !q('.rc-dmg.void') ? txt(q('.rc-dmg > b')) : '', dtype = q('.rc-dmg') ? txt(q('.rc-dmg > span')).replace(/^\d+\s*/, '') : '';
-  const multi = q('.rc-multi');
-  const clean = s => String(s).replace(/[[\]{}|]/g, '').slice(0, 160);
-  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
-  const lines = [`/em **${clean(multi ? txt(q('.rc-name')) : name)}** (rolled on the sheet)`];
-  if (multi) t.querySelectorAll('.rc-row').forEach(r => { const n = (r.textContent.match(/-?\d+/g) || []); if (n.length) lines.push(`**${clean(txt(r).replace(/-?\d+.*$/, '') || 'Roll')}:** [[${n[0]}]]${n[1] ? ` · damage [[${n[1]}]]` : ''}`); });
-  else if (total !== '') lines.push(`**${clean(lbl ? cap(lbl) : 'Result')}:** [[${N(total)}]]${dmg ? ` · **Damage:** [[${N(dmg)}]] ${clean(dtype)}` : ''}`);
-  if (lines.length > 1) r20Post(lines).catch(() => {});
+// Each roll goes to Roll20's chat written exactly like a roll Roll20 makes for you ("attacks with Shortbow", "Attack Roll
+// (to hit): 17", "Damage (1d6+3 piercing): 8"), with the sheet's own number in place of Roll20's dice and "(sheet)" after
+// the first line. Rolls from one click (attack and damage, every beam) go together as one message.
+const SHEETQ = [];
+function sheetToR20(expr, opts, r) {
+  if (!ST('sheetToR20') || !R20.ok || !window.SHEET_PAGES || r.skipped) return;
+  if (!SHEETQ.length) setTimeout(() => { const L = SHEETQ.splice(0); if (!L.length) return;
+    const lines = []; L.forEach((x, i) => { const e = String(x.expr).replace(/\s+/g, ''); r20Lines(x.label, x.expr, i === 0).forEach(l => lines.push(l.split('[[' + e).join('[[' + x.total))); });
+    if (lines[0] && /^\/em /.test(lines[0])) lines[0] = lines[0] + ' (sheet)';
+    r20Post(lines).catch(() => {}); }, 0);
+  SHEETQ.push({ expr, label: opts.label || ROLL_LBL || pendingLabel || 'Roll', total: N(r.total) });
 }
 // Header with Player/Race/Background/Alignment/Faith all off (desktop): the portrait shrinks to the height of the
 // name and subtitle, so its top lines up with the top of the name and the header gets shorter.
