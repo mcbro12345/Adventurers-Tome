@@ -3820,3 +3820,41 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .pg-step button { flex: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: rgba(201,150,43,.12); color: #c9962b; cursor: pointer; transition: background .15s, color .15s; min-height: 0; }
 .pg-step button:hover { background: #c9962b; color: #1a2131; }
 .pg-step button:active { transform: scale(.94); }
+/* ---------- Download token window (lobby): preview on the left, choices on the right; stacked on a phone ---------- */
+:where(body.hubbody) .hub-card.tk-card { max-width: 760px; }
+:where(body.hubbody) .tk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; margin: 6px 0 16px; }
+:where(body.hubbody) .tk-left { display: grid; gap: 10px; }
+:where(body.hubbody) .tk-box { width: min(100%, 320px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: repeating-conic-gradient(rgba(127,127,127,.12) 0 25%, transparent 0 50%) 0 0 / 20px 20px; transition: border-radius .3s ease; }
+:where(body.hubbody) .tk-box.sq { border-radius: 9%; }
+:where(body.hubbody) .tk-box canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; border-radius: inherit; outline: none; }
+:where(body.hubbody) .tk-box canvas.drag { cursor: grabbing; }
+:where(body.hubbody) .tk-box canvas:focus-visible { box-shadow: 0 0 0 3px #c9962b; }
+:where(body.hubbody) .tk-zoom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+:where(body.hubbody) .tk-zoom > span { opacity: .75; }
+:where(body.hubbody) .tk-hint { margin: 0; text-align: center; font-size: .82rem; }
+:where(body.hubbody) .tk-ctl { display: grid; gap: 14px; }
+:where(body.hubbody) .tk-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+:where(body.hubbody) .tk-row input[type=range] { flex: 1 1 140px; }
+:where(body.hubbody) .tk-row output { min-width: 3.4em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .7; }
+:where(body.hubbody) .tk-sws { display: flex; flex-wrap: wrap; gap: 6px; }
+:where(body.hubbody) .tk-sw { position: relative; width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; background: var(--c); cursor: pointer; flex: none; box-shadow: inset 0 -6px 10px rgba(0,0,0,.25); transition: transform .12s, box-shadow .15s; }
+:where(body.hubbody) .tk-sw.on { box-shadow: 0 0 0 2px #fffaf0, 0 0 0 4px #c9962b, inset 0 -6px 10px rgba(0,0,0,.25); }
+@media (hover: hover) { :where(body.hubbody) .tk-sw:hover { transform: scale(1.08); } }
+:where(body.hubbody) .tk-cus { background: conic-gradient(#e0533d, #e8c33a, #4bb35f, #3b8fd6, #8d5ad6, #e0533d); overflow: hidden; display: grid; place-items: center; }
+:where(body.hubbody) .tk-cus.on::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
+:where(body.hubbody) .tk-cus input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
+:where(body.hubbody) .tk-chk { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+:where(body.hubbody) .tk-chk input { accent-color: #c9962b; width: 17px; height: 17px; margin: 0; }
+:where(body.hubbody) .tk-seg button { flex: 1; }
+:where(body.hubbody) .tk-card input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 22px; background: transparent; cursor: pointer; --p: 50%; outline: none; margin: 0; }
+:where(body.hubbody) .tk-card input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, #c9962b 0 var(--p), rgba(127,127,127,.3) var(--p) 100%); }
+:where(body.hubbody) .tk-card input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(127,127,127,.3); }
+:where(body.hubbody) .tk-card input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: #c9962b; }
+:where(body.hubbody) .tk-card input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #e0b54f; border: 2px solid #c9962b; transition: transform .12s; }
+:where(body.hubbody) .tk-card input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #e0b54f; border: 2px solid #c9962b; }
+@media (prefers-color-scheme: dark) { body.hubbody .tk-sw.on { box-shadow: 0 0 0 2px #1a2131, 0 0 0 4px #c9962b, inset 0 -6px 10px rgba(0,0,0,.25); } }
+@media (max-width: 780px) {
+  :where(body.hubbody) .tk-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  :where(body.hubbody) .tk-box { width: min(100%, 260px); }
+}
+@media (max-width: 370px) { :where(body.hubbody) .tk-sws { gap: 5px; } :where(body.hubbody) .tk-sw { width: 25px; height: 25px; } }

@@ -2126,23 +2126,77 @@ function hub(fs, auth, G, ctx) {
       toast('Downloaded ' + fname + '.'); }
     catch (x) { toast('Couldn’t export it: ' + (x.message || x)); } }
   // Download token: a round picture of the character for a virtual tabletop, ringed in the sheet's accent colour.
-  async function tokenChar(c) { toast('Making ' + (c.name || 'the') + ' token…');
-    try { const { str } = await sheetText(c.id), st = JSON.parse(str), acc = /^#[0-9a-f]{6}$/i.test((st.theme || {}).accent || '') ? st.theme.accent : '#c9962b';
-      const src = st.portrait || c.thumb || '', N0 = 512, cv = document.createElement('canvas'); cv.width = cv.height = N0; const x = cv.getContext('2d'), R = N0 / 2, ring = Math.round(N0 * .025); /* (2.5% border, the same as the DM's Desk token maker starts with) */
-      const img = src ? await new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; }) : null;
-      x.save(); x.beginPath(); x.arc(R, R, R - ring + 2, 0, Math.PI * 2); x.clip();
-      if (img) { const sz = Math.min(img.width, img.height), sx = (img.width - sz) / 2, sy = (img.height - sz) / 2 * 0.6; x.drawImage(img, sx, sy, sz, sz, ring - 2, ring - 2, N0 - 2 * (ring - 2), N0 - 2 * (ring - 2)); }
-      else { x.fillStyle = '#1f2a44'; x.fillRect(0, 0, N0, N0); x.fillStyle = '#f3e7c6'; x.font = '800 190px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(st.name || c.name || '?').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(), R, R + 8); }
-      const sh = x.createRadialGradient(R, R, R - ring - 40, R, R, R - ring + 2); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)'); x.fillStyle = sh; x.fillRect(0, 0, N0, N0); x.restore();
-      // the ring: accent colour with a little light on top and shade underneath, and a thin dark edge so it reads on any map
-      const g = x.createLinearGradient(0, 0, 0, N0), lt = (h, k) => { const n = parseInt(h.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v + (k > 0 ? (255 - v) * k : v * k)))); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-      g.addColorStop(0, lt(acc, .35)); g.addColorStop(.5, acc); g.addColorStop(1, lt(acc, -.35));
-      x.beginPath(); x.arc(R, R, R - ring / 2 - 2, 0, Math.PI * 2); x.lineWidth = ring; x.strokeStyle = g; x.stroke();
-      x.beginPath(); x.arc(R, R, R - 1, 0, Math.PI * 2); x.lineWidth = 2; x.strokeStyle = 'rgba(10,12,20,.85)'; x.stroke();
-      x.beginPath(); x.arc(R, R, R - ring - 1, 0, Math.PI * 2); x.lineWidth = 2; x.strokeStyle = 'rgba(10,12,20,.6)'; x.stroke();
-      const blob = await new Promise(res => cv.toBlob(res, 'image/png')), fname = (st.name || c.name || 'character').replace(/[^\w-]+/g, '_') + '_token.png';
-      const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = fname; document.body.appendChild(el); el.click(); setTimeout(() => { URL.revokeObjectURL(el.href); el.remove(); }, 1500); toast('Downloaded ' + fname + '.'); }
-    catch (e) { toast('Couldn’t make the token: ' + (e.message || e)); } }
+  // Download token: a window to make the character's token the way you want it (the same choices as the DM's Desk token
+  // maker): the portrait (or another picture) dragged and zoomed into place, the border's colour, width and shine, round
+  // or square, and the size. Works with a finger too (drag, pinch to zoom). Nothing is uploaded.
+  const TKC = [['Gold', '#c9962b'], ['Silver', '#aab3bd'], ['Bronze', '#a0612f'], ['Crimson', '#a8262a'], ['Royal blue', '#2c5fa8'], ['Forest', '#2f7a43'], ['Violet', '#6d45a8'], ['Obsidian', '#26262b'], ['Bone', '#e9e2d0']];
+  async function tokenChar(c) {
+    let st = {}; try { st = JSON.parse((await sheetText(c.id)).str); } catch (e) {}
+    const acc = /^#[0-9a-f]{6}$/i.test((st.theme || {}).accent || '') ? st.theme.accent.toLowerCase() : '', name = st.name || c.name || 'character';
+    const T = { im: null, z: 1, x: 0, y: 0, color: acc || '#c9962b', bw: 2.5, shade: true, shape: 'round', size: 512 };
+    const cols = (acc && !TKC.some(([, v]) => v === acc) ? [['Their colour', acc]] : []).concat(TKC);
+    const hex = h => { const n = parseInt(String(h).replace('#', ''), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }, mix = (h, t, a) => `rgb(${hex(h).map(v => Math.round(v + ((t === 'w' ? 255 : 0) - v) * a)).join(',')})`;
+    const path = (g, N, inset, add) => { if (!add) g.beginPath(); const s0 = Math.max(0, N - 2 * inset), half = s0 / 2;
+      if (T.shape === 'round') { const rr = Math.max(0, N / 2 - inset); g.moveTo(N / 2 + rr, N / 2); g.arc(N / 2, N / 2, rr, 0, Math.PI * 2); g.closePath(); return; }
+      const r = Math.max(0, Math.min(half, N * .09 - inset * .6)), a = inset, b = inset + s0; g.moveTo(a + r, a); g.lineTo(b - r, a); g.arcTo(b, a, b, a + r, r); g.lineTo(b, b - r); g.arcTo(b, b, b - r, b, r); g.lineTo(a + r, b); g.arcTo(a, b, a, b - r, r); g.lineTo(a, a + r); g.arcTo(a, a, a + r, a, r); g.closePath(); };
+    const clampXY = () => { if (!T.im) return; const W = T.im.naturalWidth, H = T.im.naturalHeight, k = Math.max(1 / W, 1 / H) * T.z, mx = Math.max(0, (W * k - 1) / 2), my = Math.max(0, (H * k - 1) / 2); T.x = Math.max(-mx, Math.min(mx, T.x)); T.y = Math.max(-my, Math.min(my, T.y)); };
+    const draw = (g, N) => { g.clearRect(0, 0, N, N); const b = T.bw / 100 * N, D = N - 2 * b;
+      g.save(); path(g, N, b); g.clip();
+      if (T.im) { clampXY(); const W = T.im.naturalWidth, H = T.im.naturalHeight, k = Math.max(D / W, D / H) * T.z, dw = W * k, dh = H * k; g.imageSmoothingQuality = 'high'; g.drawImage(T.im, N / 2 - dw / 2 + T.x * D, N / 2 - dh / 2 + T.y * D, dw, dh); }
+      else { g.fillStyle = '#1f2a44'; g.fillRect(0, 0, N, N); g.fillStyle = '#f3e7c6'; g.font = `800 ${Math.round(N * .37)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(name).split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(), N / 2, N / 2 + N * .02); }
+      g.restore(); if (b <= 0) return;
+      g.save(); path(g, N, 0); path(g, N, b, true);
+      if (T.shade) { const gr = g.createLinearGradient(0, 0, N * .35, N); gr.addColorStop(0, mix(T.color, 'w', .45)); gr.addColorStop(.38, T.color); gr.addColorStop(.62, mix(T.color, 'b', .28)); gr.addColorStop(.82, mix(T.color, 'w', .18)); gr.addColorStop(1, mix(T.color, 'b', .4)); g.fillStyle = gr; } else g.fillStyle = T.color;
+      g.fill('evenodd'); g.restore();
+      if (T.shade) { const lw = Math.max(1, N * .006); g.save(); g.lineWidth = lw; g.strokeStyle = 'rgba(0,0,0,.45)'; path(g, N, b + lw / 2); g.stroke(); g.strokeStyle = 'rgba(0,0,0,.35)'; path(g, N, lw / 2); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.28)'; path(g, N, lw * 1.6); g.stroke(); g.restore(); } };
+    const seg = (k, opts) => `<div class="pa-seg tk-seg">${opts.map(([v, t]) => `<button type="button" data-tk="${k}" data-v="${v}" class="${String(T[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    modal.innerHTML = `<div class="hub-card wide tk-card"><h2>${esc(name)}’s token</h2>
+      <div class="tk-grid"><div class="tk-left"><div class="tk-box" id="tk-box"><canvas id="tk-c" tabindex="0" aria-label="Token preview. Drag to move the picture, scroll or pinch to zoom."></canvas></div>
+        <div class="tk-zoom"><span>Zoom</span><input type="range" id="tk-z" min="1" max="5" step="0.01" value="1" aria-label="Zoom"><button type="button" class="btn ghost sm" id="tk-reset">Reset</button></div>
+        <p class="hub-hint tk-hint">Drag the picture to move it. Scroll or pinch to zoom.</p></div>
+      <div class="tk-ctl">
+        <label class="pa-fld"><span>Picture</span><div class="tk-row"><button type="button" class="btn ghost sm" id="tk-pick">Choose another picture</button>${st.portrait || c.thumb ? '<button type="button" class="btn ghost sm" id="tk-port">Use the portrait</button>' : ''}</div><input type="file" id="tk-f" accept="image/*" hidden></label>
+        <div class="pa-fld"><span>Border colour</span><div class="tk-sws">${cols.map(([n, v]) => `<button type="button" class="tk-sw" data-col="${v}" style="--c:${v}" title="${esc(n)}" aria-label="${esc(n)}"></button>`).join('')}<label class="tk-sw tk-cus" title="Any colour"><input type="color" id="tk-col" value="${T.color}" aria-label="Any colour"></label></div></div>
+        <div class="pa-fld"><span>Border width</span><div class="tk-row"><input type="range" id="tk-bw" min="0" max="14" step="0.5" value="${T.bw}" aria-label="Border width"><output id="tk-bwo"></output></div></div>
+        <label class="tk-chk"><input type="checkbox" id="tk-shade" checked> Metal shine on the border</label>
+        <div class="pa-fld"><span>Shape</span>${seg('shape', [['round', 'Round'], ['square', 'Square']])}</div>
+        <div class="pa-fld"><span>Download size</span>${seg('size', [[256, '256px'], [512, '512px'], [1024, '1024px']])}</div>
+      </div></div>
+      <div class="row"><button class="btn ghost" id="tk-x">Close</button><button class="btn gold" id="tk-dl">Download PNG</button></div></div>`;
+    modal.classList.add('on'); const $m = q => modal.querySelector(q), cv = $m('#tk-c');
+    const redraw = () => { if (!cv.isConnected) return; const px = Math.round(cv.clientWidth * (devicePixelRatio || 1)); if (px && cv.width !== px) cv.width = cv.height = px; draw(cv.getContext('2d'), cv.width); };
+    const sync = () => { modal.querySelectorAll('.tk-sw[data-col]').forEach(b => { const on = b.dataset.col === T.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      const cus = $m('.tk-cus'), custom = !cols.some(([, v]) => v === T.color); cus.classList.toggle('on', custom); cus.style.setProperty('--c', custom ? T.color : 'transparent');
+      modal.querySelectorAll('[data-tk]').forEach(b => b.classList.toggle('on', String(T[b.dataset.tk]) === b.dataset.v)); $m('#tk-box').classList.toggle('sq', T.shape === 'square');
+      $m('#tk-bwo').textContent = T.bw ? T.bw.toFixed(1) + '%' : 'None'; $m('#tk-z').value = T.z;
+      modal.querySelectorAll('.tk-card input[type=range]').forEach(r => r.style.setProperty('--p', ((+r.value - +r.min) / (+r.max - +r.min || 1) * 100) + '%')); redraw(); };
+    const zoom = nz => { nz = Math.max(1, Math.min(5, nz)); T.x *= nz / T.z; T.y *= nz / T.z; T.z = nz; sync(); };
+    const load = src => new Promise(res => { if (!src) return res(); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { T.im = im; T.z = 1; T.x = T.y = 0; sync(); res(); }; im.onerror = () => { toast('Couldn’t open that picture.'); res(); }; im.src = src; });
+    const portrait = st.portrait || c.thumb || ''; load(portrait).then(sync);
+    $m('#tk-x').onclick = close;
+    $m('#tk-pick').onclick = () => $m('#tk-f').click(); $m('#tk-f').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) load(URL.createObjectURL(f)); };
+    if ($m('#tk-port')) $m('#tk-port').onclick = () => load(portrait);
+    $m('#tk-reset').onclick = () => { T.z = 1; T.x = T.y = 0; sync(); };
+    modal.querySelectorAll('.tk-sw[data-col]').forEach(b => b.onclick = () => { T.color = b.dataset.col; sync(); });
+    $m('#tk-col').oninput = e => { T.color = e.target.value; sync(); };
+    $m('#tk-bw').oninput = e => { T.bw = +e.target.value; sync(); }; $m('#tk-z').oninput = e => zoom(+e.target.value);
+    $m('#tk-shade').onchange = e => { T.shade = e.target.checked; redraw(); };
+    modal.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => { T[b.dataset.tk] = b.dataset.tk === 'size' ? +b.dataset.v : b.dataset.v; sync(); });
+    // drag to move, wheel or pinch to zoom, arrow keys to nudge
+    const inner = () => cv.clientWidth * (1 - 2 * T.bw / 100) || 1, pts = new Map(); let last = null, pinch = 0;
+    cv.addEventListener('wheel', e => { e.preventDefault(); zoom(T.z * Math.exp(-e.deltaY * .0015)); }, { passive: false });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } cv.classList.add('drag'); });
+    cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(T.z * d / pinch); pinch = d; return; }
+      if (!last) return; T.x += (e.clientX - last[0]) / inner(); T.y += (e.clientY - last[1]) / inner(); last = [e.clientX, e.clientY]; redraw(); });
+    const up = e => { pts.delete(e.pointerId); pinch = 0; last = [...pts.values()][0] || null; if (!pts.size) cv.classList.remove('drag'); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('keydown', e => { const k = .02, m = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key]; if (m) { e.preventDefault(); T.x += m[0]; T.y += m[1]; redraw(); } else if (e.key === '+' || e.key === '=') zoom(T.z * 1.1); else if (e.key === '-') zoom(T.z / 1.1); });
+    if (window.ResizeObserver) new ResizeObserver(redraw).observe(cv);
+    $m('#tk-dl').onclick = () => { const out = document.createElement('canvas'); out.width = out.height = T.size; try { draw(out.getContext('2d'), T.size); } catch (e) {}
+      out.toBlob(bl => { if (!bl) return toast('Couldn’t make the token (the picture may be from a site that doesn’t allow it). Try choosing the picture from your device.'); const fname = String(name).replace(/[^\w-]+/g, '_') + '_token.png', el = document.createElement('a'); el.href = URL.createObjectURL(bl); el.download = fname; document.body.appendChild(el); el.click(); setTimeout(() => { URL.revokeObjectURL(el.href); el.remove(); }, 1500); toast('Downloaded ' + fname + '.'); }, 'image/png'); };
+    sync();
+  }
   // View-only link: a copy of the sheet anyone can open without signing in, kept up to date as it's edited.
   const pubCol = fs.collection('pub'), pubURL = t => location.origin + (PRETTY ? '/view/' + t : location.pathname + '?pv=' + t);
   async function pubOn(c) { const { str, main } = await sheetText(c.id); const t = main.pub || newId().slice(0, 22), parts = chunks(str), now = Number(main.savedAt) || Date.now();
