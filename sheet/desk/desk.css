@@ -1954,3 +1954,5 @@ body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-sel
   .dk[data-tab=sessions] .dk-sess > .dk-nsplit:hover::before, .dk[data-tab=sessions] .dk-sess > .dk-nsplit.on::before { background: var(--gold); height: 64px; margin-top: -32px; }
   .dk[data-tab=sessions] .dk-sess > .dk-nsplit:focus { outline: none; }
 }
+/* (Chrome-based browsers: the slim gold scrollbar, not the built-in thin one whose arrows get cut off by rounded corners) */
+@supports selector(::-webkit-scrollbar) { .dk-track { scrollbar-width: auto; scrollbar-color: auto; } }
