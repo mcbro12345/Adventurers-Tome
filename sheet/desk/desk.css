@@ -1938,3 +1938,5 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .dk-ts.dk-tslift { position: relative; z-index: 5; background: var(--card2); border-radius: 10px; outline: 1px solid var(--line); }
 .dk-ts.dk-tslift .dk-tsgrip { opacity: 1; cursor: grabbing; }
 body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-select: none !important; }
+/* search results: where a page sits, when another page has the same name */
+.dk-npath { font-style: normal; font-weight: 500; font-size: .78em; color: var(--soft); margin-left: 4px; }

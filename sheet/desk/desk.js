@@ -2727,7 +2727,17 @@ const pagesList = () => Object.values(NT.pages);
 const parentOf = p => p.parent && NT.pages[p.parent] && p.parent !== p.id ? p.parent : '';
 const kids = pid => pagesList().filter(p => parentOf(p) === (pid || '')).sort((a, b) => N(a.order) - N(b.order) || a.title.localeCompare(b.title));
 const pageById = id => NT.pages[id] || null;
-const pageByTitle = t => { const q = String(t || '').trim().toLowerCase(); if (!q) return null; return pagesList().find(p => p.title.toLowerCase() === q) || pagesList().find(p => (p.aliases || []).some(a => a.toLowerCase() === q)) || null; };
+// Pages can share a name. A link written as just a name goes to the one nearest the page it's on (same folder, then
+// the closest relative up the tree), and otherwise to the most recently edited.
+const ancestry = p => { const out = []; let x = p, k = 0; while (x && k++ < 50) { out.push(x.id); x = pageById(parentOf(x)); } return out; };
+function nearest(L, from) { if (L.length < 2) return L[0] || null; const f = pageById(from || UI.np); if (!f) return L.slice().sort((a, b) => N(b.edited) - N(a.edited))[0];
+  const up = ancestry(f), dist = p => { const a = ancestry(p); for (let i = 0; i < up.length; i++) { const j = a.indexOf(up[i]); if (j >= 0) return i + j; } return 999; };
+  return L.slice().sort((a, b) => dist(a) - dist(b) || N(b.edited) - N(a.edited))[0]; }
+const pagesNamed = t => { const q = String(t || '').trim().toLowerCase(); return q ? pagesList().filter(p => p.title.toLowerCase() === q) : []; };
+const pageByTitle = (t, from) => { const q = String(t || '').trim().toLowerCase(); if (!q) return null; const L = pagesNamed(q); if (L.length) return nearest(L, from); return nearest(pagesList().filter(p => (p.aliases || []).some(a => a.toLowerCase() === q)), from); };
+// where a page sits ("in Characters › Allies"), to tell apart pages with the same name
+const pagePath = p => { const a = ancestry(p).slice(1).map(id => (pageById(id) || {}).title).filter(Boolean).reverse(); return a.length ? a.slice(-2).join(' › ') : 'top level'; };
+const dupName = p => pagesNamed(p.title).length > 1;
 function newPage(o) {
   const t = (o && o.type) || 'blank', id = 'p' + uid();
   const p = Object.assign({ id, title: 'Untitled', type: t, parent: '', order: Date.now(), tags: [], props: {}, html: (NTYPES[t] || {}).tpl || '<p></p>', fav: false, created: Date.now(), edited: Date.now() }, o || {});
@@ -2865,7 +2875,7 @@ const htmlText = h => { const d = new DOMParser().parseFromString('<body>' + Str
 const pageText = p => p._t && p._tAt === p.edited ? p._t : (Object.defineProperty(p, '_t', { value: htmlText(p.html), writable: true, configurable: true, enumerable: false }), Object.defineProperty(p, '_tAt', { value: p.edited, writable: true, configurable: true, enumerable: false }), p._t);
 // [[Title]] links whose page exists now are pointed at it by id
 function resolveLinks(html) { return String(html || '').replace(/<a class="wl" data-title="([^"]*)">/g, (m, t) => { const p = pageByTitle(t.replace(/&amp;/g, '&').replace(/&quot;/g, '"')); return p ? `<a class="wl" data-page="${p.id}">` : m; }); }
-const backlinks = p => pagesList().filter(o => o.id !== p.id && (String(o.html).includes(`data-page="${p.id}"`) || String(o.html).toLowerCase().includes(`data-title="${esc(p.title).toLowerCase()}"`) || String(o.html).toLowerCase().includes(`data-title="${p.title.toLowerCase().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`) || (o.map && (o.map.pins || []).some(x => x.page === p.id))));
+const backlinks = p => pagesList().filter(o => o.id !== p.id && (String(o.html).includes(`data-page="${p.id}"`) || ((String(o.html).toLowerCase().includes(`data-title="${esc(p.title).toLowerCase()}"`) || String(o.html).toLowerCase().includes(`data-title="${p.title.toLowerCase().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)) && (!dupName(p) || pageByTitle(p.title, o.id) === p)) || (o.map && (o.map.pins || []).some(x => x.page === p.id)))); // (a link by name alone, with several pages of that name, counts for the one it goes to)
 function pathOf(p) { const out = []; let x = p, k = 0; while (x && k++ < 30) { out.unshift(x); x = pageById(x.parent); } return out; }
 function isAncestor(a, b) { let x = pageById(b), k = 0; while (x && k++ < 40) { if (x.id === a) return true; x = pageById(x.parent); } return false; }
 function deletePage(id) { kids(id).forEach(k => deletePage(k.id)); delete NT.pages[id]; NT.del.push(id); NSYNC.delete(id); }
@@ -3042,7 +3052,7 @@ function notesRailHTML() {
   return `<div class="dk-railhd"><span>Notes</span><div class="dk-menu"><button class="dk-btn sm gold" data-act="menu" aria-haspopup="menu">${ICON.plus} New</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>${esc(t.n)}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div>
     <div class="dk-nsearch"><input class="dk-f" id="dk-nq" type="search" value="${esc(UI.nq || '')}" placeholder="${pagesList().length ? 'Search ' + plural(pagesList().length, 'page') : 'Search notes'}" aria-label="Search notes" autocomplete="off"></div>
     <div class="dk-nfilt">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-f" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>
-    <div class="dk-tree dk-ntree" data-keep="ntree">${res ? (res.length ? res.map(p => `<button class="dk-nres${p.id === UI.np ? ' on' : ''}" data-act="nopen" data-id="${p.id}">${nIcon(p.type)}<span><b>${esc(p.title)}</b><small>${q ? snippet(p, q) : relTime(p.edited)}</small></span></button>`).join('') : '<p class="dk-tnone">Nothing found.</p>')
+    <div class="dk-tree dk-ntree" data-keep="ntree">${res ? (res.length ? res.map(p => `<button class="dk-nres${p.id === UI.np ? ' on' : ''}" data-act="nopen" data-id="${p.id}">${nIcon(p.type)}<span><b>${esc(p.title)}${dupName(p) ? ` <i class="dk-npath">in ${esc(pagePath(p))}</i>` : ''}</b><small>${q ? snippet(p, q) : relTime(p.edited)}</small></span></button>`).join('') : '<p class="dk-tnone">Nothing found.</p>')
       : (pagesList().length ? treeHTML('', 0) + '<div class="dk-ntdrop" data-dropend="1">Drop here to move to the top level</div>' : '<p class="dk-tnone">No pages yet</p>')}</div>
     <div class="dk-nrailft"><button class="dk-btn sm ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn sm ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn sm ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>`;
 }
@@ -3168,8 +3178,8 @@ function edAuto() {
   if (!m) { m = /(?:^|\s)@([\w' -]{0,30})$/.exec(txt); kind = 'mention'; if (m) m = [m[0].replace(/^\s/, ''), m[1]]; }
   if (!m) { pop.hidden = true; AUTO = null; return; }
   const q = m[1].trim().toLowerCase(); let items = [];
-  if (kind === 'wiki') { items = pagesList().filter(p => p.id !== UI.np && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => (b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q)) || N(b.edited) - N(a.edited)).slice(0, 8).map(p => ({ id: p.id, label: p.title, sub: (NTYPES[p.type] || NTYPES.blank).n, icon: nIcon(p.type) }));
-    if (q && !pageByTitle(m[1].trim())) items.push({ id: '__new', label: m[1].trim(), sub: 'Create this page', icon: ICON.plus }); }
+  if (kind === 'wiki') { items = pagesList().filter(p => p.id !== UI.np && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => (b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q)) || N(b.edited) - N(a.edited)).slice(0, 8).map(p => ({ id: p.id, label: p.title, sub: (NTYPES[p.type] || NTYPES.blank).n + (dupName(p) ? ' · in ' + pagePath(p) : ''), icon: nIcon(p.type) }));
+    if (q) items.push({ id: '__new', label: m[1].trim(), sub: pagesNamed(m[1]).length ? 'Create another page with this name' : 'Create this page', icon: ICON.plus }); }
   else { const seen = new Set(); sessionInsts().forEach(x => { const c = instC(x); if (c && (!q || x.name.toLowerCase().includes(q))) { seen.add(x.name); items.push({ id: c.id, label: x.name, sub: 'In this encounter · CR ' + crLabel(N(c.cr)), icon: ICON.sword }); } }); items = items.slice(0, 4).concat(searchCreatures(q || 'a', 8).filter(c => !seen.has(c.name)).map(c => ({ id: c.id, label: c.name, sub: 'Bestiary · CR ' + crLabel(N(c.cr)), icon: ICON.book }))).slice(0, 9); }
   if (!items.length) { pop.hidden = true; AUTO = null; return; }
   AUTO = { kind, q: m[0], node: r.startContainer, off: r.startOffset, items, i: 0 };
@@ -3182,7 +3192,7 @@ function edAutoPick(i) {
   if (!ed || !a.node.isConnected || !ed.contains(a.node) || a.off > a.node.nodeValue.length) { $('.dk-auto').hidden = true; AUTO = null; return; }
   const rr = document.createRange(); rr.setStart(a.node, a.off - a.q.length); rr.setEnd(a.node, a.off); rr.deleteContents();
   let el;
-  if (a.kind === 'wiki') { let p = it.id === '__new' ? null : pageById(it.id); if (!p) { const cur = pageById(UI.np); p = newPage({ title: uniqueTitle(it.label), parent: cur ? cur.parent : '' }); nSave(p); toastInfo(`Made a new page: <b>${esc(p.title)}</b>.`); setTimeout(paint, 0); /* (so it shows in the page list) */ } el = document.createElement('a'); el.className = 'wl'; el.setAttribute('data-page', p.id); el.textContent = p.title; }
+  if (a.kind === 'wiki') { let p = it.id === '__new' ? null : pageById(it.id); if (!p) { const cur = pageById(UI.np); p = newPage({ title: String(it.label).trim() || 'Untitled', parent: cur ? cur.parent : '' }); nSave(p); toastInfo(`Made a new page: <b>${esc(p.title)}</b>.`); setTimeout(paint, 0); /* (so it shows in the page list) */ } el = document.createElement('a'); el.className = 'wl'; el.setAttribute('data-page', p.id); el.textContent = p.title; }
   else { el = document.createElement('span'); el.className = 'mn'; el.setAttribute('data-cid', it.id); el.textContent = it.label; }
   el.setAttribute('contenteditable', 'false'); rr.insertNode(el); const sp = document.createTextNode(' '); el.after(sp); placeCaret(sp, true);
   $('.dk-auto').hidden = true; AUTO = null; ed.focus(); edSave(); setTimeout(() => { const b = $('.dk-back'); if (b && a.kind === 'wiki') { /* backlinks update on next open */ } }, 0);
@@ -3273,7 +3283,7 @@ function pinEditor(p, pin, isNew) {
   $$('.dk-sw').forEach(b => b.onclick = () => { color = b.dataset.sw; $$('.dk-sw').forEach(x => x.classList.toggle('on', x === b)); });
   $('#dk-pinOk').onclick = () => {
     let pid = $('#dk-pinP').value, label = $('#dk-pinL').value.trim();
-    if (pid === '__new' || pid === '__newmap') { const np = newPage({ title: uniqueTitle(label || (pid === '__newmap' ? 'New map' : 'New place')), type: pid === '__newmap' ? 'map' : 'location', parent: p.id }); nSave(np); pid = np.id; }
+    if (pid === '__new' || pid === '__newmap') { const np = newPage({ title: label ? String(label).trim() : uniqueTitle(pid === '__newmap' ? 'New map' : 'New place'), type: pid === '__newmap' ? 'map' : 'location', parent: p.id }); nSave(np); pid = np.id; }
     Object.assign(pin, { label, page: pid, color }); p.map.pins = p.map.pins || []; if (isNew) p.map.pins.push(pin); closeModal(true); nSave(p); paint();
   };
   const d = $('#dk-pinDel'); if (d) d.onclick = () => { p.map.pins = p.map.pins.filter(x => x.id !== pin.id); closeModal(true); nSave(p); paint(); };
@@ -3851,8 +3861,7 @@ function onNotesChange(el) {
   if (el.id === 'dk-ntag') { UI.nf = el.value ? 'tag' : 'all'; UI.ntag = el.value; saveUI(); paint(); return true; }
   if (!p) return false;
   if (el.dataset.nt === 'title') { let v = el.value.replace(/\s+/g, ' ').trim() || 'Untitled';
-    // two pages with one name would make links to that name land on either: the new name gets a number, and says so
-    if (v.toLowerCase() !== p.title.toLowerCase() && pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === v.toLowerCase())) { const want = v; let n = 2; while (pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === v.toLowerCase())) v = `${want} (${n++})`; toastInfo(`There’s already a page called <b>${esc(want)}</b>, so this one is <b>${esc(v)}</b>.`); }
+    // (another page can have this name too: links made by picking a page point at that page itself)
     if (v !== p.title) { const old = p.title; p.title = v; nSave(p); retitleLinks(p, old); } el.value = p.title; paintAfterPress(); return true; }
   if (el.dataset.npx != null && p && Array.isArray(p.xprops) && p.xprops[N(el.dataset.npx)]) { p.xprops[N(el.dataset.npx)].v = String(el.value).slice(0, 2000); nSave(p); return true; }
   if (el.dataset.np) { p.props = p.props || {}; p.props[el.dataset.np] = String(el.value).slice(0, 200); nSave(p); paintAfterPress(); return true; }
@@ -3920,7 +3929,7 @@ function onNotesOver(e) {
 // ----- links to the rest of the desk -----
 function npcToNotes(n, stat) {
   const parent = (pagesList().find(p => /^(characters|npcs|people)$/i.test(p.title) && !p.parent) || {}).id || '';
-  const p = newPage({ type: 'npc', title: uniqueTitle(n.name || 'Someone'), parent, props: { race: n.race || '', role: n.occupation || '', status: 'Alive', stat: stat || '' }, tags: ['npc'],
+  const p = newPage({ type: 'npc', title: n.name ? String(n.name) : uniqueTitle('Someone'), parent, props: { race: n.race || '', role: n.occupation || '', status: 'Alive', stat: stat || '' }, tags: ['npc'],
     html: clean(`<p><em>${esc([n.age, n.occupation].filter(Boolean).join(', '))}</em></p><h2>Appearance</h2><p>${esc(n.look || '')}</p><h2>Personality</h2><p>${esc(n.personality || '')}</p><p>${esc(n.voice || '')}</p><h2>Wants</h2><p>${esc(n.want || '')}</p>${n.hook ? `<h2>Hook</h2><p>${esc(n.hook)}</p>` : ''}${n.secret ? `<div class="secret"><p>${esc(n.secret)}</p></div>` : ''}`) });
   nSave(p); return p;
 }
@@ -3930,9 +3939,11 @@ function planPagesText(s) { const ids = (planOf(s).pages || []).filter(id => pag
 // by hand keeps them), and links that only knew it by the old name are tied to the page itself.
 function retitleLinks(p, old) {
   const lo = String(old).trim().toLowerCase(); if (!lo) return;
+  // (links written as just the old name stay put when another page still has that name)
+  const still = pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === lo);
   pagesList().forEach(o => { if (o.id === p.id) return; const h = String(o.html || ''); if (!h.includes(`data-page="${p.id}"`) && !h.toLowerCase().includes('data-title=')) return;
     const d = new DOMParser().parseFromString('<body>' + h + '</body>', 'text/html'); let ch = false;
-    d.body.querySelectorAll('a.wl').forEach(a => { const mine = a.dataset.page === p.id, byName = !a.dataset.page && String(a.dataset.title || '').trim().toLowerCase() === lo; if (!mine && !byName) return;
+    d.body.querySelectorAll('a.wl').forEach(a => { const mine = a.dataset.page === p.id, byName = !still && !a.dataset.page && String(a.dataset.title || '').trim().toLowerCase() === lo; if (!mine && !byName) return;
       if (byName) { a.setAttribute('data-page', p.id); ch = true; } if (a.hasAttribute('data-title')) { a.setAttribute('data-title', p.title); ch = true; }
       if (a.textContent.trim().toLowerCase() === lo) { a.textContent = p.title; ch = true; } });
     if (ch) { o.html = d.body.innerHTML; nSave(o); } });
