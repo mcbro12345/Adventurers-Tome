@@ -1940,3 +1940,9 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-select: none !important; }
 /* search results: where a page sits, when another page has the same name */
 .dk-npath { font-style: normal; font-weight: 500; font-size: .78em; color: var(--soft); margin-left: 4px; }
+/* mentions of an encounter (blue) and a loot item (gold) in notes, beside creature mentions (red) */
+.dk span.mn[data-sid] { background: color-mix(in srgb, #5b8def 22%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-sid]::before { content: '⚔⚔ '; letter-spacing: -.25em; margin-right: .3em; }
+.dk span.mn[data-lid] { background: color-mix(in srgb, var(--gold) 24%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-lid]::before { content: '◆ '; }
+.dk span.mn.broken { opacity: .55; text-decoration: line-through; }
