@@ -1505,7 +1505,7 @@ function rollExpr0(expr, opts) {
   // A fixed number (Armor of Agathys' 5 temp HP) isn't a roll: never ask for it or send it to Roll20.
   if (!/\d*d\d+/i.test(String(expr))) return rollLocal(expr, opts);
   const mode = diceMode();
-  if (mode === 'sheet' || opts.local) return rollLocal(expr, opts);
+  if (mode === 'sheet' || opts.local) { const r = rollLocal(expr, opts); if (mode === 'sheet' && !opts.local) sheetToR20(expr, opts, r); return r; }
   if (mode === 'manual' && !opts.need) { SKIPPED.push({ expr: String(expr), label: opts.label || '', min2: opts.min2, mixed: !!(opts.min2Terms && opts.min2Terms.includes(false)) }); return { total: 0, detail: '', d20: null, skipped: true }; }
   if (ROLLQ) {
     if (ROLLQ.length) {
@@ -1734,7 +1734,7 @@ function toast(html, cls = '', ms = 4500, action) {
   let box = $('#toasts');
   if (isRoll || cls === 'manual') logRoll(t.innerHTML, cls); else logEvent(t.innerHTML, cls);
   if (isRoll && cls !== 'manual') statFlush();
-  if (isRoll && cls !== 'manual') postSheetRoll(t);
+
   const rollLike = isRoll || asCard;
   if (rollLike) { box = $('#rolls'); if (!box) { box = document.createElement('div'); box.id = 'rolls'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); } t.classList.add('rollcard'); ms = Math.max(ms, 6500); }
   // A new roll while one is showing: like a carousel, the new card slides down into the top spot from just above, the
@@ -2033,7 +2033,7 @@ function renderVitals() {
         <div class="hp-center">${f ? inp('form.hp', { num: 1, cls: 'cur', label: 'Form HP' }) + `<div class="hp-max">of ${N(f.maxhp)}</div>` : `<div class="curline">` + inp('hp.cur', { num: 1, cls: 'cur', label: 'Current HP' }) + `<span class="tmpbadge" data-calc="tmpb" title="Temporary hit points"></span></div><div class="hp-max">of <span class="maxv" data-calc="hpmaxv"></span></div>`}</div></div>
       <div class="hp-side">
         ${f ? `<div class="formnote">Your HP: <b data-calc="truehp"></b> <button class="btn sm" data-act="endform">Revert</button></div>` : ''}
-        <div class="hp-actions"><div class="hp-amtrow"><select class="f hptype sel-dmg" id="hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: your resistances and immunities apply">${dmgTypeOpts()}</select><input class="f" id="hpAmt" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="Amount" aria-label="HP amount: type -20 (or 20) and press Enter for damage, +20 to heal"></div>
+        <div class="hp-actions"><div class="hp-amtrow"><select class="f hptype sel-dmg" id="hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: your resistances and immunities apply">${dmgTypeOpts('Any', true)}</select><input class="f" id="hpAmt" type="text" inputmode="text" autocomplete="off" enterkeyhint="done" placeholder="Amount" aria-label="HP amount: type -20 (or 20) and press Enter for damage, +20 to heal"></div>
           <button class="btn red hpi" data-act="dmg" title="Take damage" aria-label="Take damage">${ICON.hpDmg}</button><button class="btn hpi heal" data-act="heal" title="Heal" aria-label="Heal">${ICON.hpHeal}</button><button class="btn hpi tmpbtn" data-act="tmphp" title="Gain temporary HP (they don't stack — the higher stays). 0 clears them." aria-label="Gain temporary HP">${ICON.hpTemp}</button></div>
         <div class="rest-actions"><button class="btn rest short" data-act="short" title="1 hour: spend Hit Dice, refresh short-rest features and Pact slots"><span class="ri">${ICON.hourglass}</span><span class="rl">Short Rest</span></button><button class="btn rest long" data-act="long" title="8 hours: full HP, all slots, features and Hit Dice"><span class="ri">${ICON.moon}</span><span class="rl">Long Rest</span></button></div>
       </div>
@@ -2548,19 +2548,17 @@ function atkDmgRows(a) {
 }
 
 // ---------- Rolling on the sheet, shown in Roll20 too (Settings → Dice) ----------
-// The sheet rolls as usual; the result (not a new roll) is posted to your Roll20 game's chat through the extension.
-function postSheetRoll(t) {
-  if (diceMode() !== 'sheet' || !ST('sheetToR20') || !R20.ok || !window.SHEET_PAGES) return;
-  const q = s => t.querySelector(s), txt = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-  const total = txt(q('b.total')), name = txt(q('.rc-name')) || txt(q('b.total + div > div')) || 'Roll', lbl = txt(q('.rc-lbl'));
-  const dmg = q('.rc-dmg') && !q('.rc-dmg.void') ? txt(q('.rc-dmg > b')) : '', dtype = q('.rc-dmg') ? txt(q('.rc-dmg > span')).replace(/^\d+\s*/, '') : '';
-  const multi = q('.rc-multi');
-  const clean = s => String(s).replace(/[[\]{}|]/g, '').slice(0, 160);
-  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
-  const lines = [`/em **${clean(multi ? txt(q('.rc-name')) : name)}** (rolled on the sheet)`];
-  if (multi) t.querySelectorAll('.rc-row').forEach(r => { const n = (r.textContent.match(/-?\d+/g) || []); if (n.length) lines.push(`**${clean(txt(r).replace(/-?\d+.*$/, '') || 'Roll')}:** [[${n[0]}]]${n[1] ? ` · damage [[${n[1]}]]` : ''}`); });
-  else if (total !== '') lines.push(`**${clean(lbl ? cap(lbl) : 'Result')}:** [[${N(total)}]]${dmg ? ` · **Damage:** [[${N(dmg)}]] ${clean(dtype)}` : ''}`);
-  if (lines.length > 1) r20Post(lines).catch(() => {});
+// Each roll goes to Roll20's chat written exactly like a roll Roll20 makes for you ("attacks with Shortbow", "Attack Roll
+// (to hit): 17", "Damage (1d6+3 piercing): 8"), with the sheet's own number in place of Roll20's dice and "(sheet)" after
+// the first line. Rolls from one click (attack and damage, every beam) go together as one message.
+const SHEETQ = [];
+function sheetToR20(expr, opts, r) {
+  if (!ST('sheetToR20') || !R20.ok || !window.SHEET_PAGES || r.skipped) return;
+  if (!SHEETQ.length) setTimeout(() => { const L = SHEETQ.splice(0); if (!L.length) return;
+    const lines = []; L.forEach((x, i) => { const e = String(x.expr).replace(/\s+/g, ''); r20Lines(x.label, x.expr, i === 0).forEach(l => lines.push(l.split('[[' + e).join('[[' + x.total))); });
+    if (lines[0] && /^\/em /.test(lines[0])) lines[0] = lines[0] + ' (sheet)';
+    r20Post(lines).catch(() => {}); }, 0);
+  SHEETQ.push({ expr, label: opts.label || ROLL_LBL || pendingLabel || 'Roll', total: N(r.total) });
 }
 // Header with Player/Race/Background/Alignment/Faith all off (desktop): the portrait shrinks to the height of the
 // name and subtitle, so its top lines up with the top of the name and the header gets shorter.
@@ -2606,7 +2604,10 @@ const AUTO = n => DND.spellAuto[n] || {};
 const DMGTYPES = DND.damageTypes.map(t => t.toLowerCase());
 // A damage-type list for "take damage" boxes. Bludgeoning, piercing and slashing also come as "(magical)": magical
 // weapons get past resistance to nonmagical attacks (Stoneskin, many monsters).
-const dmgTypeOpts = (none = 'Any') => `<option value="">${none}</option>` + DND.damageTypes.map(t => { const v = t.toLowerCase(); return `<option value="${v}">${t}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(v) ? `<option value="${v} (magical)">${t} (magical)</option>` : ''); }).join('');
+// mine: your own damage box, where each type you resist, are immune to or are vulnerable to is marked in the list.
+// mine: true marks this character's own resistances; a defences object ({ resist, immune, vuln }) marks someone else's
+const dmgTypeOpts = (none = 'Any', mine) => { const tag = v => { if (!mine || typeof ptyResist !== 'function') return ''; const w = (mine === true ? ptyResist(10, v) : ptyResistD(mine, 10, v))[1]; const k = w === 'immune' ? 'imm' : w === 'resistant' ? 'res' : w === 'vulnerable' ? 'vul' : w ? 'mix' : ''; return k ? ` data-tag="${k}" title="${w}"` : ''; };
+  return `<option value="">${none}</option>` + DND.damageTypes.map(t => { const v = t.toLowerCase(); return `<option value="${v}"${tag(v)}>${t}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(v) ? `<option value="${v} (magical)"${tag(v + ' (magical)')}>${t} (magical)</option>` : ''); }).join(''); };
 function casterFor(key) { return casters().find(c => c.key === key); }
 const isPrepCaster = key => { const c = casterFor(key); return !!(c && c.prepared); };
 function spReady(sp) { if (sp.always || N(sp.level) === 0) return true; if (!casterFor(sp.cls)) return true; return isPrepCaster(sp.cls) ? !!sp.prepared : true; }
@@ -4445,7 +4446,6 @@ function addOnRoll(t, b, D, nm, what, expr, type, kind) {
   if (sec) { const tot = sec.querySelector('.rm-t'), row = document.createElement('div'); row.className = 'rm-r';
     row.innerHTML = `<span>${esc(what)}${shown ? ` <i>[${esc(shown)}]</i>` : ''}</span><b>${r.total}</b>`; sec.insertBefore(row, tot); if (tot) tot.querySelector('b').textContent = D.total; }
   logEvent(`<div><b>${esc(what)}</b> added to ${esc(nm)}: +${r.total}${type ? ' ' + esc(type) : ''} (${esc(r.detail)}) · damage now <b>${D.total}</b></div>`);
-  if (diceMode() === 'sheet' && ST('sheetToR20') && R20.ok) r20Post([`/em **${String(what).replace(/[[\]{}|]/g, '')}** on ${String(nm).replace(/[[\]{}|]/g, '')} (rolled on the sheet)`, `**Extra damage:** [[${r.total}]]${type ? ' ' + type : ''} · **Total:** [[${D.total}]]`]).catch(() => {});
   return r;
 }
 function creatureRoll(who, j, what) {
@@ -5470,7 +5470,7 @@ function openCatalog(keep) {
   const html = `<h3>Add an item</h3>
     <div class="segmini" style="margin-bottom:8px">${[['all', 'All'], ['weapons', 'Weapons'], ['armor', 'Armor'], ['gear', 'Gear & tools'], ['magic', 'Magic items'], ['custom', 'Homebrew']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-act="cattab" data-t="${k}">${t}</button>`).join('')}</div>
     <input class="f" id="catq" placeholder="Search…" value="${esc(q)}" aria-label="Search items" autofocus>
-    ${tab === 'custom' ? '<div class="catpaste"><button class="btn sm gold" data-act="itempaste">📋 Paste an item</button><span class="hint">From a book, PDF or D&amp;D Beyond — it becomes a homebrew item with its bonuses, charges and spells working.</span></div>' : ''}
+    ${tab === 'custom' ? '<div class="catpaste"><button class="btn sm gold" data-act="itempaste">Paste an item</button><span class="hint">From a book, PDF or D&amp;D Beyond — it becomes a homebrew item with its bonuses, charges and spells working.</span></div>' : ''}
     <div class="crlist">${rows || (tab === 'custom' ? '<p class="hint crempty">No homebrew items yet. Open an item in Inventory (✎), then ⚙ Homebrew automation → <b>Save to homebrew items</b>. Items others in your party save show up here too.</p>' : '')}</div>
     <div class="actions"><button class="btn" data-act="close">Done</button></div>`;
   if (keep && $('#modal').classList.contains('open')) $('#modal-body').innerHTML = html; else openModal(html, null, true);
@@ -6072,7 +6072,7 @@ let FIT_GEN = 0; const FIT_C = new Map();
 addEventListener('resize', () => { FIT_GEN++; FIT_C.clear(); });
 try { document.fonts.addEventListener('loadingdone', () => { FIT_GEN++; FIT_C.clear(); document.querySelectorAll('input.name[data-fit]').forEach(fitNameFont); }); } catch (e) {}
 function fitNameFont(el) {
-  const fk = (el.value || el.placeholder || '') + '|' + el.className + '|' + (UI && UI.editLayout ? 1 : 0) + '|' + (el.parentElement ? el.parentElement.clientWidth : 0) + '|' + document.documentElement.style.fontSize; // (and the room it has, and the text size setting) if (FIT_C.has(fk)) { const v = FIT_C.get(fk); if (el.style.fontSize !== v) el.style.fontSize = v; el.title = el.value || ''; return; }
+  const fk = (el.value || el.placeholder || '') + '|' + el.className + '|' + (UI && UI.editLayout ? 1 : 0) + '|' + (el.parentElement ? el.parentElement.clientWidth : 0) + '|' + document.documentElement.style.fontSize; /* (and the room it has, and the text size setting) */ if (FIT_C.has(fk)) { const v = FIT_C.get(fk); if (el.style.fontSize !== v) el.style.fontSize = v; el.title = el.value || ''; return; }
   fitNameFont0(el); if (el.clientWidth > 0) FIT_C.set(fk, el.style.fontSize);
 }
 function fitNameFont0(el) {
@@ -6988,13 +6988,13 @@ function browserInfo() {
   const pick = 'pick the <b>dnd-sheet-roll20-extension</b> folder — the one with <code>manifest.json</code> directly inside it';
   const finish = [`Sign in to Roll20 and open your game: ${open}`, 'Reload this sheet, come back here and pick your game.'];
   const store = `<a class="btn sm gold" href="${R20_STORE}" target="_blank" rel="noopener">Open the Chrome Web Store</a>`;
-  const chromish = (name, url, devmode, first) => ({ name, url, ok: true, store: true, storeName: 'the Chrome Web Store', storeUrl: R20_STORE, steps: [`${first ? first + ' ' : ''}Add the extension from the Chrome Web Store: click <b>${/Edge/.test(name) ? 'Get' : 'Add to Chrome'}</b> there. It updates itself from then on.<div class="r20go">${store}</div><span class="hint r20note">Loaded it by hand before (Developer mode)? Remove that copy in <button class="urlbtn" data-act="copyurl" data-url="${url}" title="Copy — browsers only let you open this page by pasting it into the address bar"><code>${url}</code><span aria-hidden="true">⧉</span></button> so rolls don’t post twice.</span>`].concat(finish),
+  const chromish = (name, url, devmode, first) => ({ name, url, ok: true, store: true, storeName: 'the Chrome Web Store', storeUrl: R20_STORE, steps: [`${first ? first + ' ' : ''}Add the extension from the Chrome Web Store: click <b>${/Edge/.test(name) ? 'Get' : /Opera/.test(name) ? 'Add to Opera' : 'Add to Chrome'}</b> there. It updates itself from then on.<div class="r20go">${store}</div><span class="hint r20note">Loaded it by hand before (Developer mode)? Remove that copy in <button class="urlbtn" data-act="copyurl" data-url="${url}" title="Copy — browsers only let you open this page by pasting it into the address bar"><code>${url}</code><span aria-hidden="true">⧉</span></button> so rolls don’t post twice.</span>`].concat(finish),
     manual: [unzip, `Open <button class="urlbtn" data-act="copyurl" data-url="${url}" title="Copy — browsers only let you open this page by pasting it into the address bar"><code>${url}</code><span aria-hidden="true">⧉</span></button> — click it to copy, then paste it into the address bar.`, devmode, `Click <b>Load unpacked</b> and ${pick}. <span class="hint">Updating later works the same way — loading a newer version replaces the old one, no need to remove it first.</span>`] });
   if (/iPhone|iPad|Android/i.test(ua) || document.documentElement.classList.contains('mobile') && /Mobi/i.test(ua)) return { name: 'a phone or tablet', ok: false, why: 'Phone and tablet browsers can’t load this extension. Use “I use my own rolls” here, or open the sheet on a computer with Chrome, Edge, Brave, Opera or Firefox.' };
   if (/Firefox\//.test(ua)) return { name: 'Firefox', url: 'about:addons', ok: true, store: true, storeName: 'Firefox Add-ons', storeUrl: R20_AMO, steps: [`Add the extension from Firefox Add-ons: click <b>Add to Firefox</b> there, then <b>Add</b>. It updates itself from then on, and stays after Firefox restarts.<div class="r20go"><a class="btn sm gold" href="${R20_AMO}" target="_blank" rel="noopener">Open Firefox Add-ons</a></div><span class="hint r20note">Loaded it before as a temporary add-on? You don’t need to anymore — this one replaces it.</span>`].concat(finish),
     manual: [unzip, 'Open <button class="urlbtn" data-act="copyurl" data-url="about:debugging#/runtime/this-firefox" title="Copy"><code>about:debugging#/runtime/this-firefox</code><span aria-hidden="true">⧉</span></button> — click it to copy, then paste it into the address bar.', 'Click <b>Load Temporary Add-on…</b> and choose the <code>manifest.json</code> file inside the unzipped folder (a newer version loaded this way replaces the old one).', 'Firefox removes temporary add-ons when it closes, so repeat this after restarting Firefox.'] };
   if (/Edg\//.test(ua) || /Edge/.test(brands)) return chromish('Microsoft Edge', 'edge://extensions', 'Turn on <b>Developer mode</b> (left side of the page).', 'If Edge asks, click <b>Allow extensions from other stores</b>.');
-  if (/OPR\//.test(ua) || /Opera/.test(brands)) return chromish('Opera', 'opera://extensions', 'Turn on <b>Developer mode</b> (top right).', 'Opera first needs its <a href="https://addons.opera.com/extensions/details/install-chrome-extensions/" target="_blank" rel="noopener">Install Chrome Extensions</a> add-on.');
+  if (/OPR\//.test(ua) || /Opera/.test(brands)) return chromish('Opera', 'opera://extensions', 'Turn on <b>Developer mode</b> (top right).'); // (Opera installs from the Chrome Web Store itself now — no add-on first)
   if (navigator.brave || /Brave/.test(brands)) return chromish('Brave', 'brave://extensions', 'Turn on <b>Developer mode</b> (top right).');
   if (/Vivaldi/.test(ua)) return chromish('Vivaldi', 'vivaldi://extensions', 'Turn on <b>Developer mode</b> (top right).');
   if (/Safari\//.test(ua) && !/Chrome\/|Chromium\//.test(ua)) return { name: 'Safari', ok: false, why: 'Safari can’t load this extension. Open the sheet in Chrome, Edge, Brave, Opera or Firefox to use Roll20 rolls, or use “I use my own rolls” here.' };
@@ -10125,6 +10125,8 @@ window.partyCard = () => {
   if (!S.created) return null;
   return { name: S.name || '', race: S.raceName || '', cls: classLabel(), level: lvl(), hp: N(S.hp.cur), maxhp: maxHp(), temp: N(S.hp.temp), ac: acTotal(),
     form: S.form ? { name: S.form.name, hp: N(S.form.hp), maxhp: N(S.form.maxhp) } : null, speed: speedFt(), pp: passive(),
+    // their resistances, immunities and vulnerabilities, so the party's damage boxes can mark them the way their own sheet does
+    def: (D => ({ r: D.resist.map(x => x.k).slice(0, 30), i: D.immune.map(x => x.k).slice(0, 30), v: D.vuln.map(x => x.k).slice(0, 30) }))(defensesDetail()),
     conds: (S.conditions || []).filter(c => c !== 'Concentrating' && c !== 'Dodging'), exh: N(S.exhaustion), conc: S.concentration || '',
     dead: N(S.death.f) >= 3, stable: N(S.hp.cur) <= 0 && N(S.death.s) >= 3,
     fx: fxActive().filter(e => !e.ally && e.self !== false).map(e => e.name).slice(0, 14),
@@ -10179,7 +10181,7 @@ function ptyCardHTML(m) {
   const more = [['coins', 'Give coins'], ['help', 'Help (advantage on their next roll)'], down && !m.dead && !m.stable ? ['stab', 'Stabilize (Medicine, DC 10)'] : null, ['note', 'Send a message']].filter(Boolean);
   const hp = max ? `<div class="chp chp2"><div class="chp-ring"><div class="ring-svg">${hpRingSVG(cur, max, m.temp, f ? ' form' : '')}</div>
       <div class="chp-center"><div class="curline"><b class="ptym-cur">${cur}</b>${N(m.temp) ? `<span class="tmpbadge">+${N(m.temp)}</span>` : ''}</div><div class="hp-max">of ${max}</div></div></div>
-      ${act ? `<div class="chp-side"><select class="f ptyqt sel-dmg" id="ptyqt-${esc(id)}" aria-label="Damage type for ${esc(m.name)}" title="Damage type: their resistances and immunities apply">${dmgTypeOpts()}</select><input class="f" id="ptyq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(m.name)}: -20 (or 20) for damage, +20 to heal, then Enter">
+      ${act ? `<div class="chp-side"><select class="f ptyqt sel-dmg" id="ptyqt-${esc(id)}" aria-label="Damage type for ${esc(m.name)}" title="Damage type: their resistances and immunities apply">${dmgTypeOpts('Any', m.def ? ptyDefD(m.def) : null)}</select><input class="f" id="ptyq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(m.name)}: -20 (or 20) for damage, +20 to heal, then Enter">
         <div class="chp-btns"><button class="btn hpi dmg" data-pa="qdmg" data-id="${esc(id)}" title="Damage ${esc(m.name)}" aria-label="Damage">${ICON.hpDmg}</button><button class="btn hpi heal" data-pa="qheal" data-id="${esc(id)}" title="Heal ${esc(m.name)}" aria-label="Heal">${ICON.hpHeal}</button><button class="btn hpi tmp" data-pa="qtemp" data-id="${esc(id)}" title="Give ${esc(m.name)} temporary HP" aria-label="Temporary HP">${ICON.hpTemp}</button></div></div>` : ''}</div>` : '';
   return `<div class="panel comp2 ptym${down ? ' ' + down : ''}" data-mid="${esc(id)}"><div class="comp-h2">${m.thumb ? `<span class="picth"${/^#[0-9a-f]{6}$/i.test(m.acc || '') ? ` style="border-color:${m.acc}"` : ''}><img src="${esc(m.thumb)}" alt=""></span>` : `<span class="picadd">${esc(String(m.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))}</span>`}
       <div class="grow"><b class="cname${String(m.name || '').length > 26 ? ' n3' : String(m.name || '').length > 17 ? ' n2' : ''}" title="${esc(m.name || '')}">${esc(m.name || 'A character')}</b>${m.player ? `<div class="ptym-pl">${esc(m.player)}</div>` : ''}</div>
@@ -10205,7 +10207,10 @@ function renderParty() {
   const ch = PTYX().chat, chatP = ch && ch.on() ? (UI.chatPop ? `<div class="panel ptychat ptychat-popped"><h2>Party chat</h2><div class="ptychat-lock"><span aria-hidden="true">⧉</span><p>The chat is popped out in its own window.</p><button class="btn sm" data-pa="chatdock">Bring it back here</button></div></div>` : `<div class="panel ptychat"><h2><span class="grow">Party chat</span><button class="icon-btn ptychat-popbtn" data-pa="chatpop" title="Open the chat in its own window (stays open on every tab)" aria-label="Open the chat in its own window"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></h2>${ptyChatInner()}</div>`)
     : !P.loading ? `<div class="panel ptychat ptychat-off"><h2>Party chat</h2><div class="ptychat-lock"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><p>${PTYX().owner() !== PTYX().email ? `Only ${esc(S.player || 'this character’s player')} can see and send this character’s party chat.` : 'Party chat is just for the players — as the DM, you can’t see it.'}</p></div></div>` : '';
   // Party chat sits to the right of everything else (below it on a phone).
-  pg.innerHTML = `<div class="ptytab">${head}<div class="ptymain${chatP ? ' haschat' : ''}"><div class="ptyleft">${cards}<div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div></div>${chatP}</div></div>`;
+  // With four other players: all four cards across the top, and the chat beside the party log underneath them.
+  const four = ms.length === 4 && !P.loading && chatP && !isMobile();
+  pg.innerHTML = four ? `<div class="ptytab">${head}<div class="ptymain four">${cards}<div class="ptybot"><div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div>${chatP}</div></div></div>`
+    : `<div class="ptytab">${head}<div class="ptymain${chatP ? ' haschat' : ''}"><div class="ptyleft">${cards}<div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div></div>${chatP}</div></div>`;
   if (!UI.chatPop) ptyChatWire(); else ptyChatWin();
 }
 // The chat's insides (help, messages, the box), the same in the Party tab and in the pop-out window.
@@ -10381,7 +10386,7 @@ function ptyAmount(kind, ids) {
   PTY_AMT = { kind, ids };
   const T = { heal: 'Heal', temp: 'Temporary HP for', dmg: 'Damage' }[kind];
   openModal(`<h3>${T} ${esc(ptyNames(ids))}</h3>
-    <div class="row">${fld('Amount, or a roll like 2d4+2', `<input class="f" id="ptyAmt" autofocus placeholder="${kind === 'dmg' ? 'e.g. 7' : 'e.g. 1d8+3'}">`)}${kind === 'dmg' ? fld('Type', `<select class="f sel-dmg" id="ptyType">${dmgTypeOpts('—')}</select>`) : ''}</div>
+    <div class="row">${fld('Amount, or a roll like 2d4+2', `<input class="f" id="ptyAmt" autofocus placeholder="${kind === 'dmg' ? 'e.g. 7' : 'e.g. 1d8+3'}">`)}${kind === 'dmg' ? fld('Type', `<select class="f sel-dmg" id="ptyType">${dmgTypeOpts('—', ids.length === 1 && (ptyMember(ids[0]) || {}).def ? ptyDefD(ptyMember(ids[0]).def) : null)}</select>`) : ''}</div>
     ${fld('From what (they see this)', `<input class="f" id="ptyWhy" placeholder="${kind === 'heal' ? 'e.g. a potion, first aid' : kind === 'dmg' ? 'e.g. my fireball' : 'e.g. inspiring words'}">`)}
     <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-pa="amt" data-k="${kind}">${kind === 'heal' ? 'Heal' : kind === 'temp' ? 'Give temp HP' : 'Deal damage'}</button></div>`);
 }
@@ -10695,7 +10700,9 @@ function ptyBusy() { const a = document.activeElement; return $('#wizard').class
 // Anything another player sends that changes this character waits for you to accept it (no griefing). The DM's
 // changes, your own characters', messages, and a spell ending that someone had cast on you go straight through.
 const ptyFreeKind = k => ['note', 'end', 'reply'].includes(k);
-function ptyTrusted(m) { const P = PTYX(), I = P && P.info(); if (ptyFreeKind(m.kind) && !(m.data && m.data.reason)) return true; if (!m.by) return false;
+// A party member's aura (Aura of Protection…) coming on or off as tokens move on the Roll20 map just happens — no asking.
+const ptyAuraMsg = m => !!(m && m.data && ((m.kind === 'effect' && m.data.fx && m.data.fx.src && m.data.fx.src.aura) || (m.kind === 'end' && m.data.reason && /^On the Roll20 map/.test(String(m.data.reason)))));
+function ptyTrusted(m) { const P = PTYX(), I = P && P.info(); if (ptyFreeKind(m.kind) && !(m.data && m.data.reason)) return true; if (ptyAuraMsg(m) && m.by) return true; if (!m.by) return false;
   if (m.data && m.data.ask) return false; // sent from the party page: always asked, even from the DM
   // loot the whole party agreed to split (each player said OK on their own sheet): it just arrives
   if (m.data && m.data.split && ['item', 'loot', 'coins'].includes(m.kind)) return true;
@@ -10706,7 +10713,10 @@ function ptyInFlush() { const I = PTYX() && PTYX().info(); if (!S.created || pty
     // taken back before you answered: it just goes away
     if (m.kind === 'undo' && (S.ptyAsk || []).some(a => a.ref === m.data.ref)) { const a = S.ptyAsk.find(x => x.ref === m.data.ref); S.ptyAsk = S.ptyAsk.filter(x => x !== a); changed = true; toast(`<div><b>${esc(m.fromName || 'Someone')}</b> took back what they sent<div class="det">${esc(ptyDesc(a.m))}</div></div>`, '', 6000); asked = true; continue; }
     if (!ptyTrusted(m)) { if (!(S.ptyAsk || []).some(a => a.ref === m.ref)) { S.ptyAsk = (S.ptyAsk || []).concat([{ ref: m.ref || uid(), at: Date.now(), m }]).slice(-40); changed = asked = true; } continue; }
-    const b = PTYX().snap(S); if (ptyApply(m)) { changed = true; ptyGot(m, b); } } catch (e) { console.warn('party message', e); } }
+    const b = PTYX().snap(S); if (ptyApply(m)) { changed = true; ptyGot(m, b);
+      // and you're told when an aura comes on or goes off
+      if (ptyAuraMsg(m)) { const d = m.data, on = m.kind === 'effect', nm = on ? String((d.fx.src && d.fx.src.n) || d.fx.name || 'An aura') : String(d.n || 'An aura');
+        toast(`<div><b>${esc(nm)}</b> ${on ? 'is on you' : 'ended'}<div class="det">${on ? `From ${esc(m.fromName || d.fx.from || 'an ally')}${d.label ? ' — ' + esc(d.label) : ''}` : `${esc(m.fromName || 'Your ally')} is out of range`}${d.reason ? `<br>${esc(d.reason)}` : ''}</div></div>`, '', 7000); } } } catch (e) { console.warn('party message', e); } }
   if (changed) { save(); render(); } if (asked || (S.ptyAsk || []).length) ptyAskShow(); }
 // What a message would do, in a few words (for the accept window).
 function ptyDesc(m) { const d = m.data || {}, why = d.why && d.why !== m.fromName ? ' (' + d.why + ')' : '';
@@ -10771,7 +10781,10 @@ function ptyCatchUp() {
 }
 setTimeout(ptyCatchUp, 2500); setInterval(ptyCatchUp, 20000);
 // Damage after resistances and immunities this sheet knows about.
-function ptyResist(n, type) { type = String(type || '').toLowerCase(); if (!type) return [n, '']; const magical = /\(magical\)/.test(type); type = type.replace(/\s*\(magical\)/, '').trim(); const D = defensesDetail(), hits = x => !(magical && /non-?magical|aren['’]t (?:silvered|adamantine|magical)/.test(x.k)), has = arr => arr.filter(hits).some(x => /^all damage/.test(x.k) ? !new RegExp('except[^.]*\\b' + type + '\\b').test(x.k) : x.k.includes(type)); // ("all damage except psychic": every type but that one)
+function ptyResist(n, type) { return ptyResistD(defensesDetail(), n, type); }
+// (the same for another party member, from the resistances their card shares: { r, i, v } lists of names)
+const ptyDefD = d => ({ resist: ((d && d.r) || []).map(k => ({ k })), immune: ((d && d.i) || []).map(k => ({ k })), vuln: ((d && d.v) || []).map(k => ({ k })) });
+function ptyResistD(D, n, type) { type = String(type || '').toLowerCase(); if (!type) return [n, '']; const magical = /\(magical\)/.test(type); type = type.replace(/\s*\(magical\)/, '').trim(); const hits = x => !(magical && /non-?magical|aren['’]t (?:silvered|adamantine|magical)/.test(x.k)), has = arr => arr.filter(hits).some(x => /^all damage/.test(x.k) ? !new RegExp('except[^.]*\\b' + type + '\\b').test(x.k) : x.k.includes(type)); // ("all damage except psychic": every type but that one)
   const vul = (D.vuln || []).filter(hits).some(x => x.k.includes(type));
   if (has(D.immune)) return [0, 'immune']; if (has(D.resist)) return vul ? [n, 'resistant and vulnerable'] : [Math.floor(n / 2), 'resistant']; if (vul) return [n * 2, 'vulnerable']; return [n, '']; }
 function ptyApply(m) {

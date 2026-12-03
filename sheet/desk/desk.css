@@ -1962,3 +1962,6 @@ body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-sel
 /* hold-to-drag in Notes: a small label rides with the pointer, and the hand closes */
 .dk-ntghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; max-width: 240px; padding: 6px 12px; border-radius: 10px; background: var(--card2); color: var(--ink); border: 1px solid var(--gold); font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-select: none !important; }
+/* import: what to do with pages that are already in the notes */
+.dk-impmode { display: grid; gap: 8px; margin: 12px 0 4px; }
+.dk-impmode .dk-seg2 { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }

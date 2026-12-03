@@ -3419,7 +3419,30 @@ function findImg(src, dir, images, byBase) {
   for (const t of tries) { const norm = t.split('/').reduce((a, x) => { if (x === '..') a.pop(); else if (x && x !== '.') a.push(x); return a; }, []).join('/'); if (images.has(norm)) return images.get(norm); }
   return byBase.get(s.split('/').pop().toLowerCase()) || null;
 }
+// Which imported pages are ones this desk already has: a backup page by its id, a LegendKeeper page by its LegendKeeper
+// id, and otherwise the same name under the same parent (a page whose parent is new is new too). key -> existing page id.
+function importMatch(plan) {
+  const by = new Map(plan.pages.map(p => [p.key, p])), out = new Map(), taken = new Set(), seen = new Set(), all = pagesList();
+  const lkOf = new Map(all.filter(x => x.lk && x.lk.id).map(x => [x.lk.id, x.id]));
+  const m = p => { if (out.has(p.key) || seen.has(p.key)) return out.get(p.key) || ''; seen.add(p.key);
+    let id = ''; if (plan.backup && pageById(p.key)) id = p.key; else if (p.lkid && lkOf.has(p.lkid)) id = lkOf.get(p.lkid);
+    if (!id) { const par = p.parentKey && by.has(p.parentKey) ? m(by.get(p.parentKey)) : ''; if (!(p.parentKey && by.has(p.parentKey) && !par)) { const t = String(p.title || '').trim().toLowerCase();
+      const hit = all.find(x => !taken.has(x.id) && (x.parent || '') === par && String(x.title || '').trim().toLowerCase() === t); if (hit) id = hit.id; } }
+    if (id && taken.has(id)) id = ''; if (id) { taken.add(id); out.set(p.key, id); } return id; };
+  plan.pages.forEach(m); return out;
+}
+// Makes an imported page, or (when updating) writes it over the page it matches: the content, tags, fields and names
+// change; where the page sits in the tree, its pin and its id stay. Returns null for a new page in "only update" mode.
+function impPage(plan, key, o) {
+  const ex = plan.mode !== 'new' && plan.match && plan.match.get(key) ? pageById(plan.match.get(key)) : null;
+  if (ex) { if (!plan.undo.has(ex.id)) plan.undo.set(ex.id, clone(ex)); ['title', 'type', 'tags', 'props', 'aliases', 'html', 'map', 'xprops', 'color', 'lk'].forEach(k => { if (o[k] !== undefined) ex[k] = o[k]; });
+    if (!o.map && ex.map && plan.backup) delete ex.map; plan.upd.push(ex); return ex; }
+  if (plan.mode === 'update') return null;
+  return newPage(o);
+}
+const impUndo = plan => { (plan.undo || new Map()).forEach((v, id) => { NT.pages[id] = v; }); };
 function importPreview(plan, label) {
+  plan.match = importMatch(plan); plan.mode = 'new'; plan.upd = []; plan.undo = new Map(); const nm = plan.match.size;
   const n = plan.pages.length, P = {}; plan.pages.forEach(p => { (P[p.parentKey || ''] = P[p.parentKey || ''] || []).push(p); });
   const tree = (k, d) => (P[k] || []).slice(0, 60).map(p => `<div class="dk-ipt" style="--d:${d}">${nIcon(p.type || 'blank', '', p.color)} ${esc(p.title)}${p.tags && p.tags.length ? ` <small>#${esc(p.tags.slice(0, 3).join(' #'))}</small>` : ''}</div>${d < 6 ? tree(p.key, d + 1) : ''}`).join('');
   openModal(`<h2>Import ${esc(label)}</h2>
@@ -3428,37 +3451,59 @@ function importPreview(plan, label) {
     ${plan.unresolved.length ? `<details><summary class="dk-hint">Links that don’t point to a page yet (they stay as links; clicking one makes the page)</summary><p class="dk-hint">${esc(plan.unresolved.slice(0, 40).join(', '))}${plan.unresolved.length > 40 ? '…' : ''}</p></details>` : ''}
     ${plan.missing.length ? `<details><summary class="dk-hint">Pictures that weren’t in the upload</summary><p class="dk-hint">${esc(plan.missing.slice(0, 30).join(', '))}</p></details>` : ''}
     ${plan.lk ? `<p class="dk-hint">Names, aliases, tags, icon colours, the page tree and its order come across exactly. ${plan.stats.maps ? 'Map pictures aren’t inside a .lk file — open each map page and upload its picture; the pins are already placed. ' : ''}${plan.stats.media ? 'Pictures in pages stay as links to LegendKeeper. ' : ''}</p>` : ''}
-    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
+    ${nm ? `<div class="dk-impmode"><span class="dk-lbl">${nm === n ? `All ${plural(n, 'page')} are already in your notes` : `${nm} of ${plural(n, 'page')} are already in your notes`}</span>
+      <div class="dk-seg2" role="radiogroup" aria-label="What to do with them">${[['new', 'Add everything as new'], ['merge', 'Update mine, add the rest'], ['update', 'Only update mine']].map(([k, t]) => `<button role="radio" aria-checked="${k === 'new'}" class="${k === 'new' ? 'on' : ''}" data-imode="${k}">${t}</button>`).join('')}</div></div>` : ''}
+    <p class="dk-hint" id="dk-imphint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-impGo">Import ${plural(n, 'page')}</button></div>`, { wide: true, focus: false });
-  $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
+  const HINT = { new: 'Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.',
+    merge: 'Pages you already have get the imported text, tags and fields (they stay where they are in your list); the others are added. Encounters, creatures and loot the notes mention are updated the same way.',
+    update: 'Only pages you already have change: they get the imported text, tags and fields. Nothing new is added.' };
+  const GO = { new: `Import ${plural(n, 'page')}`, merge: `Update ${nm}, add ${n - nm}`, update: `Update ${plural(nm, 'page')}` };
+  $$('[data-imode]').forEach(b => b.onclick = () => { plan.mode = b.dataset.imode; $$('[data-imode]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }); $('#dk-imphint').textContent = HINT[plan.mode]; $('#dk-impGo').textContent = GO[plan.mode]; });
+  $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; plan.upd = []; plan.undo = new Map(); $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
     (plan.lk ? commitLk(plan) : commitImport(plan)).catch(e => { toast({ title: 'Import stopped', det: esc(e.message), cls: 'bad' }); closeModal(true); }).finally(() => { IMPORTING = false; }); };
 }
 // From a notes backup: its creatures (kept as they are when this desk already has the same one), its encounters (added
 // as new ones) and its items (added to Loot with their category). Returns old id -> new id maps for the mentions.
-async function notesRefsIn(d) {
-  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0;
+async function notesRefsIn(d, mode = 'new') {
+  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0, uc = 0, us = 0, ul = 0; const upd = mode !== 'new';
   Object.values(d.creatures && typeof d.creatures === 'object' ? d.creatures : {}).forEach(cr => { if (!cr || !cr.name || !Array.isArray(cr.ab) || !cr.id) return; const old = cr.id, have = S.creatures[old];
-    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; } const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
-  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
+    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; }
+    if (upd && have && !SRD[old]) { S.creatures[old] = Object.assign(clone(cr), { id: old }); c.set(old, old); uc++; return; } if (mode === 'update') return; const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
+  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const mine = upd && S.sessions.find(z => z.id === se.id);
+    if (mine) { const keep = { id: mine.id, ord: mine.ord, made: mine.made }; Object.keys(mine).forEach(k => delete mine[k]); Object.assign(mine, clone(se), keep);
+      mine.groups = (mine.groups || []).filter(Boolean).map(g => Object.assign({}, g, { list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { cid: c.get(z.cid) || z.cid })).filter(z => getC(z.cid)) })); if (!mine.groups.length) mine.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); s.set(se.id, mine.id); us++; return; }
+    if (mode === 'update') return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
     x.groups = x.groups.filter(Boolean).map(g => Object.assign({}, g, { id: 'g' + uid(), list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { iid: 'i' + uid(), cid: c.get(z.cid) || z.cid, tg: '' })).filter(z => getC(z.cid)) }));
     if (!x.groups.length) x.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); sessTop(x); S.sessions.unshift(x); s.set(se.id, x.id); ns++; });
-  if (nc || ns) save();
+  if (nc || ns || uc || us) save();
   const its = Array.isArray(d.items) ? d.items : []; if (its.length && BASE) { if (LOOT.list == null) await lootLoad();
-    for (const it of its) { if (!it || !it.id || !it.name) continue; try { const e = await lootAdd({ kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') }); l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
-  if (nc || ns || nl) toastInfo(`Also brought in ${[nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean).join(', ')} that the notes mention.`);
+    // an item can name the container it goes in ("box", "container" or "in": a name, or a path like "Wagon > Chest");
+    // one with that name is used, or made
+    const boxFor = async v => { const path = String(v || '').split(/\s*(?:>|\/)\s*/).map(x => x.trim().slice(0, 80)).filter(Boolean).slice(0, 4); let par = '';
+      for (const nm of path) { let b = (LOOT.list || []).find(e => e.kind === 'box' && String(e.name || '').trim().toLowerCase() === nm.toLowerCase() && (e.box || '') === par);
+        if (!b && !par) b = (LOOT.list || []).find(e => e.kind === 'box' && String(e.name || '').trim().toLowerCase() === nm.toLowerCase());
+        if (!b) b = await lootAdd({ kind: 'box', name: nm, note: '', qty: 0, box: par }); par = b.id; } return par; };
+    for (const it of its) { if (!it || !it.name) continue; const bx = it.box || it.container || it.in; try {
+      const box = bx ? await boxFor(typeof bx === 'object' ? bx.name : bx) : null, f = { name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') };
+      const have = upd && it.id && lootById(it.id); if (have && have.kind === 'item') { Object.assign(have, f, box != null ? { box } : {}); await lootSave(have, it.name); l.set(it.id, have.id); ul++; continue; }
+      if (mode === 'update') continue; const e = await lootAdd(Object.assign({ kind: 'item' }, f, box != null ? { box } : {})); if (it.id) l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
+  const said = [nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean), upd2 = [uc && plural(uc, 'creature'), us && plural(us, 'encounter'), ul && plural(ul, 'loot item')].filter(Boolean);
+  if (said.length || upd2.length) toastInfo([said.length ? `Also brought in ${said.join(', ')} that the notes mention.` : '', upd2.length ? `Updated ${upd2.join(', ')}.` : ''].filter(Boolean).join(' '));
   return { c, s, l };
 }
 let IMPORTING = false;
+const impSaid = (made, plan, from = '') => [made.length ? `Imported ${plural(made.length, 'page')}${from}` : '', plan.upd.length ? `${made.length ? 'updated' : 'Updated'} ${plural(plan.upd.length, 'page')}${made.length ? '' : from}` : ''].filter(Boolean).join(', ') || 'Nothing to import';
 async function commitImport(plan) {
   const idOf = new Map(), made = []; let failed = 0;
   try {
   if (plan.backup) {
     const d = plan.backup; for (const [id, data] of Object.entries(d.images || {})) { if (!/^i[a-z0-9]{4,24}$/.test(id) || !/^data:image\//.test(data)) continue; IMGC[id] = data; if (IBASE) await IBASE.doc(id).set({ savedAt: Date.now(), data, w: 0, h: 0 }); }
     const safeMap = m => m && typeof m === 'object' ? { img: /^i[a-z0-9]{4,24}$/.test(m.img || '') ? m.img : '', w: Math.max(0, N(m.w)), h: Math.max(0, N(m.h)), pins: (Array.isArray(m.pins) ? m.pins : []).slice(0, 500).map(x => ({ id: 'n' + uid(), x: Math.max(0, Math.min(1, N(x && x.x))), y: Math.max(0, Math.min(1, N(x && x.y))), label: String((x && x.label) || '').slice(0, 120), page: String((x && x.page) || ''), color: /^#[0-9a-f]{3,8}$/i.test((x && x.color) || '') ? x.color : '' })) } : undefined;
-    const ref = await notesRefsIn(d);
-    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
+    const ref = await notesRefsIn(d, plan.mode);
+    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = impPage(plan, p.id, Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np) return; if (!np.map) delete np.map; idOf.set(p.id, np.id); if (!plan.upd.includes(np)) made.push(np); });
     // links, pins and page fields that pointed at a restored page now point at its copy
-    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
+    made.concat(plan.upd).forEach(np => { if (made.includes(np) && np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
         .replace(/data-cid="([^"]+)"/g, (m, id) => `data-cid="${ref.c.get(id) || id}"`).replace(/data-sid="([^"]+)"/g, (m, id) => `data-sid="${ref.s.get(id) || id}"`).replace(/data-lid="([^"]+)"/g, (m, id) => `data-lid="${ref.l.get(id) || id}"`);
       if (np.map) np.map.pins.forEach(x => { if (idOf.has(x.page)) x.page = idOf.get(x.page); });
       ((NTYPES[np.type] || {}).props || []).forEach(([k, , kind]) => { if (kind === 'page' && np.props && idOf.has(np.props[k])) np.props[k] = idOf.get(np.props[k]); }); });
@@ -3466,11 +3511,11 @@ async function commitImport(plan) {
     // create pages parents-first so every child knows its parent's id
     const order = []; const visit = k => plan.pages.filter(p => (p.parentKey || '') === k).forEach(p => { order.push(p); visit(p.key); }); visit(''); if (plan.pages.some(p => p.key === plan.rootKey)) { /* root included */ } else plan.pages.forEach(p => { if (!order.includes(p)) order.push(p); });
     let i = 0;
-    for (const p of order) { i++; const np = newPage({ title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
+    for (const p of order) { i++; const np = impPage(plan, p.key, { title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); if (!np) continue; idOf.set(p.key, np.id); p._id = np.id; if (!plan.upd.includes(np)) made.push(np); }
     const titleMap = new Map(), put = (k, id) => { if (k && !titleMap.has(k)) titleMap.set(k, id); };
-    order.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
+    const ord2 = order.filter(p => p._id); ord2.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); ord2.forEach(p => put(p.title.toLowerCase(), p._id)); ord2.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
     let done = 0; const total = plan.found; const stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… pictures ${done}/${total}`; };
-    for (const p of order) {
+    for (const p of order) { if (!p._id) continue;
       let h = p.html; const reps = [];
       for (const m of h.matchAll(/<img([^>]*?)data-src="([^"]+)"([^>]*)>/g)) { const e = findImg(m[2], p.dir || '', plan.images, plan.imgByBase); if (!e) { reps.push([m[0], '']); continue; } if (!e._id) { try { e._id = (await storeImage(e.blob, 1800)).id; } catch (x) { e._id = ''; failed++; } done++; stamp(); } reps.push([m[0], e._id ? `<img data-img="${e._id}" alt="">` : '']); }
       for (const m of h.matchAll(/<img([^>]*?)data-inline="(data:image\/[^"]+)"([^>]*)>/g)) { let id = ''; try { id = (await storeImage(m[2], 1800)).id; } catch (x) { failed++; } done++; stamp(); reps.push([m[0], id ? `<img data-img="${id}" alt="">` : '']); }
@@ -3480,9 +3525,9 @@ async function commitImport(plan) {
       const np = pageById(p._id); np.html = clean(h) || '<p></p>';
     }
   }
-  made.forEach(p => nSave(p)); const root = made.find(p => !p.parent); if (root) { UI.np = root.id; UI.nopen[root.id] = true; }
-  } catch (e) { made.forEach(p => { delete NT.pages[p.id]; }); writeNotesLocal(); throw e; } // (a failed import leaves nothing half-made behind)
-  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(`Imported ${plural(made.length, 'page')}.` + (failed ? ` ${plural(failed, 'picture')} couldn’t be read and ${failed === 1 ? 'was' : 'were'} left out.` : ''), null, 'nimp');
+  made.concat(plan.upd).forEach(p => nSave(p)); const root = made.find(p => !p.parent) || plan.upd[0]; if (root) { UI.np = root.id; UI.nopen[root.id] = true; }
+  } catch (e) { made.forEach(p => { delete NT.pages[p.id]; }); impUndo(plan); writeNotesLocal(); throw e; } // (a failed import leaves nothing half-made behind)
+  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(impSaid(made, plan) + '.' + (failed ? ` ${plural(failed, 'picture')} couldn’t be read and ${failed === 1 ? 'was' : 'were'} left out.` : ''), null, 'nimp');
 }
 async function runImport(files) {
   files = Array.from(files || []); if (!files.length) return;
@@ -3515,7 +3560,8 @@ async function notesRefs(pages) {
   const cids = new Set(ids(/data-cid="([^"]+)"/g)); encounters.forEach(se => se.groups.forEach(g => g.list.forEach(x => cids.add(x.cid))));
   const creatures = {}; cids.forEach(id => { if (S.creatures[id]) creatures[id] = clone(S.creatures[id]); });
   const lids = ids(/data-lid="([^"]+)"/g); if (lids.length && LOOT.list == null && BASE) await lootLoad();
-  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => ({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }));
+  const boxPath = e => { const out = []; let b = e.box && lootById(e.box); while (b && out.length < 4) { out.unshift(b.name || 'Container'); b = b.box && lootById(b.box); } return out.join(' > '); };
+  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => Object.assign({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }, e.box ? { box: boxPath(e) } : {}));
   return { creatures, encounters, items };
 }
 async function exportNotes(kind) {
@@ -3662,20 +3708,20 @@ async function commitLk(plan) {
   const ranks = new Map();
   for (const p of plan.pages) {
     const parent = p.parentKey ? idOf.get(p.parentKey) || '' : ''; const k = parent || '__top'; const r = (ranks.get(k) || 0) + 1; ranks.set(k, r);
-    const np = newPage({ title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
+    const np = impPage(plan, p.key, { title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' }); if (!np) continue;
     if (p.xprops && p.xprops.length) np.xprops = p.xprops; if (p.color) np.color = p.color; if (p.lkid) np.lk = { id: p.lkid, pos: p.lkpos };
-    if (p.map) np.map = { pins: p.map.pins, w: 0, h: 0, img: '', lkBounds: p.map.bounds };
-    idOf.set(p.key, np.id); made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
+    if (p.map) np.map = Object.assign({}, np.map && plan.upd.includes(np) ? { w: np.map.w || 0, h: np.map.h || 0, img: np.map.img || '' } : { w: 0, h: 0, img: '' }, { pins: p.map.pins, lkBounds: p.map.bounds });
+    idOf.set(p.key, np.id); if (!plan.upd.includes(np)) made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
   }
-  const byLk = new Map(plan.pages.filter(p => p.lkid).map(p => [p.lkid, idOf.get(p.key)]));
-  for (const p of plan.pages) {
+  const byLk = new Map(plan.pages.filter(p => p.lkid && idOf.has(p.key)).map(p => [p.lkid, idOf.get(p.key)]));
+  for (const p of plan.pages) { if (!idOf.has(p.key)) continue;
     const np = pageById(idOf.get(p.key)); let h = p.html.replace(/<a class="wl" data-lkid="([^"]+)">/g, (m, id) => byLk.get(id) ? `<a class="wl" data-page="${byLk.get(id)}">` : '<a class="wl">');
-    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
+    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.concat(plan.upd).filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
     np.html = clean(h) || '<p></p>';
     if (np.map) np.map.pins.forEach(pin => { if (pin.lkuri && byLk.get(pin.lkuri)) pin.page = byLk.get(pin.lkuri); delete pin.lkuri; });
   }
-  made.forEach(p => nSave(p)); const first = made.find(p => !p.parent); if (first) { UI.np = first.id; }
-  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(`Imported ${plural(made.length, 'page')} from LegendKeeper${plan.stats.maps ? ` — ${plural(plan.stats.maps, 'map')} need their pictures uploaded` : ''}.`, null, 'nimp');
+  made.concat(plan.upd).forEach(p => nSave(p)); const first = made.find(p => !p.parent) || plan.upd[0]; if (first) { UI.np = first.id; }
+  UI.nq = ''; UI.nf = 'all'; closeModal(true); paint(); toastInfo(impSaid(made, plan, ' from LegendKeeper') + `${plan.stats.maps && made.some(x => x.map) ? ` — ${plural(plan.stats.maps, 'map')} need their pictures uploaded` : ''}.`, null, 'nimp');
 }
 async function runLkImport(file) {
   toastInfo('Reading your LegendKeeper project…', null, 'nimp');
