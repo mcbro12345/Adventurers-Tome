@@ -4486,3 +4486,5 @@ html.mobile #toasts .toast:not(.rollcard) { padding: 11px 14px; font-size: .95re
 .ptymain.four .ptychat { position: static; height: 480px; }
 @media (max-width: 1180px) { .ptymain.four .ptym-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .ptymain.four .ptybot { grid-template-columns: minmax(0, 1fr); } .ptymain.four .ptychat { height: auto; } .ptymain.four .ptychat .ptychat-l { max-height: 320px; } }
+/* the unread count on the Party tab sits after the word, not on top of it */
+html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; display: inline-block; margin-left: 7px; vertical-align: 1px; box-shadow: none; }
