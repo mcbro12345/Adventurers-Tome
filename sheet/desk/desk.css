@@ -1970,4 +1970,9 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 .dk-rail .dk-ts.dk-tslift .dk-tsrow { background: transparent !important; }
 /* Desk windows scroll as a whole under their title bar: the scrollbar starts below the bar, so it never runs into the
    window's rounded top corner (and ends short of the bottom one) */
-@supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mcard::-webkit-scrollbar-track:vertical { margin-top: 52px; margin-bottom: 12px; } }
+@media (min-width: 641px) {
+  .dk.dk-mw .dk-mcard:has(> .dk-mwbody) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .dk.dk-mw .dk-mcard > .dk-mwhead { position: relative; flex: none; margin: 0; border-radius: 9px 9px 0 0; }
+  .dk.dk-mw .dk-mwbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 20px 18px; }
+}
+@supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mwbody::-webkit-scrollbar-track:vertical { margin-top: 4px; margin-bottom: 12px; } }

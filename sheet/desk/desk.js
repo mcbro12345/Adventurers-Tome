@@ -433,13 +433,19 @@ let MODAL_BY = null, LAST_OPENER = null, LAST_OPENER_T = 0;
 const WINPOS = (() => { try { return JSON.parse(localStorage.getItem('pg-desk-win') || '{}') || {}; } catch (e) { return {}; } })();
 const winKeep = () => { try { localStorage.setItem('pg-desk-win', JSON.stringify(WINPOS)); } catch (e) {} };
 const openerSig = b => b ? (b.dataset.act || '') + '|' + JSON.stringify(Object.assign({}, b.dataset)) : '';
+// (in a window, the title bar stays put and only the part under it scrolls, so the scrollbar never runs into the
+// window's rounded corners): .dk-mwbody holds everything but the bar; mwSc() is whatever scrolls
+const mwSc = c => (c && c.querySelector(':scope > .dk-mwbody')) || c;
 function mwDress(c) {
-  ROOT.classList.toggle('dk-mw', mwDesk()); c.querySelectorAll(':scope > .dk-mwhead').forEach(x => x.remove()); if (!mwDesk()) return;
+  ROOT.classList.toggle('dk-mw', mwDesk()); c.querySelectorAll(':scope > .dk-mwhead').forEach(x => x.remove());
+  const old = c.querySelector(':scope > .dk-mwbody'); if (old) { old.replaceWith(...old.childNodes); }
+  if (!mwDesk()) return;
   const h = c.querySelector(':scope > h2, :scope > .dk-sethead > h2, :scope > header > h2'); const t = h ? h.textContent.trim() : 'Window';
   if (h) { h.classList.add('dk-mwhid'); const row = h.parentElement; if (row !== c) { [...row.children].forEach(x => { if (x !== h && x.matches('button') && /^(done|close)$/i.test(x.textContent.trim())) x.classList.add('dk-mwhid'); }); if (![...row.children].some(x => !x.classList.contains('dk-mwhid'))) row.classList.add('dk-mwhid'); } }
   c.querySelectorAll('[data-act="close"]').forEach(x => { if (/^(done|close)$/i.test(x.textContent.trim())) x.classList.add('dk-mwhid'); });
   c.querySelectorAll('.dk-acts').forEach(r => { if (![...r.children].some(x => !x.classList.contains('dk-mwhid') && !x.classList.contains('dk-grow'))) r.classList.add('dk-mwhid'); });
-  const bar = document.createElement('div'); bar.className = 'dk-mwhead'; bar.innerHTML = `<b>${esc(t)}</b><button class="dk-mwx" type="button" data-act="close" title="Close" aria-label="Close">✕</button>`; c.prepend(bar);
+  const bar = document.createElement('div'); bar.className = 'dk-mwhead'; bar.innerHTML = `<b>${esc(t)}</b><button class="dk-mwx" type="button" data-act="close" title="Close" aria-label="Close">✕</button>`;
+  const body = document.createElement('div'); body.className = 'dk-mwbody'; body.append(...c.childNodes); c.append(bar, body);
   const key = c.dataset.win = (c.className.match(/dk-setwin/) ? 'settings' : t).slice(0, 60), pos = WINPOS[key];
   c.style.translate = pos ? `${pos[0]}px ${pos[1]}px` : '';
   if (pos) requestAnimationFrame(() => { const r = c.getBoundingClientRect(); if (r.right < 80 || r.left > innerWidth - 80 || r.top < 0 || r.top > innerHeight - 48) { c.style.translate = ''; delete WINPOS[key]; } });
@@ -457,7 +463,7 @@ function mwDrag(e) {
 const winKey = h => { h = String(h || ''); const a = h.match(/^\s*<[a-z0-9]+\b[^>]*?\b(?:id|class)="([^"]+)"/i), b = h.match(/<h[23]\b[^>]*>([\s\S]*?)<\/h[23]>/i); return (b ? b[1].replace(/<[^>]+>/g, '').trim() : '') || (a ? a[1] : ''); };
 // the window as it was, fading out where it sat while the next one (or nothing) takes its place
 function winGhost(c) { const g = c.cloneNode(true), r = c.getBoundingClientRect(); if (!r.width) return; g.classList.add('dk-mghost'); g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); g.setAttribute('aria-hidden', 'true');
-  Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', translate: 'none', animation: '' }); const st = c.scrollTop; ROOT.appendChild(g); g.scrollTop = st; setTimeout(() => g.remove(), 220); }
+  Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', translate: 'none', animation: '' }); const st = mwSc(c).scrollTop; ROOT.appendChild(g); mwSc(g).scrollTop = st; setTimeout(() => g.remove(), 220); }
 function litTop() { const top = ROOT && ROOT.querySelector('.dk-top'); if (!top) return; const mOpen = !!$('.dk-modal.open'), by = mOpen && MODAL_BY ? MODAL_BY.split('|')[0] : '';
   const on = { dhistory: by === 'dhistory', log: by === 'log' || (mOpen && !!$('#dk-logw')), settings: by === 'settings', diceroller: !!$('.drwin:not(.closing)'), turnorder: !!document.getElementById('towin'), bugreport: !!document.querySelector('.pg-out[data-k="bug"]:not(.closing)'), acct: !!document.querySelector('.ha-menu:not(.closing):not(.out)') };
   top.querySelectorAll('[data-act]').forEach(b => { const k = b.dataset.act; if (!(k in on)) return; const v = String(on[k]); if (k === 'acct') { b.classList.toggle('lit', on[k]); return; } if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); }); }
@@ -1650,9 +1656,9 @@ function condWinHTML(x) {
     <div class="dk-adjrow"><span class="dk-adj-l">Concentrating</span><div class="dk-row dk-grow"><input class="dk-f" id="dk-concIn" value="${esc(x.conc || '')}" placeholder="Spell name" aria-label="Concentration spell" list="dk-spl"><button class="dk-btn sm" data-act="setconc" data-iid="${x.iid}">Set</button>${x.conc ? `<button class="dk-btn sm" data-act="rmconc" data-iid="${x.iid}">End</button>` : ''}</div></div>`;
 }
 function openCondWin(x) {
-  const m = $('.dk-modal'), c = $('.dk-mcard'), again = $('#dk-condw') && m && m.classList.contains('open'), pos = again ? c.style.translate : '', sc = again ? c.scrollTop : 0;
+  const m = $('.dk-modal'), c = $('.dk-mcard'), again = $('#dk-condw') && m && m.classList.contains('open'), pos = again ? c.style.translate : '', sc = again ? mwSc(c).scrollTop : 0;
   openModal(condWinHTML(x), { cls: 'dk-condwin', focus: false });
-  if (again) { c.style.translate = pos; c.scrollTop = sc; }
+  if (again) { c.style.translate = pos; mwSc(c).scrollTop = sc; }
 }
 // after a change from the window: save, repaint the desk, refresh the window if it's showing
 function condChanged(x) { save(); paint(); if ($('#dk-condw') && $('#dk-condw').dataset.iid === x.iid) openCondWin(x); }
@@ -1723,7 +1729,6 @@ function openSettings(tab) {
     <div class="dk-setx">
     ${pane('dice', `<div class="dk-setsub">Who rolls the dice</div><div class="dk-dmodes">${mode('dice', 'desk', 'The desk rolls', 'Fast. Results show here and in the log.')}${mode('dice', 'roll20', 'Roll20 rolls for me', 'Rolls post publicly in your Roll20 game chat through the same extension your character sheets use, and the results come back here.')}${mode('dice', 'manual', 'I roll my own dice', 'The desk asks you to type each total.')}</div>
       <div class="dk-r20" ${st.dice === 'roll20' ? '' : 'hidden'}></div>
-      ${row('Dice roller', `<button class="dk-btn sm" data-act="diceroller">Open</button>`, 'Tap a die, or build a roll with a modifier and a target number.')}
       ${row('Roll results', `<select class="dk-f" data-set="rollFade">${[['0', 'Stay until I close them'], ['5', 'Fade after 5 seconds'], ['10', 'Fade after 10 seconds'], ['15', 'Fade after 15 seconds'], ['30', 'Fade after 30 seconds'], ['60', 'Fade after 1 minute']].map(([v, t]) => `<option value="${v}"${String(st.rollFade || '0') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`, 'The card that shows each roll and its math')}`)}
     ${pane('creatures', `${row('Hit points for new creatures', `<select class="dk-f" data-set="hpMode"><option value="avg"${st.hpMode !== 'roll' ? ' selected' : ''}>Average</option><option value="roll"${st.hpMode === 'roll' ? ' selected' : ''}>Roll their hit dice</option></select>`, st.hpMode === 'roll' ? 'Every copy gets its own HP.' : 'The number in the stat block.')}
       ${tog('autoDmg', 'Roll damage when an attack hits', 'Attack rolls that beat the target’s AC roll their damage by themselves.')}`)}
@@ -1732,6 +1737,7 @@ function openSettings(tab) {
       ${row('Backup', `<button class="dk-btn sm" data-act="exportall">Export</button>`, 'Encounters, creatures, notes and settings, as one file.')}
       ${row('My creatures', `<button class="dk-btn sm" data-act="exportmine">Export</button>`, 'Only the creatures you made or edited.')}
       ${row('Import a file', `<button class="dk-btn sm" data-act="import">Import…</button>`, 'A desk backup or a creatures file.')}
+      ${row('Delete everything', `<button class="dk-btn sm red" data-act="wipeall">Delete…</button>`, 'Every encounter, your own creatures, all your notes and all your loot. Settings stay.')}
       ${row('About', '', `${esc(TOK_CREDIT)}. Creature stat blocks: SRD 5.1 (CC BY 4.0).`)}`)}
     ${pane('notes', `${row('Your notes', `<button class="dk-btn sm" data-act="tab" data-tab="notes" data-close="1">Open</button>`, plural(np, 'page') + ' in your wiki.')}
       ${row('Import notes', `<button class="dk-btn sm" data-act="nimport">Import…</button>`, 'LegendKeeper, Obsidian, Craft, Markdown or a notes backup.')}
@@ -1953,6 +1959,12 @@ async function onClick(e) {
     case 'edimg': { const f = $('.dk-imgf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (!file) return; thumbImage(file).then(url => { readEditor(); ED.c.img = url; const keep = ED; openEditor(ED.c, keep.isNew, keep.from); ED.isNew = keep.isNew; }, e => toast({ title: 'Couldn’t use that picture', det: esc(e.message), cls: 'bad' })); }; return f.click(); }
     case 'edimgx': readEditor(); ED.c.img = ''; { const keep = ED; openEditor(ED.c, keep.isNew, keep.from); } return;
     case 'mnloot': closeModal(true); edSave(true); UI.tab = 'loot'; paint(); return;
+    case 'wipeall': { const nl = (LOOT.list || []).filter(e => e.id !== 'unsorted').length, nc = Object.keys(S.creatures).length, np = pagesList().length;
+      return confirmBox(`Delete <b>everything</b> on your desk: ${[plural(S.sessions.length, 'encounter'), plural(nc, 'creature') + ' you made', plural(np, 'note page'), LOOT.list == null ? 'all your loot' : plural(nl, 'loot entry', 'loot entries')].join(', ')}? It’s gone on every device and can’t be undone. Export a backup first if you might want it back.`, 'Delete everything', async () => {
+        S.sessions = []; S.creatures = {}; UI.session = ''; UI.sel = ''; UI.best = ''; save();
+        pagesList().filter(x => !x.parent || !pageById(x.parent)).forEach(x => deletePage(x.id)); UI.np = ''; writeNotesLocal(); notesSoon();
+        if (BASE) { if (LOOT.list == null) await lootLoad(); const all = (LOOT.list || []).filter(e => e.id !== 'unsorted'); LOOT.list = (LOOT.list || []).filter(e => e.id === 'unsorted'); paint(); let bad = 0; for (const e of all) { try { await lootDel(e.id); } catch (x) { bad++; } } if (bad) toast({ title: `${plural(bad, 'loot entry', 'loot entries')} couldn’t be deleted`, det: 'Try again in a moment.', cls: 'bad' }); }
+        paint(); toastInfo('Everything on your desk was deleted.'); }, true); }
     case 'exportall': return download('dm-desk-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, savedAt: S.savedAt, settings: S.settings, creatures: S.creatures, sessions: S.sessions }, null, 1));
     case 'exportmine': return download('dm-desk-creatures-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, creatures: S.creatures }, null, 1));
     case 'import': { const f = $('.dk-impf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) doImport(file); }; return f.click(); }
