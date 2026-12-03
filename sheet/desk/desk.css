@@ -1933,7 +1933,7 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .dk-shade::before, .dk-shade::after { border-color: var(--line2) !important; }
 
 /* Reordering encounters: a ⠿ grip at the start of each row (always there on touch screens, on hover with a mouse) */
-.dk-tsgrip { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
+/* (the grip is gone: hold the row instead) */ .dk-tsgrip-old { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
 @media (hover: hover) { .dk-tsgrip { opacity: 0; transition: opacity .15s; } .dk-tsrow:hover .dk-tsgrip { opacity: 1; } .dk-tsgrip:hover { color: var(--ink); } }
 .dk-ts.dk-tslift { position: relative; z-index: 5; background: var(--card2); border-radius: 10px; outline: 1px solid var(--line); }
 .dk-ts.dk-tslift .dk-tsgrip { opacity: 1; cursor: grabbing; }
@@ -1956,3 +1956,28 @@ body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-sel
 }
 /* (Chrome-based browsers: the slim gold scrollbar, not the built-in thin one whose arrows get cut off by rounded corners) */
 @supports selector(::-webkit-scrollbar) { .dk-track { scrollbar-width: auto; scrollbar-color: auto; } }
+/* the creature card stays exactly where it is while the stat block beside it scrolls: it fits inside the area's padding
+   (18px top, 48px bottom), so reaching the end of the stat block never pushes it up */
+@media (min-width: 901px) { .dk[data-tab=sessions] .dk-sess > .dk-main .dk-track { top: 0; max-height: calc(100dvh - var(--toph, 66px) - 66px); } }
+/* hold-to-drag in Notes: a small label rides with the pointer, and the hand closes */
+.dk-ntghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; max-width: 240px; padding: 6px 12px; border-radius: 10px; background: var(--card2); color: var(--ink); border: 1px solid var(--gold); font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-select: none !important; }
+/* import: what to do with pages that are already in the notes */
+.dk-impmode { display: grid; gap: 8px; margin: 12px 0 4px; }
+.dk-impmode .dk-seg2 { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+/* the carried encounter is a solid card with a gold edge (nothing shows through it), like a carried card in the lobby */
+.dk-rail .dk-ts.dk-tslift { background: var(--card) !important; border: 1px solid var(--gold) !important; border-radius: 12px; outline: none !important; box-shadow: 0 8px 22px rgba(0,0,0,.28); opacity: 1 !important; }
+.dk-rail .dk-ts.dk-tslift .dk-tsrow { background: transparent !important; }
+/* Desk windows scroll as a whole under their title bar: the scrollbar starts below the bar, so it never runs into the
+   window's rounded top corner (and ends short of the bottom one) */
+@media (min-width: 641px) {
+  .dk.dk-mw .dk-mcard:has(> .dk-mwbody) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .dk.dk-mw .dk-mcard > .dk-mwhead { position: relative; flex: none; margin: 0; border-radius: 9px 9px 0 0; }
+  .dk.dk-mw .dk-mwbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 20px 18px; }
+}
+@supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mwbody::-webkit-scrollbar-track:vertical { margin-top: 4px; margin-bottom: 12px; } }
+/* (measuring the list's natural width for double-click-to-fit: every name shown in full, nothing squeezed) */
+.dk-measure > .dk-rail { width: max-content !important; max-width: none !important; min-width: 0 !important; }
+.dk-measure > .dk-rail .dk-tsrow, .dk-measure > .dk-rail .dk-ntrow, .dk-measure > .dk-rail .dk-tc { width: max-content !important; min-width: 100%; }
+.dk-measure > .dk-rail .dk-tsn, .dk-measure > .dk-rail .dk-ntn, .dk-measure > .dk-rail .dk-tcn { flex: none !important; min-width: max-content !important; }
+.dk-measure > .dk-rail .dk-tsn b, .dk-measure > .dk-rail .dk-tcn, .dk-measure > .dk-rail .dk-ntn span { overflow: visible !important; text-overflow: clip !important; min-width: max-content !important; }

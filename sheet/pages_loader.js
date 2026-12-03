@@ -2126,23 +2126,77 @@ function hub(fs, auth, G, ctx) {
       toast('Downloaded ' + fname + '.'); }
     catch (x) { toast('Couldn’t export it: ' + (x.message || x)); } }
   // Download token: a round picture of the character for a virtual tabletop, ringed in the sheet's accent colour.
-  async function tokenChar(c) { toast('Making ' + (c.name || 'the') + ' token…');
-    try { const { str } = await sheetText(c.id), st = JSON.parse(str), acc = /^#[0-9a-f]{6}$/i.test((st.theme || {}).accent || '') ? st.theme.accent : '#c9962b';
-      const src = st.portrait || c.thumb || '', N0 = 512, cv = document.createElement('canvas'); cv.width = cv.height = N0; const x = cv.getContext('2d'), R = N0 / 2, ring = Math.round(N0 * .025); /* (2.5% border, the same as the DM's Desk token maker starts with) */
-      const img = src ? await new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; }) : null;
-      x.save(); x.beginPath(); x.arc(R, R, R - ring + 2, 0, Math.PI * 2); x.clip();
-      if (img) { const sz = Math.min(img.width, img.height), sx = (img.width - sz) / 2, sy = (img.height - sz) / 2 * 0.6; x.drawImage(img, sx, sy, sz, sz, ring - 2, ring - 2, N0 - 2 * (ring - 2), N0 - 2 * (ring - 2)); }
-      else { x.fillStyle = '#1f2a44'; x.fillRect(0, 0, N0, N0); x.fillStyle = '#f3e7c6'; x.font = '800 190px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(st.name || c.name || '?').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(), R, R + 8); }
-      const sh = x.createRadialGradient(R, R, R - ring - 40, R, R, R - ring + 2); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)'); x.fillStyle = sh; x.fillRect(0, 0, N0, N0); x.restore();
-      // the ring: accent colour with a little light on top and shade underneath, and a thin dark edge so it reads on any map
-      const g = x.createLinearGradient(0, 0, 0, N0), lt = (h, k) => { const n = parseInt(h.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v + (k > 0 ? (255 - v) * k : v * k)))); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-      g.addColorStop(0, lt(acc, .35)); g.addColorStop(.5, acc); g.addColorStop(1, lt(acc, -.35));
-      x.beginPath(); x.arc(R, R, R - ring / 2 - 2, 0, Math.PI * 2); x.lineWidth = ring; x.strokeStyle = g; x.stroke();
-      x.beginPath(); x.arc(R, R, R - 1, 0, Math.PI * 2); x.lineWidth = 2; x.strokeStyle = 'rgba(10,12,20,.85)'; x.stroke();
-      x.beginPath(); x.arc(R, R, R - ring - 1, 0, Math.PI * 2); x.lineWidth = 2; x.strokeStyle = 'rgba(10,12,20,.6)'; x.stroke();
-      const blob = await new Promise(res => cv.toBlob(res, 'image/png')), fname = (st.name || c.name || 'character').replace(/[^\w-]+/g, '_') + '_token.png';
-      const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = fname; document.body.appendChild(el); el.click(); setTimeout(() => { URL.revokeObjectURL(el.href); el.remove(); }, 1500); toast('Downloaded ' + fname + '.'); }
-    catch (e) { toast('Couldn’t make the token: ' + (e.message || e)); } }
+  // Download token: a window to make the character's token the way you want it (the same choices as the DM's Desk token
+  // maker): the portrait (or another picture) dragged and zoomed into place, the border's colour, width and shine, round
+  // or square, and the size. Works with a finger too (drag, pinch to zoom). Nothing is uploaded.
+  const TKC = [['Gold', '#c9962b'], ['Silver', '#aab3bd'], ['Bronze', '#a0612f'], ['Crimson', '#a8262a'], ['Royal blue', '#2c5fa8'], ['Forest', '#2f7a43'], ['Violet', '#6d45a8'], ['Obsidian', '#26262b'], ['Bone', '#e9e2d0']];
+  async function tokenChar(c) {
+    let st = {}; try { st = JSON.parse((await sheetText(c.id)).str); } catch (e) {}
+    const acc = /^#[0-9a-f]{6}$/i.test((st.theme || {}).accent || '') ? st.theme.accent.toLowerCase() : '', name = st.name || c.name || 'character';
+    const T = { im: null, z: 1, x: 0, y: 0, color: acc || '#c9962b', bw: 2.5, shade: true, shape: 'round', size: 512 };
+    const cols = (acc && !TKC.some(([, v]) => v === acc) ? [['Their colour', acc]] : []).concat(TKC);
+    const hex = h => { const n = parseInt(String(h).replace('#', ''), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }, mix = (h, t, a) => `rgb(${hex(h).map(v => Math.round(v + ((t === 'w' ? 255 : 0) - v) * a)).join(',')})`;
+    const path = (g, N, inset, add) => { if (!add) g.beginPath(); const s0 = Math.max(0, N - 2 * inset), half = s0 / 2;
+      if (T.shape === 'round') { const rr = Math.max(0, N / 2 - inset); g.moveTo(N / 2 + rr, N / 2); g.arc(N / 2, N / 2, rr, 0, Math.PI * 2); g.closePath(); return; }
+      const r = Math.max(0, Math.min(half, N * .09 - inset * .6)), a = inset, b = inset + s0; g.moveTo(a + r, a); g.lineTo(b - r, a); g.arcTo(b, a, b, a + r, r); g.lineTo(b, b - r); g.arcTo(b, b, b - r, b, r); g.lineTo(a + r, b); g.arcTo(a, b, a, b - r, r); g.lineTo(a, a + r); g.arcTo(a, a, a + r, a, r); g.closePath(); };
+    const clampXY = () => { if (!T.im) return; const W = T.im.naturalWidth, H = T.im.naturalHeight, k = Math.max(1 / W, 1 / H) * T.z, mx = Math.max(0, (W * k - 1) / 2), my = Math.max(0, (H * k - 1) / 2); T.x = Math.max(-mx, Math.min(mx, T.x)); T.y = Math.max(-my, Math.min(my, T.y)); };
+    const draw = (g, N) => { g.clearRect(0, 0, N, N); const b = T.bw / 100 * N, D = N - 2 * b;
+      g.save(); path(g, N, b); g.clip();
+      if (T.im) { clampXY(); const W = T.im.naturalWidth, H = T.im.naturalHeight, k = Math.max(D / W, D / H) * T.z, dw = W * k, dh = H * k; g.imageSmoothingQuality = 'high'; g.drawImage(T.im, N / 2 - dw / 2 + T.x * D, N / 2 - dh / 2 + T.y * D, dw, dh); }
+      else { g.fillStyle = '#1f2a44'; g.fillRect(0, 0, N, N); g.fillStyle = '#f3e7c6'; g.font = `800 ${Math.round(N * .37)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(name).split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase(), N / 2, N / 2 + N * .02); }
+      g.restore(); if (b <= 0) return;
+      g.save(); path(g, N, 0); path(g, N, b, true);
+      if (T.shade) { const gr = g.createLinearGradient(0, 0, N * .35, N); gr.addColorStop(0, mix(T.color, 'w', .45)); gr.addColorStop(.38, T.color); gr.addColorStop(.62, mix(T.color, 'b', .28)); gr.addColorStop(.82, mix(T.color, 'w', .18)); gr.addColorStop(1, mix(T.color, 'b', .4)); g.fillStyle = gr; } else g.fillStyle = T.color;
+      g.fill('evenodd'); g.restore();
+      if (T.shade) { const lw = Math.max(1, N * .006); g.save(); g.lineWidth = lw; g.strokeStyle = 'rgba(0,0,0,.45)'; path(g, N, b + lw / 2); g.stroke(); g.strokeStyle = 'rgba(0,0,0,.35)'; path(g, N, lw / 2); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.28)'; path(g, N, lw * 1.6); g.stroke(); g.restore(); } };
+    const seg = (k, opts) => `<div class="pa-seg tk-seg">${opts.map(([v, t]) => `<button type="button" data-tk="${k}" data-v="${v}" class="${String(T[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    modal.innerHTML = `<div class="hub-card wide tk-card"><h2>${esc(name)}’s token</h2>
+      <div class="tk-grid"><div class="tk-left"><div class="tk-box" id="tk-box"><canvas id="tk-c" tabindex="0" aria-label="Token preview. Drag to move the picture, scroll or pinch to zoom."></canvas></div>
+        <div class="tk-zoom"><span>Zoom</span><input type="range" id="tk-z" min="1" max="5" step="0.01" value="1" aria-label="Zoom"><button type="button" class="btn ghost sm" id="tk-reset">Reset</button></div>
+        <p class="hub-hint tk-hint">Drag the picture to move it. Scroll or pinch to zoom.</p></div>
+      <div class="tk-ctl">
+        <label class="pa-fld"><span>Picture</span><div class="tk-row"><button type="button" class="btn ghost sm" id="tk-pick">Choose another picture</button>${st.portrait || c.thumb ? '<button type="button" class="btn ghost sm" id="tk-port">Use the portrait</button>' : ''}</div><input type="file" id="tk-f" accept="image/*" hidden></label>
+        <div class="pa-fld"><span>Border colour</span><div class="tk-sws">${cols.map(([n, v]) => `<button type="button" class="tk-sw" data-col="${v}" style="--c:${v}" title="${esc(n)}" aria-label="${esc(n)}"></button>`).join('')}<label class="tk-sw tk-cus" title="Any colour"><input type="color" id="tk-col" value="${T.color}" aria-label="Any colour"></label></div></div>
+        <div class="pa-fld"><span>Border width</span><div class="tk-row"><input type="range" id="tk-bw" min="0" max="14" step="0.5" value="${T.bw}" aria-label="Border width"><output id="tk-bwo"></output></div></div>
+        <label class="tk-chk"><input type="checkbox" id="tk-shade" checked> Metal shine on the border</label>
+        <div class="pa-fld"><span>Shape</span>${seg('shape', [['round', 'Round'], ['square', 'Square']])}</div>
+        <div class="pa-fld"><span>Download size</span>${seg('size', [[256, '256px'], [512, '512px'], [1024, '1024px']])}</div>
+      </div></div>
+      <div class="row"><button class="btn ghost" id="tk-x">Close</button><button class="btn gold" id="tk-dl">Download PNG</button></div></div>`;
+    modal.classList.add('on'); const $m = q => modal.querySelector(q), cv = $m('#tk-c');
+    const redraw = () => { if (!cv.isConnected) return; const px = Math.round(cv.clientWidth * (devicePixelRatio || 1)); if (px && cv.width !== px) cv.width = cv.height = px; draw(cv.getContext('2d'), cv.width); };
+    const sync = () => { modal.querySelectorAll('.tk-sw[data-col]').forEach(b => { const on = b.dataset.col === T.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      const cus = $m('.tk-cus'), custom = !cols.some(([, v]) => v === T.color); cus.classList.toggle('on', custom); cus.style.setProperty('--c', custom ? T.color : 'transparent');
+      modal.querySelectorAll('[data-tk]').forEach(b => b.classList.toggle('on', String(T[b.dataset.tk]) === b.dataset.v)); $m('#tk-box').classList.toggle('sq', T.shape === 'square');
+      $m('#tk-bwo').textContent = T.bw ? T.bw.toFixed(1) + '%' : 'None'; $m('#tk-z').value = T.z;
+      modal.querySelectorAll('.tk-card input[type=range]').forEach(r => r.style.setProperty('--p', ((+r.value - +r.min) / (+r.max - +r.min || 1) * 100) + '%')); redraw(); };
+    const zoom = nz => { nz = Math.max(1, Math.min(5, nz)); T.x *= nz / T.z; T.y *= nz / T.z; T.z = nz; sync(); };
+    const load = src => new Promise(res => { if (!src) return res(); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { T.im = im; T.z = 1; T.x = T.y = 0; sync(); res(); }; im.onerror = () => { toast('Couldn’t open that picture.'); res(); }; im.src = src; });
+    const portrait = st.portrait || c.thumb || ''; load(portrait).then(sync);
+    $m('#tk-x').onclick = close;
+    $m('#tk-pick').onclick = () => $m('#tk-f').click(); $m('#tk-f').onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) load(URL.createObjectURL(f)); };
+    if ($m('#tk-port')) $m('#tk-port').onclick = () => load(portrait);
+    $m('#tk-reset').onclick = () => { T.z = 1; T.x = T.y = 0; sync(); };
+    modal.querySelectorAll('.tk-sw[data-col]').forEach(b => b.onclick = () => { T.color = b.dataset.col; sync(); });
+    $m('#tk-col').oninput = e => { T.color = e.target.value; sync(); };
+    $m('#tk-bw').oninput = e => { T.bw = +e.target.value; sync(); }; $m('#tk-z').oninput = e => zoom(+e.target.value);
+    $m('#tk-shade').onchange = e => { T.shade = e.target.checked; redraw(); };
+    modal.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => { T[b.dataset.tk] = b.dataset.tk === 'size' ? +b.dataset.v : b.dataset.v; sync(); });
+    // drag to move, wheel or pinch to zoom, arrow keys to nudge
+    const inner = () => cv.clientWidth * (1 - 2 * T.bw / 100) || 1, pts = new Map(); let last = null, pinch = 0;
+    cv.addEventListener('wheel', e => { e.preventDefault(); zoom(T.z * Math.exp(-e.deltaY * .0015)); }, { passive: false });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } cv.classList.add('drag'); });
+    cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(T.z * d / pinch); pinch = d; return; }
+      if (!last) return; T.x += (e.clientX - last[0]) / inner(); T.y += (e.clientY - last[1]) / inner(); last = [e.clientX, e.clientY]; redraw(); });
+    const up = e => { pts.delete(e.pointerId); pinch = 0; last = [...pts.values()][0] || null; if (!pts.size) cv.classList.remove('drag'); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('keydown', e => { const k = .02, m = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key]; if (m) { e.preventDefault(); T.x += m[0]; T.y += m[1]; redraw(); } else if (e.key === '+' || e.key === '=') zoom(T.z * 1.1); else if (e.key === '-') zoom(T.z / 1.1); });
+    if (window.ResizeObserver) new ResizeObserver(redraw).observe(cv);
+    $m('#tk-dl').onclick = () => { const out = document.createElement('canvas'); out.width = out.height = T.size; try { draw(out.getContext('2d'), T.size); } catch (e) {}
+      out.toBlob(bl => { if (!bl) return toast('Couldn’t make the token (the picture may be from a site that doesn’t allow it). Try choosing the picture from your device.'); const fname = String(name).replace(/[^\w-]+/g, '_') + '_token.png', el = document.createElement('a'); el.href = URL.createObjectURL(bl); el.download = fname; document.body.appendChild(el); el.click(); setTimeout(() => { URL.revokeObjectURL(el.href); el.remove(); }, 1500); toast('Downloaded ' + fname + '.'); }, 'image/png'); };
+    sync();
+  }
   // View-only link: a copy of the sheet anyone can open without signing in, kept up to date as it's edited.
   const pubCol = fs.collection('pub'), pubURL = t => location.origin + (PRETTY ? '/view/' + t : location.pathname + '?pv=' + t);
   async function pubOn(c) { const { str, main } = await sheetText(c.id); const t = main.pub || newId().slice(0, 22), parts = chunks(str), now = Number(main.savedAt) || Date.now();
@@ -3935,6 +3989,11 @@ async function ptyRecall(fs, EMAIL, pid, to, ref, from, fromName) {
 }
 
 const ptyDtLabel = t => t;
+// how a damage type lands on a character, from the resistances their card shares (the same rule as their own sheet)
+function pgDefTag(d, type) { if (!d) return ''; type = String(type || '').toLowerCase(); if (!type) return ''; const magical = /\(magical\)/.test(type); type = type.replace(/\s*\(magical\)/, '').trim();
+  const hits = k => !(magical && /non-?magical|aren['’]t (?:silvered|adamantine|magical)/.test(k)), has = arr => (arr || []).filter(hits).some(k => /^all damage/.test(k) ? !new RegExp('except[^.]*\\b' + type + '\\b').test(k) : k.includes(type));
+  const vul = (d.v || []).filter(hits).some(k => k.includes(type)), w = has(d.i) ? 'immune' : has(d.r) ? (vul ? 'resistant and vulnerable' : 'resistant') : vul ? 'vulnerable' : '';
+  const k = { immune: 'imm', resistant: 'res', vulnerable: 'vul' }[w] || (w ? 'mix' : ''); return k ? ` data-tag="${k}" title="${w}"` : ''; }
 const PTY_DT = ['Acid', 'Bludgeoning', 'Bludgeoning (magical)', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Piercing (magical)', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Slashing (magical)', 'Thunder'];
 function partyModule(H) {
   const { fs, EMAIL, IS_ADMIN, modal, toast, esc, close, root, G } = H;
@@ -4171,7 +4230,7 @@ function partyModule(H) {
     // a player looking at the party: no controls — the HP ring with AC / speed / level / passive in a 2 × 2 grid beside it
     const grid = `<div class="pm-csts pm-quad">${[['AC', c.ac || '—'], ['Speed', c.speed || '—'], ['Level', c.level || '—'], ['Passive', c.pp || '—']].map(([k, v]) => `<span><small>${k}</small><b>${esc(String(v))}</b></span>`).join('')}</div>`;
     const hp = max ? `<div class="pm-hp"><span class="pty-ring" title="${cur} of ${max} HP${Number(c.temp) ? ' (+' + c.temp + ' temporary)' : ''}"><span class="ring-svg">${ring(c.hp, max, c.temp)}</span><b>${cur}</b><small>of ${max}</small>${Number(c.temp) ? `<em class="pm-tmp">+${Number(c.temp)}</em>` : ''}</span>
-        ${dmMe ? `<div class="pm-hpq"><select class="pm-qt sel-dmg" id="pmqt-${esc(id)}" aria-label="Damage type for ${esc(c.name || 'them')}" title="Damage type: their resistances and immunities apply"><option value="">Any</option>${PTY_DT.map(t => `<option value="${t.toLowerCase()}">${ptyDtLabel(t)}</option>`).join('')}</select><input class="pm-q" id="pmq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(c.name || 'them')}: -20 (or 20) for damage, +20 to heal, then Enter">
+        ${dmMe ? `<div class="pm-hpq"><select class="pm-qt sel-dmg" id="pmqt-${esc(id)}" aria-label="Damage type for ${esc(c.name || 'them')}" title="Damage type: their resistances and immunities apply"><option value="">Any</option>${PTY_DT.map(t => `<option value="${t.toLowerCase()}"${pgDefTag(c.def, t)}>${ptyDtLabel(t)}</option>`).join('')}</select><input class="pm-q" id="pmq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(c.name || 'them')}: -20 (or 20) for damage, +20 to heal, then Enter">
           <div class="pm-hpb"><button class="pm-hb dmg" data-q="dmg" data-id="${esc(id)}" title="Damage" aria-label="Damage">${PM_IC.dmg}</button><button class="pm-hb heal" data-q="heal" data-id="${esc(id)}" title="Heal" aria-label="Heal">${PM_IC.heal}</button><button class="pm-hb tmp" data-q="temp" data-id="${esc(id)}" title="Temporary HP" aria-label="Temporary HP">${PM_IC.temp}</button></div></div>` : grid}</div>` : '';
     const stats = [!max && c.hp != null ? ['HP', c.hp] : null, ['AC', c.ac || '—'], c.speed ? ['Speed', c.speed] : null, c.level ? ['Level', c.level] : null, c.pp ? ['Passive', c.pp] : null].filter(Boolean);
     return `<div class="pm${st ? ' ' + st[1] : ''}" data-cid="${esc(id)}">
@@ -4601,15 +4660,15 @@ function partyModule(H) {
     const chip = i => { const c = cardFor(i); return `<button class="pa-who${sel.has(i) ? ' on' : ''}" data-who="${esc(i)}" aria-pressed="${sel.has(i)}">${c.thumb ? `<img src="${esc(c.thumb)}" alt=""${accStyle(c)}>` : `<span class="pa-ini">${esc(initials(c.name || '?'))}</span>`}<span class="pa-wt"><b>${esc(c.name || 'A character')}</b>${Number(c.maxhp) ? `<small>${Number(c.hp) || 0}/${c.maxhp} HP</small>` : ''}</span></button>`; };
     const seg = (key, opts) => `<div class="pa-seg">${opts.map(([v, t]) => `<button class="${String(F[key]) === String(v) ? 'on' : ''}" data-f="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
     const field = (lbl, html, cls) => `<label class="pa-fld${cls ? ' ' + cls : ''}"><span>${lbl}</span>${html}</label>`;
-    const inp = (key, o = {}) => `<input class="pa-in${o.num ? ' num' : ''}" data-in="${key}" value="${esc(F[key] === 'max' ? '' : F[key])}"${o.num ? ' type="number" min="0" inputmode="numeric"' : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}>`;
+    const inp = (key, o = {}) => { const h = `<input class="pa-in${o.num ? ' num' : ''}" data-in="${key}" value="${esc(F[key] === 'max' ? '' : F[key])}"${o.num ? ' type="number" min="0" inputmode="numeric"' : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}>`; return o.num ? pgStepper(h) : h; };
     const form = () => {
-      if (kind === 'dmg') return `<div class="pa-row">${field('Amount', inp('n', { num: 1, ph: '0' }), 'sm')}${field('Damage type', `<select class="pa-in sel-dmg" data-in="type"><option value="">Any</option>${PTY_DMG.map(t => `<option value="${t}"${F.type === t ? ' selected' : ''}>${ptyDtLabel(t)}</option>`).join('')}</select>`)}</div>
+      if (kind === 'dmg') return `<div class="pa-row">${field('Amount', inp('n', { num: 1, ph: '0' }), 'sm')}${field('Damage type', `<select class="pa-in sel-dmg" data-in="type"><option value="">Any</option>${PTY_DMG.map(t => `<option value="${t}"${F.type === t ? ' selected' : ''}${sel.size === 1 ? pgDefTag(cardFor([...sel][0]).def, t) : ''}>${ptyDtLabel(t)}</option>`).join('')}</select>`)}</div>
         ${field('What hit them <em>(they see this)</em>', inp('why', { ph: 'e.g. Falling rocks', max: 80 }))}<p class="pa-note">${F.save ? 'Each player rolls the save on their sheet; the damage lands once they have.' : 'It’s taken off their HP straight away (after temp HP, resistances and immunities).'}</p>`;
       if (kind === 'heal') return `<div class="pa-row">${field('Amount', inp('n', { num: 1, ph: '0' }), 'sm')}<button class="btn${F.n === 'max' ? ' gold' : ''} pa-full" data-f="n" data-v="max">To full HP</button></div>${field('From what <em>(optional)</em>', inp('why', { ph: 'e.g. A night at the temple', max: 80 }))}`;
       if (kind === 'temp') return `${field('Temporary HP', inp('n', { num: 1, ph: '0' }), 'sm')}${field('From what <em>(optional)</em>', inp('why', { ph: 'e.g. Inspiring speech', max: 80 }))}<p class="pa-note">Temporary HP don’t stack: anyone who already has more keeps theirs.</p>`;
       if (kind === 'save') return `${field('Ability', seg('save', [['STR', 'STR'], ['DEX', 'DEX'], ['CON', 'CON'], ['INT', 'INT'], ['WIS', 'WIS'], ['CHA', 'CHA']]))}
         <div class="pa-row">${field('DC', inp('dc', { num: 1, ph: '15' }), 'sm')}${field('What it’s for <em>(they see this)</em>', inp('why', { ph: 'e.g. Collapsing bridge', max: 80 }))}</div>
-        <div class="pa-row">${field('Damage if they fail <em>(optional)</em>', inp('sdmg', { num: 1, ph: '0' }), 'sm')}${Number(F.sdmg) ? field('Damage type', `<select class="pa-in sel-dmg" data-in="type"><option value="">Any</option>${PTY_DMG.map(t => `<option value="${t}"${F.type === t ? ' selected' : ''}>${ptyDtLabel(t)}</option>`).join('')}</select>`) : ''}</div>
+        <div class="pa-row">${field('Damage if they fail <em>(optional)</em>', inp('sdmg', { num: 1, ph: '0' }), 'sm')}${Number(F.sdmg) ? field('Damage type', `<select class="pa-in sel-dmg" data-in="type"><option value="">Any</option>${PTY_DMG.map(t => `<option value="${t}"${F.type === t ? ' selected' : ''}${sel.size === 1 ? pgDefTag(cardFor([...sel][0]).def, t) : ''}>${ptyDtLabel(t)}</option>`).join('')}</select>`) : ''}</div>
         ${Number(F.sdmg) ? `<label class="pa-chk"><input type="checkbox" data-in="half"${F.half ? ' checked' : ''}> Half damage on a success</label>` : ''}
         <p class="pa-note">Each player rolls on their sheet and is told straight away whether they made it.</p>`;
       if (kind === 'cond') return `${field('Add or remove', seg('cmode', [['add', 'Add'], ['rm', 'Remove']]))}
@@ -4618,7 +4677,7 @@ function partyModule(H) {
         ${F.cmode === 'add' && F.conds.length ? `<div class="pa-row">${field('For how many rounds <em>(optional)</em>', inp('rounds', { num: 1, ph: 'until removed' }), 'sm')}${field('Why <em>(optional)</em>', inp('why', { ph: 'e.g. Spider bite', max: 80 }))}</div>` : ''}`;
       if (kind === 'loot') return `${field('Item', inp('item', { ph: 'Search the item lists, or type your own', list: 'pa-ql', max: 120 }))}<datalist id="pa-ql"></datalist>
         <div class="pa-row">${field('How many', inp('qty', { num: 1 }), 'sm')}${field('Notes <em>(optional)</em>', inp('note', { ph: 'e.g. Engraved with a raven', max: 300 }))}</div><p class="pa-note">Items from the lists arrive with their stats (weapons, armor, magic items); anything else arrives as a custom item. ${sel.size > 1 ? 'Each of them gets this many.' : ''}</p>`;
-      if (kind === 'coins') return `<div class="pa-coins">${['pp', 'gp', 'ep', 'sp', 'cp'].map(c => `<label class="pa-fld"><span>${c.toUpperCase()}</span><input class="pa-in num" data-coin="${c}" type="number" min="0" inputmode="numeric" placeholder="0" value="${esc(F.coins[c] || '')}"></label>`).join('')}</div>
+      if (kind === 'coins') return `<div class="pa-coins">${['pp', 'gp', 'ep', 'sp', 'cp'].map(c => `<label class="pa-fld"><span>${c.toUpperCase()}</span>${pgStepper(`<input class="pa-in num" data-coin="${c}" type="number" min="0" inputmode="numeric" placeholder="0" value="${esc(F.coins[c] || '')}">`)}</label>`).join('')}</div>
         ${sel.size > 1 ? `${field('How', seg('split', [[true, 'Split it between them'], [false, 'Each gets this much']]))}` : ''}`;
       if (kind === 'insp') return `<p class="pa-note big">${sel.size > 1 ? 'Each of them gets' : 'They get'} Inspiration: advantage on one attack roll, saving throw or ability check of their choice.</p>`;
       if (kind === 'rest') return `${field('Which rest', seg('rest', [['short', 'Short rest'], ['long', 'Long rest']]))}<p class="pa-note">It pops up on their sheet with a button to take it, so they still choose hit dice, spells and the rest.</p>`;
@@ -4905,6 +4964,43 @@ function pgRevealPanels() { try { if (matchMedia('(prefers-reduced-motion: reduc
     else if (e.key === 'Tab') close();
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { const k = e.key.toLowerCase(), from = Math.max(0, i + 1), hit = bs.slice(from).concat(bs.slice(0, from)).find(b => b.textContent.trim().toLowerCase().startsWith(k)); if (hit) { e.preventDefault(); hit.focus(); } } }, true);
   addEventListener('scroll', e => { if (open && !(e.target.closest && e.target.closest('.sel-pop'))) close(); }, true); addEventListener('resize', () => close()); addEventListener('blur', () => close());
+})();
+// Number boxes get the site's own up/down buttons instead of the browser's grey spinner arrows
+const PG_CHEV = d => `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function pgStepper(input) { return `<span class="pg-numw">${input}<span class="pg-step"><button type="button" tabindex="-1" data-step="1" aria-label="One more">${PG_CHEV('M6 15l6-6 6 6')}</button><button type="button" tabindex="-1" data-step="-1" aria-label="One less">${PG_CHEV('M6 9l6 6 6-6')}</button></span></span>`; }
+(function () { if (window.__pgStep) return; window.__pgStep = 1;
+  document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.pg-step')) e.preventDefault(); }, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.pg-step [data-step]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const i = b.closest('.pg-numw').querySelector('input'); if (!i || i.disabled) return; const min = i.min !== '' ? Number(i.min) : -Infinity, max = i.max !== '' ? Number(i.max) : Infinity;
+    i.value = String(Math.max(min, Math.min(max, (Number(i.value) || 0) + Number(b.dataset.step)))); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }, true); })();
+// Boxes with a suggestion list (giving an item, picking a spell…) open the site's own list as you type, not the browser's
+// plain black one: matches first by how the name starts, then anywhere in it; arrow keys and Enter pick, and anything
+// not on the list can still be typed.
+(function () { if (window.__pgDl) return; window.__pgDl = 1;
+  let open = null, quiet = false;
+  const ESC = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const adopt = i => { if (!i || i.tagName !== 'INPUT' || !i.hasAttribute('list')) return i && i.dataset && i.dataset.dl ? i : null; i.dataset.dl = i.getAttribute('list'); i.removeAttribute('list'); i.setAttribute('autocomplete', 'off'); i.setAttribute('role', 'combobox'); i.setAttribute('aria-autocomplete', 'list'); return i; };
+  const items = i => { const dl = document.getElementById(i.dataset.dl); return dl ? [...dl.options].map(o => { const v = o.value || o.textContent, t = (o.label && o.label !== v ? o.label : o.textContent !== v ? o.textContent : '') || ''; return [v, t.trim()]; }).filter(x => x[0]) : []; };
+  const close = () => { if (!open) return; const { pop, inp } = open; open = null; pop.classList.add('out'); setTimeout(() => pop.remove(), 120); inp.setAttribute('aria-expanded', 'false'); };
+  const pick = v => { const i = open && open.inp; if (!i) return; close(); quiet = true; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); quiet = false; };
+  const mark = k => { if (!open) return; const bs = [...open.pop.querySelectorAll('.sp-o')]; if (!bs.length) return; open.act = (k + bs.length) % bs.length; bs.forEach((b, j) => b.classList.toggle('act', j === open.act)); bs[open.act].scrollIntoView({ block: 'nearest' }); };
+  const show = i => { const q = i.value.trim().toLowerCase(), all = items(i); if (!all.length) return close();
+    const st = [], mid = []; for (const x of all) { const n = x[0].toLowerCase(); if (!q || n.startsWith(q)) st.push(x); else if (n.includes(q) || x[1].toLowerCase().includes(q)) mid.push(x); }
+    const hits = st.concat(mid).slice(0, 80); if (!hits.length || (hits.length === 1 && hits[0][0].toLowerCase() === q)) return close();
+    let pop = open && open.inp === i ? open.pop : null; if (!pop) { close(); pop = document.createElement('div'); pop.className = 'sel-pop sp-dl'; pop.setAttribute('role', 'listbox'); document.body.appendChild(pop);
+      pop.addEventListener('mousedown', e => e.preventDefault()); pop.addEventListener('click', e => { const b = e.target.closest('.sp-o'); if (b) pick(b.dataset.v); }); open = { pop, inp: i, act: -1 }; i.setAttribute('aria-expanded', 'true'); }
+    pop.innerHTML = hits.map(([v, t]) => `<button type="button" tabindex="-1" role="option" class="sp-o" data-v="${ESC(v)}"><span>${ESC(v)}</span>${t ? `<small>${ESC(t)}</small>` : ''}</button>`).join(''); open.act = -1; pop.scrollTop = 0;
+    const r = i.getBoundingClientRect(), below = innerHeight - r.bottom - 10, h = Math.min(pop.scrollHeight, 320), up = below < Math.min(h, 200) && r.top > below, mh = Math.max(140, Math.min(320, (up ? r.top : below) - 10));
+    Object.assign(pop.style, { left: Math.max(8, Math.min(innerWidth - r.width - 8, r.left)) + 'px', width: Math.min(innerWidth - 16, Math.max(r.width, 220)) + 'px', maxHeight: mh + 'px', top: (up ? Math.max(8, r.top - 6 - Math.min(h, mh)) : r.bottom + 6) + 'px' }); pop.classList.toggle('up', up); };
+  document.addEventListener('focusin', e => { const i = adopt(e.target); if (i) show(i); }, true);
+  document.addEventListener('mousedown', e => { const i = adopt(e.target); if (i && document.activeElement === i && !open) show(i); else if (open && !e.target.closest('.sp-dl') && e.target !== open.inp) close(); }, true);
+  document.addEventListener('input', e => { if (quiet) return; const i = adopt(e.target); if (i) show(i); }, true);
+  document.addEventListener('focusout', e => { if (open && e.target === open.inp) setTimeout(() => { if (open && document.activeElement !== open.inp) close(); }, 0); }, true);
+  document.addEventListener('keydown', e => { if (!open || e.target !== open.inp) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(open.act < 0 && e.key === 'ArrowUp' ? -1 : open.act + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'Enter' && open.act >= 0) { e.preventDefault(); e.stopPropagation(); pick(open.pop.querySelectorAll('.sp-o')[open.act].dataset.v); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === 'Tab') close(); }, true);
+  addEventListener('scroll', e => { if (open && !(e.target.closest && e.target.closest('.sp-dl'))) { const i = open.inp; if (e.target.contains && e.target.contains(i)) show(i); } }, true); addEventListener('resize', () => close()); addEventListener('blur', () => close());
 })();
 // The front page and the lobby have big faint d20 outlines drifting slowly behind everything, like the tour video.
 // One copy sits behind the page, one in the lobby's sticky top bar (which hides what scrolls under it) and one on the

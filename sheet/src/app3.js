@@ -6,7 +6,8 @@ const DMGTYPES = DND.damageTypes.map(t => t.toLowerCase());
 // A damage-type list for "take damage" boxes. Bludgeoning, piercing and slashing also come as "(magical)": magical
 // weapons get past resistance to nonmagical attacks (Stoneskin, many monsters).
 // mine: your own damage box, where each type you resist, are immune to or are vulnerable to is marked in the list.
-const dmgTypeOpts = (none = 'Any', mine) => { const tag = v => { if (!mine || typeof ptyResist !== 'function') return ''; const w = ptyResist(10, v)[1]; const k = w === 'immune' ? 'imm' : w === 'resistant' ? 'res' : w === 'vulnerable' ? 'vul' : w ? 'mix' : ''; return k ? ` data-tag="${k}" title="${w}"` : ''; };
+// mine: true marks this character's own resistances; a defences object ({ resist, immune, vuln }) marks someone else's
+const dmgTypeOpts = (none = 'Any', mine) => { const tag = v => { if (!mine || typeof ptyResist !== 'function') return ''; const w = (mine === true ? ptyResist(10, v) : ptyResistD(mine, 10, v))[1]; const k = w === 'immune' ? 'imm' : w === 'resistant' ? 'res' : w === 'vulnerable' ? 'vul' : w ? 'mix' : ''; return k ? ` data-tag="${k}" title="${w}"` : ''; };
   return `<option value="">${none}</option>` + DND.damageTypes.map(t => { const v = t.toLowerCase(); return `<option value="${v}"${tag(v)}>${t}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(v) ? `<option value="${v} (magical)"${tag(v + ' (magical)')}>${t} (magical)</option>` : ''); }).join(''); };
 function casterFor(key) { return casters().find(c => c.key === key); }
 const isPrepCaster = key => { const c = casterFor(key); return !!(c && c.prepared); };
