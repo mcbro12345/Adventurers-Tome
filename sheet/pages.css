@@ -3786,3 +3786,10 @@ html:not(.mobile) #wizard .wzh2 .hub-acct .pg-ava { width: 40px !important; heig
 #pgturn-btn span { color: #c9962b; }
 html.mobile #pgturn-btn { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); right: 12px; }
 @media (prefers-color-scheme: light) { #pgturn-btn { background: #fffaf0; color: #1f2a44; } }
+/* the party chat's message list: no lines at its top and bottom edges */
+.ptychat-l.pg-shade::before, .ptychat-l.pg-shade::after { display: none !important; }
+/* the damage-type list on your own HP box: types you're immune to, resist or are vulnerable to, marked with a symbol and colour */
+.sel-pop .sp-o .sp-tag { font-style: normal; display: inline-block; min-width: 1.6em; margin-right: 6px; font-weight: 800; text-align: center; }
+.sel-pop .sp-o .sp-tagw { margin-left: 8px; font-size: .72em; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .9; }
+.sel-pop .sp-o.sp-t-imm { color: #6fcf8f; } .sel-pop .sp-o.sp-t-res { color: #7fb4ff; } .sel-pop .sp-o.sp-t-vul { color: #ff8a7a; } .sel-pop .sp-o.sp-t-mix { color: #e3a933; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .sel-pop .sp-o.sp-t-imm { color: #237a44; } :root:not([data-theme="dark"]) .sel-pop .sp-o.sp-t-res { color: #2c5fb3; } :root:not([data-theme="dark"]) .sel-pop .sp-o.sp-t-vul { color: #b23a2a; } :root:not([data-theme="dark"]) .sel-pop .sp-o.sp-t-mix { color: #8a6420; } }

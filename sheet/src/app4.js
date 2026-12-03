@@ -599,7 +599,6 @@ function addOnRoll(t, b, D, nm, what, expr, type, kind) {
   if (sec) { const tot = sec.querySelector('.rm-t'), row = document.createElement('div'); row.className = 'rm-r';
     row.innerHTML = `<span>${esc(what)}${shown ? ` <i>[${esc(shown)}]</i>` : ''}</span><b>${r.total}</b>`; sec.insertBefore(row, tot); if (tot) tot.querySelector('b').textContent = D.total; }
   logEvent(`<div><b>${esc(what)}</b> added to ${esc(nm)}: +${r.total}${type ? ' ' + esc(type) : ''} (${esc(r.detail)}) · damage now <b>${D.total}</b></div>`);
-  if (diceMode() === 'sheet' && ST('sheetToR20') && R20.ok) r20Post([`/em **${String(what).replace(/[[\]{}|]/g, '')}** on ${String(nm).replace(/[[\]{}|]/g, '')} (rolled on the sheet)`, `**Extra damage:** [[${r.total}]]${type ? ' ' + type : ''} · **Total:** [[${D.total}]]`]).catch(() => {});
   return r;
 }
 function creatureRoll(who, j, what) {
@@ -1624,7 +1623,7 @@ function openCatalog(keep) {
   const html = `<h3>Add an item</h3>
     <div class="segmini" style="margin-bottom:8px">${[['all', 'All'], ['weapons', 'Weapons'], ['armor', 'Armor'], ['gear', 'Gear & tools'], ['magic', 'Magic items'], ['custom', 'Homebrew']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-act="cattab" data-t="${k}">${t}</button>`).join('')}</div>
     <input class="f" id="catq" placeholder="Search…" value="${esc(q)}" aria-label="Search items" autofocus>
-    ${tab === 'custom' ? '<div class="catpaste"><button class="btn sm gold" data-act="itempaste">📋 Paste an item</button><span class="hint">From a book, PDF or D&amp;D Beyond — it becomes a homebrew item with its bonuses, charges and spells working.</span></div>' : ''}
+    ${tab === 'custom' ? '<div class="catpaste"><button class="btn sm gold" data-act="itempaste">Paste an item</button><span class="hint">From a book, PDF or D&amp;D Beyond — it becomes a homebrew item with its bonuses, charges and spells working.</span></div>' : ''}
     <div class="crlist">${rows || (tab === 'custom' ? '<p class="hint crempty">No homebrew items yet. Open an item in Inventory (✎), then ⚙ Homebrew automation → <b>Save to homebrew items</b>. Items others in your party save show up here too.</p>' : '')}</div>
     <div class="actions"><button class="btn" data-act="close">Done</button></div>`;
   if (keep && $('#modal').classList.contains('open')) $('#modal-body').innerHTML = html; else openModal(html, null, true);

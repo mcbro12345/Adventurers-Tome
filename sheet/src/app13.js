@@ -99,7 +99,10 @@ function renderParty() {
   const ch = PTYX().chat, chatP = ch && ch.on() ? (UI.chatPop ? `<div class="panel ptychat ptychat-popped"><h2>Party chat</h2><div class="ptychat-lock"><span aria-hidden="true">⧉</span><p>The chat is popped out in its own window.</p><button class="btn sm" data-pa="chatdock">Bring it back here</button></div></div>` : `<div class="panel ptychat"><h2><span class="grow">Party chat</span><button class="icon-btn ptychat-popbtn" data-pa="chatpop" title="Open the chat in its own window (stays open on every tab)" aria-label="Open the chat in its own window"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></h2>${ptyChatInner()}</div>`)
     : !P.loading ? `<div class="panel ptychat ptychat-off"><h2>Party chat</h2><div class="ptychat-lock"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><p>${PTYX().owner() !== PTYX().email ? `Only ${esc(S.player || 'this character’s player')} can see and send this character’s party chat.` : 'Party chat is just for the players — as the DM, you can’t see it.'}</p></div></div>` : '';
   // Party chat sits to the right of everything else (below it on a phone).
-  pg.innerHTML = `<div class="ptytab">${head}<div class="ptymain${chatP ? ' haschat' : ''}"><div class="ptyleft">${cards}<div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div></div>${chatP}</div></div>`;
+  // With four other players: all four cards across the top, and the chat beside the party log underneath them.
+  const four = ms.length === 4 && !P.loading && chatP && !isMobile();
+  pg.innerHTML = four ? `<div class="ptytab">${head}<div class="ptymain four">${cards}<div class="ptybot"><div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div>${chatP}</div></div></div>`
+    : `<div class="ptytab">${head}<div class="ptymain${chatP ? ' haschat' : ''}"><div class="ptyleft">${cards}<div class="ptyfoot${aurasP ? '' : ' one'}">${aurasP}${logP}</div></div>${chatP}</div></div>`;
   if (!UI.chatPop) ptyChatWire(); else ptyChatWin();
 }
 // The chat's insides (help, messages, the box), the same in the Party tab and in the pop-out window.
@@ -589,7 +592,9 @@ function ptyBusy() { const a = document.activeElement; return $('#wizard').class
 // Anything another player sends that changes this character waits for you to accept it (no griefing). The DM's
 // changes, your own characters', messages, and a spell ending that someone had cast on you go straight through.
 const ptyFreeKind = k => ['note', 'end', 'reply'].includes(k);
-function ptyTrusted(m) { const P = PTYX(), I = P && P.info(); if (ptyFreeKind(m.kind) && !(m.data && m.data.reason)) return true; if (!m.by) return false;
+// A party member's aura (Aura of Protection…) coming on or off as tokens move on the Roll20 map just happens — no asking.
+const ptyAuraMsg = m => !!(m && m.data && ((m.kind === 'effect' && m.data.fx && m.data.fx.src && m.data.fx.src.aura) || (m.kind === 'end' && m.data.reason && /^On the Roll20 map/.test(String(m.data.reason)))));
+function ptyTrusted(m) { const P = PTYX(), I = P && P.info(); if (ptyFreeKind(m.kind) && !(m.data && m.data.reason)) return true; if (ptyAuraMsg(m) && m.by) return true; if (!m.by) return false;
   if (m.data && m.data.ask) return false; // sent from the party page: always asked, even from the DM
   // loot the whole party agreed to split (each player said OK on their own sheet): it just arrives
   if (m.data && m.data.split && ['item', 'loot', 'coins'].includes(m.kind)) return true;
@@ -600,7 +605,10 @@ function ptyInFlush() { const I = PTYX() && PTYX().info(); if (!S.created || pty
     // taken back before you answered: it just goes away
     if (m.kind === 'undo' && (S.ptyAsk || []).some(a => a.ref === m.data.ref)) { const a = S.ptyAsk.find(x => x.ref === m.data.ref); S.ptyAsk = S.ptyAsk.filter(x => x !== a); changed = true; toast(`<div><b>${esc(m.fromName || 'Someone')}</b> took back what they sent<div class="det">${esc(ptyDesc(a.m))}</div></div>`, '', 6000); asked = true; continue; }
     if (!ptyTrusted(m)) { if (!(S.ptyAsk || []).some(a => a.ref === m.ref)) { S.ptyAsk = (S.ptyAsk || []).concat([{ ref: m.ref || uid(), at: Date.now(), m }]).slice(-40); changed = asked = true; } continue; }
-    const b = PTYX().snap(S); if (ptyApply(m)) { changed = true; ptyGot(m, b); } } catch (e) { console.warn('party message', e); } }
+    const b = PTYX().snap(S); if (ptyApply(m)) { changed = true; ptyGot(m, b);
+      // and you're told when an aura comes on or goes off
+      if (ptyAuraMsg(m)) { const d = m.data, on = m.kind === 'effect', nm = on ? String((d.fx.src && d.fx.src.n) || d.fx.name || 'An aura') : String(d.n || 'An aura');
+        toast(`<div><b>${esc(nm)}</b> ${on ? 'is on you' : 'ended'}<div class="det">${on ? `From ${esc(m.fromName || d.fx.from || 'an ally')}${d.label ? ' — ' + esc(d.label) : ''}` : `${esc(m.fromName || 'Your ally')} is out of range`}${d.reason ? `<br>${esc(d.reason)}` : ''}</div></div>`, '', 7000); } } } catch (e) { console.warn('party message', e); } }
   if (changed) { save(); render(); } if (asked || (S.ptyAsk || []).length) ptyAskShow(); }
 // What a message would do, in a few words (for the accept window).
 function ptyDesc(m) { const d = m.data || {}, why = d.why && d.why !== m.fromName ? ' (' + d.why + ')' : '';
