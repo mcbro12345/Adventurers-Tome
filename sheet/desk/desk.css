@@ -1976,3 +1976,8 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
   .dk.dk-mw .dk-mwbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 20px 18px; }
 }
 @supports selector(::-webkit-scrollbar) { .dk.dk-mw .dk-mwbody::-webkit-scrollbar-track:vertical { margin-top: 4px; margin-bottom: 12px; } }
+/* (measuring the list's natural width for double-click-to-fit: every name shown in full, nothing squeezed) */
+.dk-measure > .dk-rail { width: max-content !important; max-width: none !important; min-width: 0 !important; }
+.dk-measure > .dk-rail .dk-tsrow, .dk-measure > .dk-rail .dk-ntrow, .dk-measure > .dk-rail .dk-tc { width: max-content !important; min-width: 100%; }
+.dk-measure > .dk-rail .dk-tsn, .dk-measure > .dk-rail .dk-ntn, .dk-measure > .dk-rail .dk-tcn { flex: none !important; min-width: max-content !important; }
+.dk-measure > .dk-rail .dk-tsn b, .dk-measure > .dk-rail .dk-tcn, .dk-measure > .dk-rail .dk-ntn span { overflow: visible !important; text-overflow: clip !important; min-width: max-content !important; }
