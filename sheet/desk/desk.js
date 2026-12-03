@@ -1378,9 +1378,9 @@ function sessionsHTML() {
   const s = curSession();
   if (s && UI.sel && !sessionInsts(s).some(x => x.iid === UI.sel)) UI.sel = '';
   const sel = UI.sel ? findInst(UI.sel) : null;
-  return `<div class="dk-sess">
+  return `<div class="dk-sess" style="--srw:${nrW('srw')}px">
     <div class="dk-scrim" data-act="tree"></div>
-    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav>
+    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav><div class="dk-nsplit" data-w="srw" role="separator" aria-orientation="vertical" aria-label="Encounter list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="smain-${s ? s.id : ''}-${UI.sel || ''}-${UI.sv || ''}">${s ? `${phoneBar(s, sel)}${sel ? detailHTML(sel, s) : overviewHTML(s)}` : emptyHTML()}</main></div>`;
 }
 function emptyHTML() {
@@ -2085,7 +2085,7 @@ function mount(root, ctx) {
   // each top-bar button stays lit while the window it opened is up
   try { let q = 0; const mo = new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; litTop(); }); }); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); LISTEN.push([{ removeEventListener: () => mo.disconnect() }, 'x', null]); } catch (e) {}
   try { const top = root.querySelector('.dk-top'), setH = () => root.style.setProperty('--toph', Math.round(top.getBoundingClientRect().height) + 'px'); setH(); if (window.ResizeObserver) { const ro = new ResizeObserver(setH); ro.observe(top); LISTEN.push([{ removeEventListener: () => ro.disconnect() }, 'x', null]); } } catch (e) {}
-  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); // (clicking a page link or a mention in notes opens it without selecting text) on(root, 'dblclick', e => { if (e.target.closest && e.target.closest('.dk-nsplit')) { UI.nrw = 0; saveUI(); try { localStorage.removeItem(NRW_K); } catch (x) {} nrSet(NRW0); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
+  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); // (clicking a page link or a mention in notes opens it without selecting text) on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; UI[k] = 0; saveUI(); try { localStorage.removeItem('pg-desk-' + k); } catch (x) {} nrSet(NRW0, false, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
@@ -3251,16 +3251,17 @@ function movePage(id, parent, at) {
 // the divider between the page list and the page: drag it (or arrow keys); the width is remembered on this device
 const NRW0 = 290, nrClamp = w => Math.round(Math.max(180, Math.min(w, Math.min(640, innerWidth - 420))));
 // The notes list's width is kept on this device (for every party and the Desk on its own), not per account or party
-const NRW_K = 'pg-desk-nrw', nrSaved = () => { try { return N(localStorage.getItem(NRW_K)); } catch (e) { return 0; } };
-const nrW = () => nrClamp(nrSaved() || N(UI.nrw) || NRW0);
-function nrSet(w, keep) { const v = $('.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--nrw', w + 'px'); if (keep) { UI.nrw = w; saveUI(); try { localStorage.setItem(NRW_K, String(w)); } catch (e) {} } return w; }
+const NRW_K = 'pg-desk-nrw', nrSaved = (k = 'nrw') => { try { return N(localStorage.getItem('pg-desk-' + k)); } catch (e) { return 0; } };
+const nrW = (k = 'nrw') => nrClamp(nrSaved(k) || N(UI[k]) || NRW0);
+// (the Encounters list — 'srw' — sizes the same way as the notes list)
+function nrSet(w, keep, k = 'nrw') { const v = $(k === 'srw' ? '.dk-sess:not(.dk-notesv)' : '.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--' + k, w + 'px'); if (keep) { UI[k] = w; saveUI(); try { localStorage.setItem('pg-desk-' + k, String(w)); } catch (e) {} } return w; }
 function nrDrag(e) {
   const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp || e.button > 0) return; e.preventDefault();
-  const cx0 = e.clientX, w0 = nrW(); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
-  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true); };
+  const k = sp.dataset.w || 'nrw', cx0 = e.clientX, w0 = nrW(k); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
+  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0, false, k); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true, k); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
-function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); nrSet(nrW() + d, true); return true; }
+function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); const k = sp.dataset.w || 'nrw'; nrSet(nrW(k) + d, true, k); return true; }
 
 // the [[ / @ menu follows the caret: moving it away (arrow keys, a click) closes or updates the menu
 document.addEventListener('selectionchange', () => { if (!AUTO) return; const r = selRange(); if (!r || r.startContainer !== AUTO.node || r.startOffset !== AUTO.off) edAuto(); });
