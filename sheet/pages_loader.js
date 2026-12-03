@@ -3644,50 +3644,38 @@ function hub(fs, auth, G, ctx) {
       return { name: String(f.name || 'attachment').slice(0, 120), kb: (n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')(Number(f.size) || dt.length * .75), url, img }; }).filter(Boolean), x => { delete BATT[id]; return []; }));
     const bugView = f => { const v = document.createElement('div'); v.className = 'bg-view'; v.innerHTML = `<figure><img src="${f.url}" alt="${esc(f.name)}"><figcaption>${esc(f.name)} · ${esc(f.kb)} <a href="${f.url}" download="${esc(f.name)}">Download</a></figcaption></figure><button class="bg-vx" aria-label="Close">✕</button>`;
       const shut = () => { v.remove(); document.removeEventListener('keydown', k); }, k = e => { if (e.key === 'Escape') shut(); }; v.onclick = e => { if (e.target === v || e.target.closest('.bg-vx')) shut(); }; document.addEventListener('keydown', k); document.body.appendChild(v); };
-    // Copy for Claude: one tall image with every open report written out (summary, details, who, when, where) and its
-    // pictures right under it, for a single paste. (The plain text goes on the clipboard too, for apps that take text.)
-    function bugCopy(btn) {
+    // Download for Claude: one zip with every open report written out in reports.txt (summary, details, who, when, where)
+    // and all their attachments as files, named so the text points to them (report-3-picture-1.png) — attach it to Claude.
+    const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    // a plain zip (files stored as they are — pictures are already compressed)
+    function zipOf(files) { const enc = new TextEncoder(), parts = [], cen = []; let off = 0; const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+      files.forEach(f => { const nm = enc.encode(f.name), data = f.data, crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+        [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, dt, 2], [12, dd, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nm.length, 2], [28, 0, 2]].forEach(([o, v, n]) => n === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+        const c = new DataView(new ArrayBuffer(46)); [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, dt, 2], [14, dd, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, n]) => n === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+        parts.push(h, nm, data); cen.push(c, nm); off += 30 + nm.length + data.length; });
+      const csz = cen.reduce((t, x) => t + x.byteLength, 0), e = new DataView(new ArrayBuffer(22)); [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, csz, 4], [16, off, 4]].forEach(([o, v, n]) => n === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+      return new Blob([...parts, ...cen, e], { type: 'application/zip' }); }
+    async function bugZip(btn) {
       const rows = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).slice().sort((a, b) => (a.at || 0) - (b.at || 0)); if (!rows.length) return;
-      const day = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      const picsP = Promise.all(rows.map(b => b.files ? bugAtt(b.id).then(fs1 => fs1.filter(f => f.img)) : []));
-      const textP = picsP.then(pics => { const total = pics.reduce((t, p) => t + p.length, 0);
-        return `Open bug reports and feedback from Adventurer's Tome (${rows.length})` + (total ? ` — ${total} picture${total === 1 ? '' : 's'} in the attached image, labelled by report` : '') + '\n\n' +
-          rows.map((b, i) => [`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
-            `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, pics[i].length ? `   Pictures: ${pics[i].map((f, k) => `Report ${i + 1} · picture ${k + 1}`).join(', ')}` : b.files ? '   (its attachments aren\'t pictures)' : ''].filter(Boolean).join('\n')).join('\n\n'); });
-      // the image: every report written out (summary, details, who, when, where) with its pictures under it
-      const imgP = picsP.then(async pics => {
-        const load = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-        const ims = await Promise.all(pics.map(p => Promise.all(p.map(f => load(f.url))).then(a => a.filter(Boolean))));
-        const W = 1100, PAD = 24, GAP = 16, F = 'system-ui, -apple-system, Segoe UI, sans-serif', c = document.createElement('canvas'), g = c.getContext('2d');
-        const wrap = (txt, font, w) => { g.font = font; const out = []; String(txt || '').split('\n').forEach(par => { let line = ''; par.split(/\s+/).forEach(wd => { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { out.push(line); line = wd; } else line = t; }); out.push(line); }); return out; };
-        // lay everything out first (text lines and picture sizes), then draw
-        const blocks = rows.map((b, i) => ({ head: wrap(`${i + 1}. ${b.sum || '(no summary)'}`, `bold 30px ${F}`, W), desc: b.desc ? wrap(b.desc, `26px ${F}`, W) : [],
-          meta: [`From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`, `Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`].flatMap(t => wrap(t, `22px ${F}`, W)),
-          ims: ims[i], sz: ims[i].map(im => { const sc = Math.min(1, W / im.naturalWidth); return [Math.round(im.naturalWidth * sc), Math.round(im.naturalHeight * sc)]; }) }));
-        const textH = bl => bl.head.length * 40 + bl.desc.length * 34 + bl.meta.length * 30 + 10;
-        const picH = sc => blocks.reduce((t, bl) => t + bl.sz.reduce((u, [, h]) => u + Math.round(h * sc) + GAP, 0), 0);
-        const fixed = blocks.reduce((t, bl) => t + textH(bl) + 2 * PAD, PAD);
-        const sc = Math.max(.15, Math.min(1, (30000 - fixed) / Math.max(1, picH(1)), Math.sqrt(80e6 / ((W + 2 * PAD) * (fixed + picH(1))))));
-        c.width = W + 2 * PAD; c.height = Math.min(32000, fixed + picH(sc)); g.fillStyle = '#0f1420'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'top';
-        let y = PAD; blocks.forEach((bl, i) => { if (i) { g.fillStyle = '#2c3548'; g.fillRect(PAD, y - PAD / 2, W, 2); }
-          g.fillStyle = '#e3a933'; g.font = `bold 30px ${F}`; bl.head.forEach(l => { g.fillText(l, PAD, y); y += 40; });
-          g.fillStyle = '#ece5d4'; g.font = `26px ${F}`; bl.desc.forEach(l => { g.fillText(l, PAD, y); y += 34; });
-          g.fillStyle = '#9aa4b8'; g.font = `22px ${F}`; bl.meta.forEach(l => { g.fillText(l, PAD, y); y += 30; }); y += 10;
-          bl.ims.forEach((im, k) => { const [w, h] = bl.sz[k].map(v => Math.round(v * sc)); g.drawImage(im, PAD, y, w, h); y += h + GAP; }); y += 2 * PAD - GAP; });
-        return new Promise(res => c.toBlob(res, 'image/png')); });
-      btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Copying…';
-      const done = (msg) => { btn.disabled = false; btn.textContent = t0; toast(msg); };
-      const asText = () => textP.then(t => navigator.clipboard.writeText(t)).then(() => done('Copied the reports as text — paste them to Claude.'), x => done('Couldn\'t copy: ' + (x && x.message || x)));
-      // (the clipboard item is made right away, inside the click, with its contents still loading — browsers only
-      // allow copying during the click itself)
-      if (typeof ClipboardItem === 'undefined') return asText();
-      let item; try { item = new ClipboardItem({ 'text/plain': textP.then(t => new Blob([t], { type: 'text/plain' })), 'image/png': imgP.then(png => png || Promise.reject(new Error('no pictures'))) }); } catch (x) { return asText(); }
-      navigator.clipboard.write([item]).then(() => done('Copied: one image with every open report and its pictures — paste it to Claude.'), () => imgP.then(png => asText().then(() => { if (png) toast('Your browser would only copy the text, not the pictures.'); })));
-    }
+      btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Packing…';
+      try { const day = t => t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+        const files = [], lines = [];
+        for (let i = 0; i < rows.length; i++) { const b = rows[i], att = b.files ? await bugAtt(b.id) : [], names = [];
+          for (let k = 0; k < att.length; k++) { const f = att[k], ext = (String(f.name).match(/\.([a-z0-9]{1,5})$/i) || [, f.img ? 'png' : 'bin'])[1].toLowerCase();
+            try { const data = new Uint8Array(await (await fetch(f.url)).arrayBuffer()); const nm = `report-${i + 1}-${f.img ? 'picture' : 'file'}-${k + 1}.${ext}`; files.push({ name: nm, data }); names.push(nm); } catch (x) {} }
+          lines.push([`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
+            `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, b.ua ? `   Browser: ${b.ua}` : '', names.length ? `   Attached: ${names.join(', ')}` : b.files ? '   (its attachments didn\'t come through)' : ''].filter(Boolean).join('\n')); }
+        const txt = `Open bug reports and feedback from Adventurer's Tome — ${rows.length} report${rows.length === 1 ? '' : 's'}, downloaded ${day(Date.now())}\n\n` + lines.join('\n\n') + '\n';
+        files.unshift({ name: 'reports.txt', data: new TextEncoder().encode(txt) });
+        const a = document.createElement('a'), u = URL.createObjectURL(zipOf(files)); a.href = u; a.download = `bug-reports-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        toast(`Downloaded ${rows.length} open report${rows.length === 1 ? '' : 's'}${files.length > 1 ? ` with ${files.length - 1} attachment${files.length === 2 ? '' : 's'}` : ''} — attach the zip to Claude.`);
+      } catch (x) { toast('Couldn\'t make the zip: ' + (x && x.message || x)); }
+      btn.disabled = false; btn.textContent = t0; }
     function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).length;
-        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Copy every open report — its text, details and pictures — as one image to paste to Claude">Copy ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
-        const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugCopy(cb); const sb = HA().querySelector('#bg-seen');
+        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Download every open report with its details and attachments as one zip, to attach to Claude">Download ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
+        const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugZip(cb); const sb = HA().querySelector('#bg-seen');
         if (sb) sb.onclick = async () => { const t = Date.now(); try { await UREF.update({ bugsCheckedAt: t }); BCHECKED = t; BUGN = 0; bugBadge(); paintBugs(); toast('Marked as read.'); } catch (x) { toast('Couldn\'t save that: ' + (x.message || x)); } }; }
       const rows = BROWS.filter(b => BF === 'all' || (BF === 'open' ? !/^(fixed|declined)$/.test(b.status) : b.status === BF));
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t bg-t"><thead><tr><th>Reported</th><th>From</th><th>Report</th><th>Where</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(b => `<tr>

@@ -2312,7 +2312,7 @@ html.mobile .to-rm .to-rmx, .pg-touch .to-rm .to-rmx { inset: auto -4px -4px aut
   .si2-help { text-align: right; }
   .si2-help .pg-contact { margin: 0 0 6px !important; padding: 0 !important; border: 0 !important; }
   .si2-help p { margin: 0; }
-  .si2-vbox { grid-area: vid; }
+  .si2-vbox { grid-area: vid; align-self: center; } /* (the video sits centered beside the characters when it is shorter than them) */
   .pg-si2 .si2-try { grid-area: try; display: flex; flex-direction: column; min-height: 0; }
   .si2-try .si2-chars { flex: 1; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; grid-auto-rows: 1fr; gap: 10px; }
   #pg-load .pg-msg a.si2-char { flex-direction: column; justify-content: center; text-align: center; gap: 6px; padding: 10px 8px; }
