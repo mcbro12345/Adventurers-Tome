@@ -624,6 +624,10 @@ function casterInfo(c) {
 }
 
 // Damage multiplier for a creature taking damage of a type: 0 immune, .5 resistant, 2 vulnerable.
+// Damage-type lists for a creature's HP box, the same as a character sheet's: bludgeoning, piercing and slashing also
+// come as "(magical)", and the types it's immune to, resists or is vulnerable to are marked in the list.
+function deskDmgOpts(c, sel) { const tag = (t, mg) => { const m = c ? dmgMult(c, t, mg) : 1; const k = m === 0 ? 'imm' : m === 2 ? 'vul' : m === .5 ? 'res' : ''; return k ? ` data-tag="${k}" title="${k === 'imm' ? 'immune' : k === 'res' ? 'resistant' : 'vulnerable'}"` : ''; }, nm = d => d[0].toUpperCase() + d.slice(1);
+  return `<option value="">Any</option>` + DTYPES.map(d => `<option value="${d}"${sel === d ? ' selected' : ''}${tag(d, false)}>${nm(d)}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(d) ? `<option value="${d} (magical)"${sel === d + ' (magical)' ? ' selected' : ''}${tag(d, true)}>${nm(d)} (magical)</option>` : '')).join(''); }
 function dmgMult(c, type, magical) {
   if (!c || !type) return 1;
   const t = type.toLowerCase();
@@ -1378,9 +1382,9 @@ function sessionsHTML() {
   const s = curSession();
   if (s && UI.sel && !sessionInsts(s).some(x => x.iid === UI.sel)) UI.sel = '';
   const sel = UI.sel ? findInst(UI.sel) : null;
-  return `<div class="dk-sess">
+  return `<div class="dk-sess" style="--srw:${nrW('srw')}px">
     <div class="dk-scrim" data-act="tree"></div>
-    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav>
+    <nav class="dk-rail" aria-label="Encounters">${railHTML(s)}</nav><div class="dk-nsplit" data-w="srw" role="separator" aria-orientation="vertical" aria-label="Encounter list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="smain-${s ? s.id : ''}-${UI.sel || ''}-${UI.sv || ''}">${s ? `${phoneBar(s, sel)}${sel ? detailHTML(sel, s) : overviewHTML(s)}` : emptyHTML()}</main></div>`;
 }
 function emptyHTML() {
@@ -1441,7 +1445,7 @@ function cardHTML(x) {
   return `<article class="dk-ccard dk-comp2${x.down ? ' down' : ''}" data-iid="${x.iid}">
     <div class="dk-ch2"><button class="dk-chtok" data-act="sel" data-iid="${x.iid}" aria-label="Open ${esc(x.name)}">${tokenHTML(c, 46, 'dk-cctok')}</button><button class="dk-chname" data-act="sel" data-iid="${x.iid}"><b class="dk-cname">${esc(x.name)}</b><span class="dk-ctags">${c ? tags.map(t => `<span class="dk-tag">${esc(t)}</span>`).join('') : '<span class="dk-tag bad">stat block missing</span>'}${CTX.party && inTurn(x.iid) ? '<span class="dk-tag to">Turn order</span>' : ''}</span></button>${econMini(x)}</div>
     <div class="dk-cstat2"><div class="dk-chp2" data-hpflash="${x.iid}"><div class="dk-chp-ring" title="${x.hp} of ${x.max} HP${N(x.temp) ? ' (+' + x.temp + ' temporary)' : ''}"><span class="dk-ring">${hpRing(x)}</span><span class="dk-chp-c"><b class="${p <= 35 ? 'low' : ''}">${x.hp}</b>${N(x.temp) ? `<em>+${x.temp}</em>` : ''}<small>of ${x.max}</small></span></div>
-      <div class="dk-chp-side"><select class="dk-f dk-qtype sel-dmg" data-qt="${x.iid}" aria-label="Damage type for ${esc(x.name)} (resistances and immunities apply)" title="Damage type: its resistances and immunities apply"><option value="">Any</option>${DTYPES.map(d => `<option value="${d}"${QTYPE[x.iid] === d ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(d) ? `<option value="${d} (magical)"${QTYPE[x.iid] === d + ' (magical)' ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)} (magical)</option>` : '')).join('')}</select><input class="dk-f" id="dk-q-${x.iid}" data-q="${x.iid}" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount for ${esc(x.name)}">
+      <div class="dk-chp-side"><select class="dk-f dk-qtype sel-dmg" data-qt="${x.iid}" aria-label="Damage type for ${esc(x.name)} (resistances and immunities apply)" title="Damage type: its resistances and immunities apply">${deskDmgOpts(instC(x), QTYPE[x.iid] || '')}</select><input class="dk-f" id="dk-q-${x.iid}" data-q="${x.iid}" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount for ${esc(x.name)}">
         <div class="dk-chp-btns"><button class="dk-hpi dmg sm" data-act="qdmg" data-iid="${x.iid}" title="Damage" aria-label="Damage ${esc(x.name)}">${ICON.hpDmg}</button><button class="dk-hpi heal sm" data-act="qheal" data-iid="${x.iid}" title="Heal" aria-label="Heal ${esc(x.name)}">${ICON.hpHeal}</button><button class="dk-hpi tmp sm" data-act="qtemp" data-iid="${x.iid}" title="Temporary HP (they don’t stack — the higher stays)" aria-label="Temporary HP for ${esc(x.name)}">${ICON.hpTemp}</button></div></div></div>
       <div class="dk-csts"><span class="dk-cst"><small>AC</small><b>${x.ac}</b></span><span class="dk-cst wide" title="${esc(c ? c.speed || '' : '')}"><small>Speed</small><b>${c ? speedFt(c) + ' ft' : '—'}</b>${sp.length > 1 ? `<i>${esc(sp.slice(1).map(z => z.replace(/\s*ft\.?/i, '')).join(' · '))}</i>` : ''}</span></div></div>
     ${chips ? `<div class="dk-ccfoot">${chips}</div>` : ''}
@@ -1463,9 +1467,9 @@ function detailHTML(x, s) {
       <div class="dk-ringw"><div class="dk-ring">${hpRing(x)}</div>
         <div class="dk-ringc"><div class="dk-ringcur"><input class="dk-hpcur ${hpCls(p)}" id="dk-hp-${x.iid}" data-ch="hp" data-iid="${x.iid}" value="${x.hp}" inputmode="numeric" aria-label="Current HP">${N(x.temp) ? `<span class="dk-tmpb" title="Temporary hit points">+${x.temp}</span>` : ''}</div>
           <div class="dk-ringmax">of <input class="dk-hpmax" id="dk-mx-${x.iid}" data-ch="max" data-iid="${x.iid}" value="${x.max}" inputmode="numeric" aria-label="Max HP"></div></div></div>
-      <div class="dk-hpside"><div class="dk-hpamt"><select class="dk-f dk-hpsel sel-dmg" id="dk-hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: its resistances and immunities apply"><option value="">Any</option>${DTYPES.map(d => `<option value="${d}">${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select><input class="dk-f" id="dk-hpAmt" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount"></div>
+      <div class="dk-hpside"><div class="dk-hpamt"><select class="dk-f dk-hpsel sel-dmg" id="dk-hpType" aria-label="Damage type (resistances and immunities apply)" title="Damage type: its resistances and immunities apply">${deskDmgOpts(c, '')}</select><input class="dk-f" id="dk-hpAmt" type="text" autocomplete="off" enterkeyhint="done" maxlength="6" placeholder="Amount" title="Type 20 or -20 for damage, +20 to heal, then Enter" aria-label="Amount"></div>
         <div class="dk-hpib"><button class="dk-hpi dmg" data-act="hpdmg" data-iid="${x.iid}" title="Damage" aria-label="Damage">${ICON.hpDmg}</button><button class="dk-hpi heal" data-act="hpheal" data-iid="${x.iid}" title="Heal" aria-label="Heal">${ICON.hpHeal}</button><button class="dk-hpi tmp" data-act="hptemp" data-iid="${x.iid}" title="Temporary HP (the higher stays)" aria-label="Temporary HP">${ICON.hpTemp}</button></div>
-        <label class="dk-chk dk-hpmag"><input type="checkbox" id="dk-hpMagic"> Magical damage</label></div>
+</div>
     </div>
     <div class="dk-tiles"><label class="dk-tile"><span class="dk-lbl">AC</span><input class="dk-tin" id="dk-ac-${x.iid}" data-ch="ac" data-iid="${x.iid}" value="${x.ac}" inputmode="numeric" aria-label="Armor class"></label>
       <button class="dk-tile" data-act="init" title="Roll initiative"><span class="dk-lbl">Initiative</span><b>${c ? sg(cInit(c)) : '—'}</b></button>
@@ -1907,7 +1911,7 @@ async function onClick(e) {
     case 'rest': restInst(x); save(); paint(); return toastInfo(`${esc(x.name)} is fresh: full HP, conditions cleared, every use back.`);
     case 'movegrp': { const g = groupOf(iid), to = g.s.groups.find(z => z.id === b.dataset.gid); g.g.list = g.g.list.filter(z => z !== x); to.list.push(x); save(); paint(); return; }
     case 'rm': return confirmBox(`Remove <b>${esc(x.name)}</b> from this encounter?`, 'Remove', () => { const g = groupOf(iid); g.g.list = g.g.list.filter(z => z !== x); sessionInsts(g.s).forEach(z => { if (z.tg === iid) z.tg = ''; }); if (CTX.party && inTurn(iid)) { const t = toRead(); t.rows = t.rows.filter(r => r.desk !== iid); toWrite(t); } UI.sel = ''; save(); paint(); }, true);
-    case 'hpdmg': case 'hpheal': case 'hptemp': { const amt = hpAmt($('#dk-hpAmt').value).n; if (!amt) { $('#dk-hpAmt').focus(); return; } if (act === 'hpdmg') { const t = $('#dk-hpType').value; if (t) applyParts(x, [{ total: amt, type: t }], $('#dk-hpMagic').checked); else applyDamage(x, amt); } else if (act === 'hpheal') heal(x, amt); else setTemp(x, amt); return; }
+    case 'hpdmg': case 'hpheal': case 'hptemp': { const amt = hpAmt($('#dk-hpAmt').value).n; if (!amt) { $('#dk-hpAmt').focus(); return; } if (act === 'hpdmg') { const t0 = $('#dk-hpType').value, mg = /\(magical\)/.test(t0), t = t0.replace(/\s*\(magical\)/, ''); if (t) applyParts(x, [{ total: amt, type: t }], mg); else applyDamage(x, amt); } else if (act === 'hpheal') heal(x, amt); else setTemp(x, amt); return; }
     case 'econ': { const t = turnOf(x), k = b.dataset.k; t[k] = t[k] ? 0 : 1; save(); return paint(); }
     case 'move': { const t = turnOf(x); t.mv = Math.min(moveMax(x), N(t.mv) + N(b.dataset.f)); save(); return paint(); }
     case 'dash': { const t = turnOf(x); if (!t.dash) { t.dash = 1; useEcon(x, 'a', 'Dash'); } else t.dash = 0; save(); return paint(); }
@@ -2085,7 +2089,7 @@ function mount(root, ctx) {
   // each top-bar button stays lit while the window it opened is up
   try { let q = 0; const mo = new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; litTop(); }); }); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); LISTEN.push([{ removeEventListener: () => mo.disconnect() }, 'x', null]); } catch (e) {}
   try { const top = root.querySelector('.dk-top'), setH = () => root.style.setProperty('--toph', Math.round(top.getBoundingClientRect().height) + 'px'); setH(); if (window.ResizeObserver) { const ro = new ResizeObserver(setH); ro.observe(top); LISTEN.push([{ removeEventListener: () => ro.disconnect() }, 'x', null]); } } catch (e) {}
-  on(root, 'click', onClick); on(root, 'dblclick', e => { if (e.target.closest && e.target.closest('.dk-nsplit')) { UI.nrw = 0; saveUI(); try { localStorage.removeItem(NRW_K); } catch (x) {} nrSet(NRW0); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
+  on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); // (clicking a page link or a mention in notes opens it without selecting text) on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; UI[k] = 0; saveUI(); try { localStorage.removeItem('pg-desk-' + k); } catch (x) {} nrSet(NRW0, false, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
@@ -3251,16 +3255,17 @@ function movePage(id, parent, at) {
 // the divider between the page list and the page: drag it (or arrow keys); the width is remembered on this device
 const NRW0 = 290, nrClamp = w => Math.round(Math.max(180, Math.min(w, Math.min(640, innerWidth - 420))));
 // The notes list's width is kept on this device (for every party and the Desk on its own), not per account or party
-const NRW_K = 'pg-desk-nrw', nrSaved = () => { try { return N(localStorage.getItem(NRW_K)); } catch (e) { return 0; } };
-const nrW = () => nrClamp(nrSaved() || N(UI.nrw) || NRW0);
-function nrSet(w, keep) { const v = $('.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--nrw', w + 'px'); if (keep) { UI.nrw = w; saveUI(); try { localStorage.setItem(NRW_K, String(w)); } catch (e) {} } return w; }
+const NRW_K = 'pg-desk-nrw', nrSaved = (k = 'nrw') => { try { return N(localStorage.getItem('pg-desk-' + k)); } catch (e) { return 0; } };
+const nrW = (k = 'nrw') => nrClamp(nrSaved(k) || N(UI[k]) || NRW0);
+// (the Encounters list — 'srw' — sizes the same way as the notes list)
+function nrSet(w, keep, k = 'nrw') { const v = $(k === 'srw' ? '.dk-sess:not(.dk-notesv)' : '.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--' + k, w + 'px'); if (keep) { UI[k] = w; saveUI(); try { localStorage.setItem('pg-desk-' + k, String(w)); } catch (e) {} } return w; }
 function nrDrag(e) {
   const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp || e.button > 0) return; e.preventDefault();
-  const cx0 = e.clientX, w0 = nrW(); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
-  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true); };
+  const k = sp.dataset.w || 'nrw', cx0 = e.clientX, w0 = nrW(k); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
+  const mv = ev => { w = nrSet(w0 + ev.clientX - cx0, false, k); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); sp.classList.remove('on'); document.body.style.cursor = ''; ROOT.classList.remove('dk-resizing'); nrSet(w, true, k); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
-function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); nrSet(nrW() + d, true); return true; }
+function nrKey(e) { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp) return false; const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (!d) return false; e.preventDefault(); const k = sp.dataset.w || 'nrw'; nrSet(nrW(k) + d, true, k); return true; }
 
 // the [[ / @ menu follows the caret: moving it away (arrow keys, a click) closes or updates the menu
 document.addEventListener('selectionchange', () => { if (!AUTO) return; const r = selRange(); if (!r || r.startContainer !== AUTO.node || r.startOffset !== AUTO.off) edAuto(); });

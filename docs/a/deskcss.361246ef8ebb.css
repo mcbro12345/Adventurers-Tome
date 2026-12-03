@@ -1935,11 +1935,27 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 /* Reordering encounters: a ⠿ grip at the start of each row (always there on touch screens, on hover with a mouse) */
 .dk-tsgrip { flex: none; align-self: stretch; display: grid; place-items: center; width: 18px; margin-right: -4px; color: var(--soft); cursor: grab; touch-action: none; font-size: .95rem; border-radius: 8px; user-select: none; -webkit-user-select: none; }
 @media (hover: hover) { .dk-tsgrip { opacity: 0; transition: opacity .15s; } .dk-tsrow:hover .dk-tsgrip { opacity: 1; } .dk-tsgrip:hover { color: var(--ink); } }
-.dk-ts.dk-tshold { visibility: hidden; }
-.dk-tsghost { box-sizing: border-box; background: var(--card2) !important; border: 1px solid var(--line) !important; border-radius: 10px !important; }
-.dk-tsghost .dk-tkids { display: none; }
-.dk-tsghost .dk-tsgrip { opacity: 1; cursor: grabbing; }
+.dk-ts.dk-tslift { position: relative; z-index: 5; background: var(--card2); border-radius: 10px; outline: 1px solid var(--line); }
+.dk-ts.dk-tslift .dk-tsgrip { opacity: 1; cursor: grabbing; }
 body.dk-tsdragging, body.dk-tsdragging * { cursor: grabbing !important; user-select: none !important; }
+/* search results: where a page sits, when another page has the same name */
+.dk-npath { font-style: normal; font-weight: 500; font-size: .78em; color: var(--soft); margin-left: 4px; }
+/* mentions of an encounter (blue) and a loot item (gold) in notes, beside creature mentions (red) */
+.dk span.mn[data-sid] { background: color-mix(in srgb, #5b8def 22%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-sid]::before { content: '⚔⚔ '; letter-spacing: -.25em; margin-right: .3em; }
+.dk span.mn[data-lid] { background: color-mix(in srgb, var(--gold) 24%, transparent); padding-left: 7px !important; background-image: none; }
+.dk span.mn[data-lid]::before { content: '◆ '; }
+.dk span.mn.broken { opacity: .55; text-decoration: line-through; }
+/* the Encounters list can be made wider or narrower like the notes list (the width is kept on this device) */
+@media (min-width: 901px) {
+  .dk[data-tab=sessions] .dk-sess { grid-template-columns: var(--srw, 290px) minmax(0, 1fr) !important; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit { display: block; position: absolute; top: 0; bottom: 16px; left: calc(var(--srw, 290px) + 16px + 2px); width: 12px; z-index: 5; cursor: col-resize; touch-action: none; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit::before { content: ''; position: absolute; top: 50%; left: 4px; width: 4px; height: 44px; margin-top: -22px; border-radius: 3px; background: rgba(201,150,43,.35); transition: background .15s, height .15s; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit:hover::before, .dk[data-tab=sessions] .dk-sess > .dk-nsplit.on::before { background: var(--gold); height: 64px; margin-top: -32px; }
+  .dk[data-tab=sessions] .dk-sess > .dk-nsplit:focus { outline: none; }
+}
+/* (Chrome-based browsers: the slim gold scrollbar, not the built-in thin one whose arrows get cut off by rounded corners) */
+@supports selector(::-webkit-scrollbar) { .dk-track { scrollbar-width: auto; scrollbar-color: auto; } }
 
 /* DM's Desk: the homebrew item builder — the same look as the character sheet's (extra.css .hbb-*), scoped to #hbd */
 #hbd .hbb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }

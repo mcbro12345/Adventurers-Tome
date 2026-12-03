@@ -4488,3 +4488,13 @@ html.mobile #toasts .toast:not(.rollcard) { padding: 11px 14px; font-size: .95re
 @media (max-width: 860px) { .ptymain.four .ptybot { grid-template-columns: minmax(0, 1fr); } .ptymain.four .ptychat { height: auto; } .ptymain.four .ptychat .ptychat-l { max-height: 320px; } }
 /* the unread count on the Party tab sits after the word, not on top of it */
 html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; display: inline-block; margin-left: 7px; vertical-align: 1px; box-shadow: none; }
+
+/* Scrollbars in rounded boxes: Chrome-based browsers draw their own "thin" scrollbar with ▲▼ arrows that run into the
+   box's rounded corners and get cut off. There, the slim gold scrollbar below is used instead (no arrows), and its
+   track stops short of the corners. (Firefox keeps its own thin one, which has no arrows.) */
+@supports selector(::-webkit-scrollbar) {
+  *, #tipbox, html:not(.mobile) #tabs.tabs-scroll, .sel-pop, .pp-sug, .dk-track { scrollbar-width: auto; scrollbar-color: auto; }
+  *::-webkit-scrollbar-track:vertical { margin-block: 12px; }
+  *::-webkit-scrollbar-track:horizontal { margin-inline: 12px; }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+}

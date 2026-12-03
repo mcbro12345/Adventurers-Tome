@@ -3071,7 +3071,8 @@ html.mobile .cg-tools .icon-btn, html.mobile .spg .cath-tools .icon-btn { min-he
 html.mobile .sp-top .sp-name { min-width: 0; }
 .cgmov > .cspg-h + .cg-tools { top: 19px !important; transform: translateY(-50%); }
 .spn + .notetip { margin-left: 4px; }
-.econ .pill.partial { border-color: var(--gold); color: var(--gold-ink); background: var(--gold-soft); }
+/* part-way through your attacks (1/2 attacks): still green — the action isn't used up yet */
+.econ .pill.partial { border-color: var(--green); color: var(--green); background: transparent; }
 .stunrow { margin-top: 6px; gap: 8px; align-items: center; flex-wrap: nowrap; }
 .stunrow .btn { flex: none; }
 .stunrow .hint { font-size: .74rem; line-height: 1.3; }
@@ -5132,4 +5133,38 @@ select.sel-dmg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .pg-shade::before, .pg-shade::after, .dk-shade::before, .dk-shade::after { margin-left: calc(-1 * var(--sh-pl, 0px)); margin-right: calc(-1 * var(--sh-pr, 0px)); }
 /* steady scroll-edge lines: a quieter line, like the Notes list's in the DM's Desk */
 .pg-shade::before, .pg-shade::after { border-color: rgba(127,127,127,.2); }
+
+/* Notifications (everything in the corner that isn't a roll card): bigger and harder to miss — a full card with a gold
+   edge, larger text, and a slide in from the side */
+#toasts .toast:not(.rollcard) { min-width: min(320px, calc(100vw - 32px)); max-width: min(440px, calc(100vw - 32px)); padding: 14px 18px; border: 1.5px solid var(--gold); border-left-width: 5px; border-radius: 14px; background: color-mix(in srgb, var(--gold) 12%, var(--panel)); color: var(--ink); font-size: 1rem; line-height: 1.35; gap: 12px; animation: tslide .28s cubic-bezier(.2,.9,.3,1.15); }
+#toasts .toast:not(.rollcard) b { color: var(--gold-ink); }
+#toasts .toast:not(.rollcard) .det { font-size: .86rem; opacity: 1; color: var(--soft); margin-top: 2px; }
+#toasts .toast:not(.rollcard) button { font-size: .86rem; padding: 4px 10px; }
+#toasts .toast.alert:not(.rollcard), #toasts .toast.fumble:not(.rollcard) { border-color: var(--red); background: color-mix(in srgb, var(--red) 12%, var(--panel)); }
+#toasts .toast.alert:not(.rollcard) b, #toasts .toast.fumble:not(.rollcard) b { color: var(--red); }
+#toasts .toast.crit:not(.rollcard) { border-color: var(--green); }
+html.mobile #toasts .toast:not(.rollcard) { padding: 11px 14px; font-size: .95rem; }
+@keyframes tslide { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #toasts .toast:not(.rollcard) { animation: none; } }
+/* the party chat's message list: no lines at its top and bottom edges */
+.ptychat-l.pg-shade::before, .ptychat-l.pg-shade::after { display: none !important; }
+/* Party tab with four other players: the four cards in one row, and the chat beside the party log below them */
+.ptymain.four { grid-template-columns: minmax(0, 1fr); }
+.ptymain.four .ptym-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ptymain.four .ptybot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 14px; align-items: start; }
+.ptymain.four .ptychat { position: static; height: 480px; }
+@media (max-width: 1180px) { .ptymain.four .ptym-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .ptymain.four .ptybot { grid-template-columns: minmax(0, 1fr); } .ptymain.four .ptychat { height: auto; } .ptymain.four .ptychat .ptychat-l { max-height: 320px; } }
+/* the unread count on the Party tab sits after the word, not on top of it */
+html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; display: inline-block; margin-left: 7px; vertical-align: 1px; box-shadow: none; }
+
+/* Scrollbars in rounded boxes: Chrome-based browsers draw their own "thin" scrollbar with ▲▼ arrows that run into the
+   box's rounded corners and get cut off. There, the slim gold scrollbar below is used instead (no arrows), and its
+   track stops short of the corners. (Firefox keeps its own thin one, which has no arrows.) */
+@supports selector(::-webkit-scrollbar) {
+  *, #tipbox, html:not(.mobile) #tabs.tabs-scroll, .sel-pop, .pp-sug, .dk-track { scrollbar-width: auto; scrollbar-color: auto; }
+  *::-webkit-scrollbar-track:vertical { margin-block: 12px; }
+  *::-webkit-scrollbar-track:horizontal { margin-inline: 12px; }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+}
 
