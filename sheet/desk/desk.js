@@ -1347,7 +1347,11 @@ function paintDice() {
 }
 // Repaints the open page, keeping scroll positions and the field being typed in.
 let PAINTING = false, PAINT_AGAIN = false;
+// while a row is being carried (Encounters, Notes) the page isn't redrawn under it; it catches up when it's let go
+let DRAG_LOCK = false, DRAG_MISSED = false;
+const dragLock = on => { DRAG_LOCK = on; if (!on && DRAG_MISSED) { DRAG_MISSED = false; setTimeout(paint, 0); } };
 function paint() {
+  if (DRAG_LOCK) { DRAG_MISSED = true; return; }
   try { edFlush(); } catch (e) {}
   if (!ROOT) return; const pg = $('.dk-page'); if (!pg) return;
   if (PAINTING) { if (!PAINT_AGAIN) { PAINT_AGAIN = true; setTimeout(() => { PAINT_AGAIN = false; paint(); }, 0); } return; }
@@ -4899,7 +4903,9 @@ async function onLootAct(act, b) {
 // is swallowed so the row doesn't also open.
 const HOLD = (sel, ok, start) => { let H = null;
   const clear = () => { if (H) clearTimeout(H.t); H = null; };
-  const go = () => { const h = H; H = null; clearTimeout(h.t); const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', sw, true); document.addEventListener('pointerup', () => setTimeout(() => document.removeEventListener('click', sw, true), 0), { once: true }); start(h.row, h.e); };
+  const go = () => { const h = H; H = null; clearTimeout(h.t);
+    // (the list may have been redrawn since the press: pick up the row that's under the press now)
+    if (!h.row.isConnected) { const el = document.elementFromPoint(h.x, h.y), r2 = el && el.closest && el.closest(sel); if (!r2 || !ok(r2)) return; h.row = r2; } const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', sw, true); document.addEventListener('pointerup', () => setTimeout(() => document.removeEventListener('click', sw, true), 0), { once: true }); start(h.row, h.e); };
   document.addEventListener('pointerdown', e => { clear(); if (e.button > 0 || e.pointerType === 'touch' || !e.target.closest || !ROOT || !ROOT.contains(e.target)) return; if (e.target.closest('input, textarea, select, [contenteditable=true]')) return; const row = e.target.closest(sel); if (!row || !ok(row)) return;
     H = { row, e, x: e.clientX, y: e.clientY, t: setTimeout(() => H && go(), 230) }; });
   document.addEventListener('pointermove', e => { if (H && Math.hypot(e.clientX - H.x, e.clientY - H.y) > 6) { H.e = e; go(); } });
@@ -4908,7 +4914,7 @@ const HOLD = (sel, ok, start) => { let H = null;
 (() => { let ND = null;
   const fake = (x, y) => ({ target: document.elementFromPoint(x, y) || document.body, clientX: x, clientY: y, preventDefault() {} });
   HOLD('.dk-ntrow[data-drag]', () => true, (row, e) => { const p = pageById(row.dataset.drag); if (!p) return;
-    DRAG = p.id; row.classList.add('dragging'); ROOT.classList.add('dk-dragon'); document.body.classList.add('dk-ntdragging'); getSelection && getSelection().removeAllRanges();
+    dragLock(true); DRAG = p.id; row.classList.add('dragging'); ROOT.classList.add('dk-dragon'); document.body.classList.add('dk-ntdragging'); getSelection && getSelection().removeAllRanges();
     const g = document.createElement('div'); g.className = 'dk-ntghost'; g.textContent = p.title || 'Untitled'; ROOT.appendChild(g);
     ND = { g, x: e.clientX, y: e.clientY, raf: 0 }; move(); });
   const move = () => { const d = ND; if (!d) return; d.raf = 0; d.g.style.transform = `translate(${d.x + 14}px, ${d.y - 12}px)`; onDragOver(fake(d.x, d.y));
@@ -4916,7 +4922,7 @@ const HOLD = (sel, ok, start) => { let H = null;
     if (d.y < b.top + 36 && tr.scrollTop > 0) { tr.scrollTop -= 8; d.raf = requestAnimationFrame(move); } else if (d.y > b.bottom - 36 && tr.scrollTop + tr.clientHeight < tr.scrollHeight) { tr.scrollTop += 8; d.raf = requestAnimationFrame(move); } };
   document.addEventListener('pointermove', e => { if (!ND) return; e.preventDefault(); ND.x = e.clientX; ND.y = e.clientY; if (!ND.raf) ND.raf = requestAnimationFrame(move); }, { passive: false });
   const end = (drop, e) => { if (!ND) return; const d = ND; ND = null; if (d.raf) cancelAnimationFrame(d.raf); d.g.remove(); document.body.classList.remove('dk-ntdragging');
-    if (drop) { dPend('Move'); onDrop(fake(e.clientX, e.clientY)); }
+    dragLock(false); if (drop) { dPend('Move'); onDrop(fake(e.clientX, e.clientY)); }
     DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); $$('.dk-ntrow.drop-before, .dk-ntrow.drop-after, .dk-ntrow.drop-inside, .dk-ntdrop.on').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-inside', 'on')); };
   document.addEventListener('pointerup', e => end(true, e)); document.addEventListener('pointercancel', e => end(false, e));
   document.addEventListener('keydown', e => { if (ND && e.key === 'Escape') end(false, e); }); })();
@@ -4932,7 +4938,7 @@ const HOLD = (sel, ok, start) => { let H = null;
     const kids = r.querySelector(':scope > .dk-tkids'), y0 = r.getBoundingClientRect().top;
     // fold an open encounter while it's carried (the rows under it close the gap)
     if (kids) slide(rowsOf(list).filter(x => x !== r), () => { kids.style.display = 'none'; });
-    r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
+    dragLock(true); r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
     RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; RD.raf = requestAnimationFrame(step); });
   const place = () => { const d = RD, lr = d.list.getBoundingClientRect(), h = d.r.offsetHeight, want = Math.max(lr.top, Math.min(lr.bottom - h, d.y - d.dy)); d.t = 0; d.r.style.transform = ''; d.t = want - d.r.getBoundingClientRect().top; d.r.style.transform = `translateY(${d.t}px)`; return want; };
   const step = () => { const d = RD; if (!d) return; d.raf = 0; const want = place(), h = d.r.offsetHeight;
@@ -4949,7 +4955,7 @@ const HOLD = (sel, ok, start) => { let H = null;
       const moved = ids.join() !== S.sessions.map(s => s.id).join();
       // unfold it again if it was open
       if (d.kids) slide(rowsOf(d.list).filter(x => x !== d.r), () => { d.kids.style.display = ''; });
-      if (!moved) return;
+      dragLock(false); if (!moved) return;
       S.sessions.sort((a, b) => (at.has(a.id) ? at.get(a.id) : 1e9) - (at.has(b.id) ? at.get(b.id) : 1e9)); S.sessions.forEach((s, i) => { s.ord = i; });
       setTimeout(() => { save(); paint(); }, 200); }, 170); };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end); })();

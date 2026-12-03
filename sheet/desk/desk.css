@@ -1965,3 +1965,6 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 /* import: what to do with pages that are already in the notes */
 .dk-impmode { display: grid; gap: 8px; margin: 12px 0 4px; }
 .dk-impmode .dk-seg2 { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+/* the carried encounter is a solid card with a gold edge (nothing shows through it), like a carried card in the lobby */
+.dk-rail .dk-ts.dk-tslift { background: var(--card) !important; border: 1px solid var(--gold) !important; border-radius: 12px; outline: none !important; box-shadow: 0 8px 22px rgba(0,0,0,.28); opacity: 1 !important; }
+.dk-rail .dk-ts.dk-tslift .dk-tsrow { background: transparent !important; }
