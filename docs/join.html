@@ -2450,7 +2450,7 @@ html.mobile .to-rm .to-rmx, .pg-touch .to-rm .to-rmx { inset: auto -4px -4px aut
   .si2-help { text-align: right; }
   .si2-help .pg-contact { margin: 0 0 6px !important; padding: 0 !important; border: 0 !important; }
   .si2-help p { margin: 0; }
-  .si2-vbox { grid-area: vid; }
+  .si2-vbox { grid-area: vid; align-self: center; } /* (the video sits centered beside the characters when it is shorter than them) */
   .pg-si2 .si2-try { grid-area: try; display: flex; flex-direction: column; min-height: 0; }
   .si2-try .si2-chars { flex: 1; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; grid-auto-rows: 1fr; gap: 10px; }
   #pg-load .pg-msg a.si2-char { flex-direction: column; justify-content: center; text-align: center; gap: 6px; padding: 10px 8px; }
@@ -4950,7 +4950,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261202182053', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f253a7f6b6b1.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.c9affa9d571c.html", "desk": "a/desk.7cf83e74cf37.js", "deskcss": "a/deskcss.5b70a6bba3bb.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261202183011', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f253a7f6b6b1.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.c9affa9d571c.html", "desk": "a/desk.7cf83e74cf37.js", "deskcss": "a/deskcss.5b70a6bba3bb.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -7740,38 +7740,38 @@ function hub(fs, auth, G, ctx) {
       return { name: String(f.name || 'attachment').slice(0, 120), kb: (n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')(Number(f.size) || dt.length * .75), url, img }; }).filter(Boolean), x => { delete BATT[id]; return []; }));
     const bugView = f => { const v = document.createElement('div'); v.className = 'bg-view'; v.innerHTML = `<figure><img src="${f.url}" alt="${esc(f.name)}"><figcaption>${esc(f.name)} · ${esc(f.kb)} <a href="${f.url}" download="${esc(f.name)}">Download</a></figcaption></figure><button class="bg-vx" aria-label="Close">✕</button>`;
       const shut = () => { v.remove(); document.removeEventListener('keydown', k); }, k = e => { if (e.key === 'Escape') shut(); }; v.onclick = e => { if (e.target === v || e.target.closest('.bg-vx')) shut(); }; document.addEventListener('keydown', k); document.body.appendChild(v); };
-    // Copy for Claude: every open report as text, plus all their pictures stitched into one tall image (each under a
-    // "Report 3 · picture 1" label the text points to), put on the clipboard together for a single paste.
-    function bugCopy(btn) {
+    // Download for Claude: one zip with every open report written out in reports.txt (summary, details, who, when, where)
+    // and all their attachments as files, named so the text points to them (report-3-picture-1.png) — attach it to Claude.
+    const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    // a plain zip (files stored as they are — pictures are already compressed)
+    function zipOf(files) { const enc = new TextEncoder(), parts = [], cen = []; let off = 0; const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+      files.forEach(f => { const nm = enc.encode(f.name), data = f.data, crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+        [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, dt, 2], [12, dd, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nm.length, 2], [28, 0, 2]].forEach(([o, v, n]) => n === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+        const c = new DataView(new ArrayBuffer(46)); [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, dt, 2], [14, dd, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, n]) => n === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+        parts.push(h, nm, data); cen.push(c, nm); off += 30 + nm.length + data.length; });
+      const csz = cen.reduce((t, x) => t + x.byteLength, 0), e = new DataView(new ArrayBuffer(22)); [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, csz, 4], [16, off, 4]].forEach(([o, v, n]) => n === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+      return new Blob([...parts, ...cen, e], { type: 'application/zip' }); }
+    async function bugZip(btn) {
       const rows = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).slice().sort((a, b) => (a.at || 0) - (b.at || 0)); if (!rows.length) return;
-      const day = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      const picsP = Promise.all(rows.map(b => b.files ? bugAtt(b.id).then(fs1 => fs1.filter(f => f.img)) : []));
-      const textP = picsP.then(pics => { const total = pics.reduce((t, p) => t + p.length, 0);
-        return `Open bug reports and feedback from Adventurer's Tome (${rows.length})` + (total ? ` — ${total} picture${total === 1 ? '' : 's'} in the attached image, labelled by report` : '') + '\n\n' +
-          rows.map((b, i) => [`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
-            `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, pics[i].length ? `   Pictures: ${pics[i].map((f, k) => `Report ${i + 1} · picture ${k + 1}`).join(', ')}` : b.files ? '   (its attachments aren\'t pictures)' : ''].filter(Boolean).join('\n')).join('\n\n'); });
-      const imgP = picsP.then(async pics => { const L = []; pics.forEach((p, i) => p.forEach((f, k) => L.push({ f, lab: `Report ${i + 1} · picture ${k + 1}` }))); if (!L.length) return null;
-        const load = u => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
-        const ims = (await Promise.all(L.map(x => load(x.f.url)))).map((im, i) => im && { im, lab: L[i].lab }).filter(Boolean); if (!ims.length) return null;
-        // one column, each picture at most 1100 wide; the whole thing kept under the size browsers can draw
-        const W = 1100, LAB = 44, GAP = 18; let sz = ims.map(x => { const sc = Math.min(1, W / x.im.naturalWidth); return [Math.round(x.im.naturalWidth * sc), Math.round(x.im.naturalHeight * sc)]; });
-        let H = sz.reduce((t, [, h]) => t + h + LAB + GAP, GAP); const shrink = Math.min(1, 30000 / H, 60e6 / (W * H)); if (shrink < 1) { sz = sz.map(([w, h]) => [Math.round(w * shrink), Math.round(h * shrink)]); H = sz.reduce((t, [, h]) => t + h + LAB + GAP, GAP); }
-        const c = document.createElement('canvas'); c.width = W + 2 * GAP; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#0f1420'; g.fillRect(0, 0, c.width, c.height);
-        let y = GAP; ims.forEach((x, i) => { g.fillStyle = '#e3a933'; g.font = 'bold 26px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText(x.lab, GAP, y + LAB / 2); y += LAB; g.drawImage(x.im, GAP, y, sz[i][0], sz[i][1]); y += sz[i][1] + GAP; });
-        return new Promise(res => c.toBlob(res, 'image/png')); });
-      btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Copying…';
-      const done = (msg) => { btn.disabled = false; btn.textContent = t0; toast(msg); };
-      const asText = () => textP.then(t => navigator.clipboard.writeText(t)).then(() => done('Copied the reports as text — paste them to Claude.'), x => done('Couldn\'t copy: ' + (x && x.message || x)));
-      // (the clipboard item is made right away, inside the click, with its contents still loading — browsers only
-      // allow copying during the click itself)
-      if (!rows.some(b => b.files) || typeof ClipboardItem === 'undefined') return asText();
-      let item; try { item = new ClipboardItem({ 'text/plain': textP.then(t => new Blob([t], { type: 'text/plain' })), 'image/png': imgP.then(png => png || Promise.reject(new Error('no pictures'))) }); } catch (x) { return asText(); }
-      navigator.clipboard.write([item]).then(() => done('Copied the reports and one image of their pictures — paste them to Claude.'), () => imgP.then(png => asText().then(() => { if (png) toast('Your browser would only copy the text, not the pictures.'); })));
-    }
+      btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Packing…';
+      try { const day = t => t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+        const files = [], lines = [];
+        for (let i = 0; i < rows.length; i++) { const b = rows[i], att = b.files ? await bugAtt(b.id) : [], names = [];
+          for (let k = 0; k < att.length; k++) { const f = att[k], ext = (String(f.name).match(/\.([a-z0-9]{1,5})$/i) || [, f.img ? 'png' : 'bin'])[1].toLowerCase();
+            try { const data = new Uint8Array(await (await fetch(f.url)).arrayBuffer()); const nm = `report-${i + 1}-${f.img ? 'picture' : 'file'}-${k + 1}.${ext}`; files.push({ name: nm, data }); names.push(nm); } catch (x) {} }
+          lines.push([`${i + 1}. ${b.sum || '(no summary)'}`, b.desc ? '   ' + String(b.desc).replace(/\n/g, '\n   ') : '', `   From: ${b.byName || b.by || 'someone'}${b.by && b.byName ? ` (${b.by})` : ''} · ${day(b.at)}`,
+            `   Where: ${[b.ch, b.where, browserOf(b.ua)].filter(Boolean).join(' · ') || '—'}`, b.ua ? `   Browser: ${b.ua}` : '', names.length ? `   Attached: ${names.join(', ')}` : b.files ? '   (its attachments didn\'t come through)' : ''].filter(Boolean).join('\n')); }
+        const txt = `Open bug reports and feedback from Adventurer's Tome — ${rows.length} report${rows.length === 1 ? '' : 's'}, downloaded ${day(Date.now())}\n\n` + lines.join('\n\n') + '\n';
+        files.unshift({ name: 'reports.txt', data: new TextEncoder().encode(txt) });
+        const a = document.createElement('a'), u = URL.createObjectURL(zipOf(files)); a.href = u; a.download = `bug-reports-${new Date().toISOString().slice(0, 10)}.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        toast(`Downloaded ${rows.length} open report${rows.length === 1 ? '' : 's'}${files.length > 1 ? ` with ${files.length - 1} attachment${files.length === 2 ? '' : 's'}` : ''} — attach the zip to Claude.`);
+      } catch (x) { toast('Couldn\'t make the zip: ' + (x && x.message || x)); }
+      btn.disabled = false; btn.textContent = t0; }
     function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !/^(fixed|declined)$/.test(b.status)).length;
-        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Copy every open report, with their pictures stitched into one image, to paste to Claude">Copy ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
-        const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugCopy(cb); const sb = HA().querySelector('#bg-seen');
+        HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Download every open report with its details and attachments as one zip, to attach to Claude">Download ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark as read</button>' : '');
+        const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugZip(cb); const sb = HA().querySelector('#bg-seen');
         if (sb) sb.onclick = async () => { const t = Date.now(); try { await UREF.update({ bugsCheckedAt: t }); BCHECKED = t; BUGN = 0; bugBadge(); paintBugs(); toast('Marked as read.'); } catch (x) { toast('Couldn\'t save that: ' + (x.message || x)); } }; }
       const rows = BROWS.filter(b => BF === 'all' || (BF === 'open' ? !/^(fixed|declined)$/.test(b.status) : b.status === BF));
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t bg-t"><thead><tr><th>Reported</th><th>From</th><th>Report</th><th>Where</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(b => `<tr>
