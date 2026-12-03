@@ -543,6 +543,12 @@ function rcClose(el) {
 // a window opening closes the cards from before it (so they don't sit over it)
 function rcCloseOld() { if (!ROOT) return; ROOT.querySelectorAll('.dk-rolls > .dk-rcard:not(.rc-out)').forEach(c => { if (Date.now() - (c._at || 0) > 600) rcClose(c); }); }
 // Esc closes the newest card when no window is open
+/* the wheel over the creature card scrolls only the card (or a box inside it), never the stat block beside it */
+document.addEventListener('wheel', e => { const t = e.target.closest && e.target.closest('.dk-sess > .dk-main .dk-track'); if (!t || getComputedStyle(t).position !== 'sticky') return;
+  const dy = e.deltaY; if (!dy) return;
+  for (let n = e.target; n && n !== t.parentNode; n = n.parentNode) { if (n.nodeType !== 1) continue; const cs = getComputedStyle(n).overflowY; if (n !== t && !/auto|scroll/.test(cs)) continue;
+    if (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1) return; if (n === t) break; }
+  e.preventDefault(); }, { passive: false });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !ROOT || ROOT.querySelector('.dk-modal.open')) return; const c = ROOT.querySelector('.dk-rolls > .dk-rcard:not(.rc-out)'); if (c) rcClose(c); });
 // On a computer the cards can be dragged anywhere on the screen (grab a card anywhere but its buttons); they stay there
 // for the rest of the visit.
