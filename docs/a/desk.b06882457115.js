@@ -2223,6 +2223,7 @@ async function onClick(e) {
     case 'edsave': return saveEditor();
     case 'edimg': { const f = $('.dk-imgf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (!file) return; thumbImage(file).then(url => { readEditor(); ED.c.img = url; const keep = ED; openEditor(ED.c, keep.isNew, keep.from); ED.isNew = keep.isNew; }, e => toast({ title: 'Couldn’t use that picture', det: esc(e.message), cls: 'bad' })); }; return f.click(); }
     case 'edimgx': readEditor(); ED.c.img = ''; { const keep = ED; openEditor(ED.c, keep.isNew, keep.from); } return;
+    case 'mnloot': closeModal(true); edSave(true); UI.tab = 'loot'; paint(); return;
     case 'exportall': return download('dm-desk-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, savedAt: S.savedAt, settings: S.settings, creatures: S.creatures, sessions: S.sessions }, null, 1));
     case 'exportmine': return download('dm-desk-creatures-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk', v: 2, creatures: S.creatures }, null, 1));
     case 'import': { const f = $('.dk-impf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) doImport(file); }; return f.click(); }
@@ -2363,7 +2364,7 @@ function mount(root, ctx) {
   // each top-bar button stays lit while the window it opened is up
   try { let q = 0; const mo = new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; litTop(); }); }); mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); LISTEN.push([{ removeEventListener: () => mo.disconnect() }, 'x', null]); } catch (e) {}
   try { const top = root.querySelector('.dk-top'), setH = () => root.style.setProperty('--toph', Math.round(top.getBoundingClientRect().height) + 'px'); setH(); if (window.ResizeObserver) { const ro = new ResizeObserver(setH); ro.observe(top); LISTEN.push([{ removeEventListener: () => ro.disconnect() }, 'x', null]); } } catch (e) {}
-  on(root, 'click', onClick); on(root, 'dblclick', e => { if (e.target.closest && e.target.closest('.dk-nsplit')) { UI.nrw = 0; saveUI(); nrSet(NRW0); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
+  on(root, 'click', onClick); on(root, 'dblclick', e => { if (e.target.closest && e.target.closest('.dk-nsplit')) { UI.nrw = 0; saveUI(); try { localStorage.removeItem(NRW_K); } catch (x) {} nrSet(NRW0); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
@@ -3006,7 +3007,17 @@ const pagesList = () => Object.values(NT.pages);
 const parentOf = p => p.parent && NT.pages[p.parent] && p.parent !== p.id ? p.parent : '';
 const kids = pid => pagesList().filter(p => parentOf(p) === (pid || '')).sort((a, b) => N(a.order) - N(b.order) || a.title.localeCompare(b.title));
 const pageById = id => NT.pages[id] || null;
-const pageByTitle = t => { const q = String(t || '').trim().toLowerCase(); if (!q) return null; return pagesList().find(p => p.title.toLowerCase() === q) || pagesList().find(p => (p.aliases || []).some(a => a.toLowerCase() === q)) || null; };
+// Pages can share a name. A link written as just a name goes to the one nearest the page it's on (same folder, then
+// the closest relative up the tree), and otherwise to the most recently edited.
+const ancestry = p => { const out = []; let x = p, k = 0; while (x && k++ < 50) { out.push(x.id); x = pageById(parentOf(x)); } return out; };
+function nearest(L, from) { if (L.length < 2) return L[0] || null; const f = pageById(from || UI.np); if (!f) return L.slice().sort((a, b) => N(b.edited) - N(a.edited))[0];
+  const up = ancestry(f), dist = p => { const a = ancestry(p); for (let i = 0; i < up.length; i++) { const j = a.indexOf(up[i]); if (j >= 0) return i + j; } return 999; };
+  return L.slice().sort((a, b) => dist(a) - dist(b) || N(b.edited) - N(a.edited))[0]; }
+const pagesNamed = t => { const q = String(t || '').trim().toLowerCase(); return q ? pagesList().filter(p => p.title.toLowerCase() === q) : []; };
+const pageByTitle = (t, from) => { const q = String(t || '').trim().toLowerCase(); if (!q) return null; const L = pagesNamed(q); if (L.length) return nearest(L, from); return nearest(pagesList().filter(p => (p.aliases || []).some(a => a.toLowerCase() === q)), from); };
+// where a page sits ("in Characters › Allies"), to tell apart pages with the same name
+const pagePath = p => { const a = ancestry(p).slice(1).map(id => (pageById(id) || {}).title).filter(Boolean).reverse(); return a.length ? a.slice(-2).join(' › ') : 'top level'; };
+const dupName = p => pagesNamed(p.title).length > 1;
 function newPage(o) {
   const t = (o && o.type) || 'blank', id = 'p' + uid();
   const p = Object.assign({ id, title: 'Untitled', type: t, parent: '', order: Date.now(), tags: [], props: {}, html: (NTYPES[t] || {}).tpl || '<p></p>', fav: false, created: Date.now(), edited: Date.now() }, o || {});
@@ -3124,7 +3135,8 @@ function clean(html) {
         if (!k) { el = SAFE_DOC.createElement('p'); walkBlock(n, el, to, depth); return; }
         el = SAFE_DOC.createElement('div'); el.className = k; const kind = n.getAttribute('data-kind'); if (k === 'callout' && CALL_KINDS.includes(kind)) el.setAttribute('data-kind', kind);
       } else if (tag === 'span') {
-        const cid = n.getAttribute('data-cid') || ''; if (/\bmn\b/.test(cls) && /^[a-z0-9:_-]{2,60}$/i.test(cid)) { el = SAFE_DOC.createElement('span'); el.className = 'mn'; el.setAttribute('data-cid', cid); }
+        const cid = n.getAttribute('data-cid') || '', sid = n.getAttribute('data-sid') || '', lid = n.getAttribute('data-lid') || '', okId = v => /^[a-z0-9:_-]{2,60}$/i.test(v);
+        if (/\bmn\b/.test(cls) && (okId(cid) || okId(sid) || okId(lid))) { el = SAFE_DOC.createElement('span'); el.className = 'mn'; if (okId(cid)) el.setAttribute('data-cid', cid); else if (okId(sid)) el.setAttribute('data-sid', sid); else el.setAttribute('data-lid', lid); }
         else { walk(n, to, depth + 1); return; }
       } else {
         el = SAFE_DOC.createElement(tag);
@@ -3144,7 +3156,7 @@ const htmlText = h => { const d = new DOMParser().parseFromString('<body>' + Str
 const pageText = p => p._t && p._tAt === p.edited ? p._t : (Object.defineProperty(p, '_t', { value: htmlText(p.html), writable: true, configurable: true, enumerable: false }), Object.defineProperty(p, '_tAt', { value: p.edited, writable: true, configurable: true, enumerable: false }), p._t);
 // [[Title]] links whose page exists now are pointed at it by id
 function resolveLinks(html) { return String(html || '').replace(/<a class="wl" data-title="([^"]*)">/g, (m, t) => { const p = pageByTitle(t.replace(/&amp;/g, '&').replace(/&quot;/g, '"')); return p ? `<a class="wl" data-page="${p.id}">` : m; }); }
-const backlinks = p => pagesList().filter(o => o.id !== p.id && (String(o.html).includes(`data-page="${p.id}"`) || String(o.html).toLowerCase().includes(`data-title="${esc(p.title).toLowerCase()}"`) || String(o.html).toLowerCase().includes(`data-title="${p.title.toLowerCase().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`) || (o.map && (o.map.pins || []).some(x => x.page === p.id))));
+const backlinks = p => pagesList().filter(o => o.id !== p.id && (String(o.html).includes(`data-page="${p.id}"`) || ((String(o.html).toLowerCase().includes(`data-title="${esc(p.title).toLowerCase()}"`) || String(o.html).toLowerCase().includes(`data-title="${p.title.toLowerCase().replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`)) && (!dupName(p) || pageByTitle(p.title, o.id) === p)) || (o.map && (o.map.pins || []).some(x => x.page === p.id)))); // (a link by name alone, with several pages of that name, counts for the one it goes to)
 function pathOf(p) { const out = []; let x = p, k = 0; while (x && k++ < 30) { out.unshift(x); x = pageById(x.parent); } return out; }
 function isAncestor(a, b) { let x = pageById(b), k = 0; while (x && k++ < 40) { if (x.id === a) return true; x = pageById(x.parent); } return false; }
 function deletePage(id) { kids(id).forEach(k => deletePage(k.id)); delete NT.pages[id]; NT.del.push(id); NSYNC.delete(id); }
@@ -3321,7 +3333,7 @@ function notesRailHTML() {
   return `<div class="dk-railhd"><span>Notes</span><div class="dk-menu"><button class="dk-btn sm gold" data-act="menu" aria-haspopup="menu">${ICON.plus} New</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>${esc(t.n)}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div>
     <div class="dk-nsearch"><input class="dk-f" id="dk-nq" type="search" value="${esc(UI.nq || '')}" placeholder="${pagesList().length ? 'Search ' + plural(pagesList().length, 'page') : 'Search notes'}" aria-label="Search notes" autocomplete="off"></div>
     <div class="dk-nfilt">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-f" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>
-    <div class="dk-tree dk-ntree" data-keep="ntree">${res ? (res.length ? res.map(p => `<button class="dk-nres${p.id === UI.np ? ' on' : ''}" data-act="nopen" data-id="${p.id}">${nIcon(p.type)}<span><b>${esc(p.title)}</b><small>${q ? snippet(p, q) : relTime(p.edited)}</small></span></button>`).join('') : '<p class="dk-tnone">Nothing found.</p>')
+    <div class="dk-tree dk-ntree" data-keep="ntree">${res ? (res.length ? res.map(p => `<button class="dk-nres${p.id === UI.np ? ' on' : ''}" data-act="nopen" data-id="${p.id}">${nIcon(p.type)}<span><b>${esc(p.title)}${dupName(p) ? ` <i class="dk-npath">in ${esc(pagePath(p))}</i>` : ''}</b><small>${q ? snippet(p, q) : relTime(p.edited)}</small></span></button>`).join('') : '<p class="dk-tnone">Nothing found.</p>')
       : (pagesList().length ? treeHTML('', 0) + '<div class="dk-ntdrop" data-dropend="1">Drop here to move to the top level</div>' : '<p class="dk-tnone">No pages yet</p>')}</div>
     <div class="dk-nrailft"><button class="dk-btn sm ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn sm ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn sm ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>`;
 }
@@ -3373,7 +3385,8 @@ function notesAfterPaint() {
   if (UI.tab !== 'notes') return;
   $$('.dk-page2 img[data-img], .dk-nhcard img[data-img]').forEach(im => { getImg(im.dataset.img).then(u => { if (u && im.isConnected) im.src = u; else if (!u) im.classList.add('missing'); }); });
   $$('.dk-ed span.mn, .dk-pop span.mn').forEach(a => { const c = getC(a.dataset.cid); if (c) { const u = tokenURL(c); if (u) a.style.setProperty('--tok', `url("${u.replace(/"/g, '%22')}")`); } });
-  $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => { a.setAttribute('contenteditable', 'false'); if (a.classList.contains('wl')) { const p = pageById(a.dataset.page) || pageByTitle(a.dataset.title); a.classList.toggle('broken', !p); if (p) a.textContent = a.textContent || p.title; } });
+  $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => { a.setAttribute('contenteditable', 'false'); if (a.classList.contains('wl')) { const p = pageById(a.dataset.page) || pageByTitle(a.dataset.title); a.classList.toggle('broken', !p); if (p) a.textContent = a.textContent || p.title; }
+    else if (a.dataset.sid) a.classList.toggle('broken', !S.sessions.some(x => x.id === a.dataset.sid)); else if (a.dataset.lid && LOOT.list) a.classList.toggle('broken', !lootById(a.dataset.lid)); });
   if (AUTO && !AUTO.node.isConnected) { const ap = $('.dk-auto'); if (ap) ap.hidden = true; AUTO = null; }
   edBlank(edEl()); const p = pageById(UI.np); if (p && p.type === 'map') mapInit(p);
 }
@@ -3447,9 +3460,14 @@ function edAuto() {
   if (!m) { m = /(?:^|\s)@([\w' -]{0,30})$/.exec(txt); kind = 'mention'; if (m) m = [m[0].replace(/^\s/, ''), m[1]]; }
   if (!m) { pop.hidden = true; AUTO = null; return; }
   const q = m[1].trim().toLowerCase(); let items = [];
-  if (kind === 'wiki') { items = pagesList().filter(p => p.id !== UI.np && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => (b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q)) || N(b.edited) - N(a.edited)).slice(0, 8).map(p => ({ id: p.id, label: p.title, sub: (NTYPES[p.type] || NTYPES.blank).n, icon: nIcon(p.type) }));
-    if (q && !pageByTitle(m[1].trim())) items.push({ id: '__new', label: m[1].trim(), sub: 'Create this page', icon: ICON.plus }); }
-  else { const seen = new Set(); sessionInsts().forEach(x => { const c = instC(x); if (c && (!q || x.name.toLowerCase().includes(q))) { seen.add(x.name); items.push({ id: c.id, label: x.name, sub: 'In this encounter · CR ' + crLabel(N(c.cr)), icon: ICON.sword }); } }); items = items.slice(0, 4).concat(searchCreatures(q || 'a', 8).filter(c => !seen.has(c.name)).map(c => ({ id: c.id, label: c.name, sub: 'Bestiary · CR ' + crLabel(N(c.cr)), icon: ICON.book }))).slice(0, 9); }
+  if (kind === 'wiki') { items = pagesList().filter(p => p.id !== UI.np && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => (b.title.toLowerCase().startsWith(q) - a.title.toLowerCase().startsWith(q)) || N(b.edited) - N(a.edited)).slice(0, 8).map(p => ({ id: p.id, label: p.title, sub: (NTYPES[p.type] || NTYPES.blank).n + (dupName(p) ? ' · in ' + pagePath(p) : ''), icon: nIcon(p.type) }));
+    if (q) items.push({ id: '__new', label: m[1].trim(), sub: pagesNamed(m[1]).length ? 'Create another page with this name' : 'Create this page', icon: ICON.plus }); }
+  else { const seen = new Set(); sessionInsts().forEach(x => { const c = instC(x); if (c && (!q || x.name.toLowerCase().includes(q))) { seen.add(x.name); items.push({ id: c.id, label: x.name, sub: 'In this encounter · CR ' + crLabel(N(c.cr)), icon: ICON.sword }); } }); items = items.slice(0, 4).concat(searchCreatures(q || 'a', 8).filter(c => !seen.has(c.name)).map(c => ({ id: c.id, label: c.name, sub: 'Bestiary · CR ' + crLabel(N(c.cr)), icon: ICON.book })));
+    // encounters and loot items can be mentioned too
+    if (LOOT.list == null && !LOOT.loading && BASE) lootLoad();
+    const encs = S.sessions.filter(x => !q || String(x.title || '').toLowerCase().includes(q)).slice(0, 3).map(x => ({ id: x.id, kind: 's', label: x.title || 'Untitled encounter', sub: 'Encounter · ' + plural(x.groups.reduce((t, g) => t + g.list.length, 0), 'creature'), icon: ICON.swords || ICON.sword }));
+    const its = lootStuff().filter(e => e.kind === 'item' && (!q || String(e.name || '').toLowerCase().includes(q))).slice(0, 3).map(e => ({ id: e.id, kind: 'l', label: e.name || 'Item', sub: 'Loot · ' + ([e.cat, e.rarity && cap(e.rarity)].filter(Boolean).join(' · ') || 'item'), icon: ICON.gem || ICON.box || ICON.book }));
+    items = (q ? items.slice(0, 5) : items.slice(0, 4)).concat(encs, its).slice(0, 11); }
   if (!items.length) { pop.hidden = true; AUTO = null; return; }
   AUTO = { kind, q: m[0], node: r.startContainer, off: r.startOffset, items, i: 0 };
   const rc = r.getBoundingClientRect(), host = ROOT.getBoundingClientRect();
@@ -3461,8 +3479,8 @@ function edAutoPick(i) {
   if (!ed || !a.node.isConnected || !ed.contains(a.node) || a.off > a.node.nodeValue.length) { $('.dk-auto').hidden = true; AUTO = null; return; }
   const rr = document.createRange(); rr.setStart(a.node, a.off - a.q.length); rr.setEnd(a.node, a.off); rr.deleteContents();
   let el;
-  if (a.kind === 'wiki') { let p = it.id === '__new' ? null : pageById(it.id); if (!p) { const cur = pageById(UI.np); p = newPage({ title: uniqueTitle(it.label), parent: cur ? cur.parent : '' }); nSave(p); toastInfo(`Made a new page: <b>${esc(p.title)}</b>.`); setTimeout(paint, 0); /* (so it shows in the page list) */ } el = document.createElement('a'); el.className = 'wl'; el.setAttribute('data-page', p.id); el.textContent = p.title; }
-  else { el = document.createElement('span'); el.className = 'mn'; el.setAttribute('data-cid', it.id); el.textContent = it.label; }
+  if (a.kind === 'wiki') { let p = it.id === '__new' ? null : pageById(it.id); if (!p) { const cur = pageById(UI.np); p = newPage({ title: String(it.label).trim() || 'Untitled', parent: cur ? cur.parent : '' }); nSave(p); toastInfo(`Made a new page: <b>${esc(p.title)}</b>.`); setTimeout(paint, 0); /* (so it shows in the page list) */ } el = document.createElement('a'); el.className = 'wl'; el.setAttribute('data-page', p.id); el.textContent = p.title; }
+  else { el = document.createElement('span'); el.className = 'mn'; el.setAttribute(it.kind === 's' ? 'data-sid' : it.kind === 'l' ? 'data-lid' : 'data-cid', it.id); el.textContent = it.label; }
   el.setAttribute('contenteditable', 'false'); rr.insertNode(el); const sp = document.createTextNode(' '); el.after(sp); placeCaret(sp, true);
   $('.dk-auto').hidden = true; AUTO = null; ed.focus(); edSave(); setTimeout(() => { const b = $('.dk-back'); if (b && a.kind === 'wiki') { /* backlinks update on next open */ } }, 0);
 }
@@ -3478,6 +3496,19 @@ function showPreview(a) {
   const T = NTYPES[NKIND(p.type)], r = a.getBoundingClientRect();
   pop.innerHTML = `<header>${nIcon(p.type)}<b>${esc(p.title)}</b><small style="color:${T.c}">${esc(T.n)}</small></header>${T.props.length ? `<dl>${T.props.filter(([k, , kind]) => (p.props || {})[k] && kind !== 'stat').slice(0, 3).map(([k, lb, kind]) => `<dt>${lb}</dt><dd>${esc(kind === 'page' ? (pageById(p.props[k]) || {}).title || '' : p.props[k])}</dd>`).join('')}</dl>` : ''}<p>${esc(pageText(p).slice(0, 220))}${pageText(p).length > 220 ? '…' : ''}</p>`;
   pop.hidden = false; const w = Math.min(300, innerWidth - 24); pop.style.width = w + 'px'; pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px'; pop.style.top = (r.bottom + 8 > innerHeight - 200 ? r.top - 8 - pop.offsetHeight : r.bottom + 8) + 'px';
+}
+// What a mention is: a creature's line, an encounter's creatures, an item's details
+function mnItemInfo(e, full) { const it = e.item || {}, txt = String(it.summary || it.desc || it.notes || e.note || '').trim();
+  return `<p class="dk-hint">${esc([e.cat, e.rarity && cap(e.rarity), N(e.qty) > 1 ? '× ' + N(e.qty) : '', it.attune ? 'needs attunement' : ''].filter(Boolean).join(' · ') || 'Item')}</p>${txt ? `<p>${esc(full ? txt : txt.slice(0, 220) + (txt.length > 220 ? '…' : ''))}</p>` : ''}`; }
+function showMnPreview(a) {
+  const pop = $('.dk-pop'); if (!pop) return; let h = '';
+  if (a.dataset.sid) { const se = S.sessions.find(x => x.id === a.dataset.sid); if (!se) { pop.hidden = true; return; }
+    const L = [].concat(...se.groups.map(g => g.list)), cnt = new Map(); L.forEach(x => { const n = (instC(x) || {}).name || x.name; cnt.set(n, (cnt.get(n) || 0) + 1); });
+    h = `<header>${ICON.swords || ICON.sword}<b>${esc(se.title || 'Encounter')}</b><small>Encounter</small></header><p>${L.length ? [...cnt].slice(0, 8).map(([n, k]) => esc(k > 1 ? `${n} × ${k}` : n)).join(', ') + (cnt.size > 8 ? '…' : '') : 'No creatures yet.'}</p>`; }
+  else if (a.dataset.lid) { const e = lootById(a.dataset.lid); if (!e) { pop.hidden = true; return; } h = `<header>${ICON.gem || ICON.box || ICON.book}<b>${esc(e.name || 'Item')}</b><small>Loot</small></header>${mnItemInfo(e)}`; }
+  else { const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (!c) { pop.hidden = true; return; }
+    h = `<header>${ICON.book}<b>${esc(c.name)}</b><small>CR ${esc(crLabel(N(c.cr)))}</small></header><p>${esc([c.size, c.type].filter(Boolean).join(' ') || 'Creature')} · AC ${N(c.ac)} · ${N(c.hp) || hpFor(c)} HP</p>`; }
+  pop.innerHTML = h; const r = a.getBoundingClientRect(); pop.hidden = false; const w = Math.min(300, innerWidth - 24); pop.style.width = w + 'px'; pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px'; pop.style.top = (r.bottom + 8 > innerHeight - 160 ? r.top - 8 - pop.offsetHeight : r.bottom + 8) + 'px';
 }
 // ----- tree drag and drop -----
 let DRAG = null;
@@ -3498,8 +3529,10 @@ function movePage(id, parent, at) {
 
 // the divider between the page list and the page: drag it (or arrow keys); the width is remembered on this device
 const NRW0 = 290, nrClamp = w => Math.round(Math.max(180, Math.min(w, Math.min(640, innerWidth - 420))));
-const nrW = () => nrClamp(N(UI.nrw) || NRW0);
-function nrSet(w, keep) { const v = $('.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--nrw', w + 'px'); if (keep) { UI.nrw = w; saveUI(); } return w; }
+// The notes list's width is kept on this device (for every party and the Desk on its own), not per account or party
+const NRW_K = 'pg-desk-nrw', nrSaved = () => { try { return N(localStorage.getItem(NRW_K)); } catch (e) { return 0; } };
+const nrW = () => nrClamp(nrSaved() || N(UI.nrw) || NRW0);
+function nrSet(w, keep) { const v = $('.dk-notesv'); w = nrClamp(w); if (v) v.style.setProperty('--nrw', w + 'px'); if (keep) { UI.nrw = w; saveUI(); try { localStorage.setItem(NRW_K, String(w)); } catch (e) {} } return w; }
 function nrDrag(e) {
   const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (!sp || e.button > 0) return; e.preventDefault();
   const cx0 = e.clientX, w0 = nrW(); let w = w0; sp.classList.add('on'); document.body.style.cursor = 'col-resize'; ROOT.classList.add('dk-resizing');
@@ -3552,7 +3585,7 @@ function pinEditor(p, pin, isNew) {
   $$('.dk-sw').forEach(b => b.onclick = () => { color = b.dataset.sw; $$('.dk-sw').forEach(x => x.classList.toggle('on', x === b)); });
   $('#dk-pinOk').onclick = () => {
     let pid = $('#dk-pinP').value, label = $('#dk-pinL').value.trim();
-    if (pid === '__new' || pid === '__newmap') { const np = newPage({ title: uniqueTitle(label || (pid === '__newmap' ? 'New map' : 'New place')), type: pid === '__newmap' ? 'map' : 'location', parent: p.id }); nSave(np); pid = np.id; }
+    if (pid === '__new' || pid === '__newmap') { const np = newPage({ title: label ? String(label).trim() : uniqueTitle(pid === '__newmap' ? 'New map' : 'New place'), type: pid === '__newmap' ? 'map' : 'location', parent: p.id }); nSave(np); pid = np.id; }
     Object.assign(pin, { label, page: pid, color }); p.map.pins = p.map.pins || []; if (isNew) p.map.pins.push(pin); closeModal(true); nSave(p); paint();
   };
   const d = $('#dk-pinDel'); if (d) d.onclick = () => { p.map.pins = p.map.pins.filter(x => x.id !== pin.id); closeModal(true); nSave(p); paint(); };
@@ -3669,10 +3702,25 @@ function importPreview(plan, label) {
     ${plan.unresolved.length ? `<details><summary class="dk-hint">Links that don’t point to a page yet (they stay as links; clicking one makes the page)</summary><p class="dk-hint">${esc(plan.unresolved.slice(0, 40).join(', '))}${plan.unresolved.length > 40 ? '…' : ''}</p></details>` : ''}
     ${plan.missing.length ? `<details><summary class="dk-hint">Pictures that weren’t in the upload</summary><p class="dk-hint">${esc(plan.missing.slice(0, 30).join(', '))}</p></details>` : ''}
     ${plan.lk ? `<p class="dk-hint">Names, aliases, tags, icon colours, the page tree and its order come across exactly. ${plan.stats.maps ? 'Map pictures aren’t inside a .lk file — open each map page and upload its picture; the pins are already placed. ' : ''}${plan.stats.media ? 'Pictures in pages stay as links to LegendKeeper. ' : ''}</p>` : ''}
-    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages with a name you already use get a number added.</p>
+    <p class="dk-hint">Imports add pages — nothing you already have is changed. Pages keep their names, even ones you already use.</p>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-impGo">Import ${plural(n, 'page')}</button></div>`, { wide: true, focus: false });
   $('#dk-impGo').onclick = () => { if (IMPORTING) return; IMPORTING = true; $('#dk-impGo').disabled = true; $('#dk-impGo').textContent = 'Importing…'; $$('.dk-dxopts select, .dk-dxopts input, .dk-itree input, .dk-itree button').forEach(x => { x.disabled = true; });
     (plan.lk ? commitLk(plan) : commitImport(plan)).catch(e => { toast({ title: 'Import stopped', det: esc(e.message), cls: 'bad' }); closeModal(true); }).finally(() => { IMPORTING = false; }); };
+}
+// From a notes backup: its creatures (kept as they are when this desk already has the same one), its encounters (added
+// as new ones) and its items (added to Loot with their category). Returns old id -> new id maps for the mentions.
+async function notesRefsIn(d) {
+  const c = new Map(), s = new Map(), l = new Map(); let nc = 0, ns = 0, nl = 0;
+  Object.values(d.creatures && typeof d.creatures === 'object' ? d.creatures : {}).forEach(cr => { if (!cr || !cr.name || !Array.isArray(cr.ab) || !cr.id) return; const old = cr.id, have = S.creatures[old];
+    if (have && JSON.stringify(have) === JSON.stringify(cr)) { c.set(old, old); return; } const x = clone(cr); if (have || SRD[old] || !/^[a-z0-9:_-]{2,60}$/i.test(old)) x.id = 'c' + uid(); if (!x.src || x.src === 'SRD') x.src = 'Custom'; S.creatures[x.id] = x; c.set(old, x.id); nc++; });
+  (Array.isArray(d.encounters) ? d.encounters : []).forEach(se => { if (!se || !se.id || !Array.isArray(se.groups)) return; const x = clone(se); x.id = 's' + uid(); x.made = Date.now(); delete x.ord;
+    x.groups = x.groups.filter(Boolean).map(g => Object.assign({}, g, { id: 'g' + uid(), list: (g.list || []).filter(z => z && z.cid).map(z => Object.assign({}, z, { iid: 'i' + uid(), cid: c.get(z.cid) || z.cid, tg: '' })).filter(z => getC(z.cid)) }));
+    if (!x.groups.length) x.groups.push({ id: 'g' + uid(), name: 'Group 1', notes: '', list: [] }); sessTop(x); S.sessions.unshift(x); s.set(se.id, x.id); ns++; });
+  if (nc || ns) save();
+  const its = Array.isArray(d.items) ? d.items : []; if (its.length && BASE) { if (LOOT.list == null) await lootLoad();
+    for (const it of its) { if (!it || !it.id || !it.name) continue; try { const e = await lootAdd({ kind: 'item', name: String(it.name).slice(0, 120), qty: Math.max(1, N(it.qty) || 1), item: it.item && typeof it.item === 'object' ? it.item : null, rarity: String(it.rarity || ''), cat: String(it.cat || '') || (it.item ? lootCatOf(it.item) : '') }); l.set(it.id, e.id); nl++; } catch (x) { console.warn('loot import', x); } } }
+  if (nc || ns || nl) toastInfo(`Also brought in ${[nc && plural(nc, 'creature'), ns && plural(ns, 'encounter'), nl && plural(nl, 'loot item')].filter(Boolean).join(', ')} that the notes mention.`);
+  return { c, s, l };
 }
 let IMPORTING = false;
 async function commitImport(plan) {
@@ -3681,16 +3729,18 @@ async function commitImport(plan) {
   if (plan.backup) {
     const d = plan.backup; for (const [id, data] of Object.entries(d.images || {})) { if (!/^i[a-z0-9]{4,24}$/.test(id) || !/^data:image\//.test(data)) continue; IMGC[id] = data; if (IBASE) await IBASE.doc(id).set({ savedAt: Date.now(), data, w: 0, h: 0 }); }
     const safeMap = m => m && typeof m === 'object' ? { img: /^i[a-z0-9]{4,24}$/.test(m.img || '') ? m.img : '', w: Math.max(0, N(m.w)), h: Math.max(0, N(m.h)), pins: (Array.isArray(m.pins) ? m.pins : []).slice(0, 500).map(x => ({ id: 'n' + uid(), x: Math.max(0, Math.min(1, N(x && x.x))), y: Math.max(0, Math.min(1, N(x && x.y))), label: String((x && x.label) || '').slice(0, 120), page: String((x && x.page) || ''), color: /^#[0-9a-f]{3,8}$/i.test((x && x.color) || '') ? x.color : '' })) } : undefined;
-    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: uniqueTitle(String(p.title || 'Untitled').slice(0, 120)), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
+    const ref = await notesRefsIn(d);
+    (d.pages || []).forEach(p => { if (!p || !p.id) return; const np = newPage(Object.assign({}, p, { title: String(p.title || 'Untitled').slice(0, 120), type: NTYPES[p.type] ? p.type : 'blank', html: clean(p.html), map: safeMap(p.map), tags: (Array.isArray(p.tags) ? p.tags : []).map(String).slice(0, 30), aliases: (Array.isArray(p.aliases) ? p.aliases : []).map(String).slice(0, 10) })); if (!np.map) delete np.map; idOf.set(p.id, np.id); made.push(np); });
     // links, pins and page fields that pointed at a restored page now point at its copy
-    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`);
+    made.forEach(np => { if (np.parent) np.parent = idOf.get(np.parent) || ''; np.html = np.html.replace(/data-page="(p[a-z0-9]+)"/g, (m, id) => `data-page="${idOf.get(id) || id}"`)
+        .replace(/data-cid="([^"]+)"/g, (m, id) => `data-cid="${ref.c.get(id) || id}"`).replace(/data-sid="([^"]+)"/g, (m, id) => `data-sid="${ref.s.get(id) || id}"`).replace(/data-lid="([^"]+)"/g, (m, id) => `data-lid="${ref.l.get(id) || id}"`);
       if (np.map) np.map.pins.forEach(x => { if (idOf.has(x.page)) x.page = idOf.get(x.page); });
       ((NTYPES[np.type] || {}).props || []).forEach(([k, , kind]) => { if (kind === 'page' && np.props && idOf.has(np.props[k])) np.props[k] = idOf.get(np.props[k]); }); });
   } else {
     // create pages parents-first so every child knows its parent's id
     const order = []; const visit = k => plan.pages.filter(p => (p.parentKey || '') === k).forEach(p => { order.push(p); visit(p.key); }); visit(''); if (plan.pages.some(p => p.key === plan.rootKey)) { /* root included */ } else plan.pages.forEach(p => { if (!order.includes(p)) order.push(p); });
     let i = 0;
-    for (const p of order) { i++; const np = newPage({ title: uniqueTitle(p.title || 'Untitled'), type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
+    for (const p of order) { i++; const np = newPage({ title: p.title || 'Untitled', type: p.type || 'blank', parent: idOf.get(p.parentKey) || '', order: i, tags: p.tags || [], props: p.props || {}, aliases: p.aliases || [], html: '<p></p>' }); idOf.set(p.key, np.id); p._id = np.id; made.push(np); }
     const titleMap = new Map(), put = (k, id) => { if (k && !titleMap.has(k)) titleMap.set(k, id); };
     order.filter(p => !(p.folder && !htmlText(p.html || '').trim())).forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => put(p.title.toLowerCase(), p._id)); order.forEach(p => (p.aliases || []).forEach(a => put(a.toLowerCase(), p._id)));
     let done = 0; const total = plan.found; const stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… pictures ${done}/${total}`; };
@@ -3731,9 +3781,20 @@ function openImport() {
     <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { focus: false });
   $$('.dk-impopt').forEach(b => b.onclick = () => { const f = $(b.dataset.imp === 'dir' ? '.dk-ndirf' : '.dk-nimpf'); f.click(); });
 }
+// The encounters, your own creatures and the loot items that notes mention go into a notes backup with them, so the
+// mentions still work when the backup is brought into another desk (items land in Loot, in their category).
+async function notesRefs(pages) {
+  const html = pages.map(p => String(p.html || '')).join(' '), ids = re => [...new Set([...html.matchAll(re)].map(m => m[1]))];
+  const encounters = ids(/data-sid="([^"]+)"/g).map(id => S.sessions.find(x => x.id === id)).filter(Boolean).map(clone);
+  const cids = new Set(ids(/data-cid="([^"]+)"/g)); encounters.forEach(se => se.groups.forEach(g => g.list.forEach(x => cids.add(x.cid))));
+  const creatures = {}; cids.forEach(id => { if (S.creatures[id]) creatures[id] = clone(S.creatures[id]); });
+  const lids = ids(/data-lid="([^"]+)"/g); if (lids.length && LOOT.list == null && BASE) await lootLoad();
+  const items = lids.map(id => lootById(id)).filter(e => e && e.kind === 'item').map(e => ({ id: e.id, name: e.name, qty: N(e.qty) || 1, cat: e.cat || '', rarity: e.rarity || '', item: e.item || null }));
+  return { creatures, encounters, items };
+}
 async function exportNotes(kind) {
   if (kind === 'json') { const images = {}; for (const p of pagesList()) for (const m of String(p.html).matchAll(/data-img="(i[a-z0-9]+)"/g)) images[m[1]] = await getImg(m[1]); for (const p of pagesList()) if (p.map && p.map.img) images[p.map.img] = await getImg(p.map.img);
-    return download('dm-desk-notes-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'dm-desk-notes', v: 1, pages: pagesList(), images })); }
+    return download('dm-desk-notes-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(Object.assign({ app: 'dm-desk-notes', v: 1, pages: pagesList(), images }, await notesRefs(pagesList())))); }
   await loadScript(LIBS.zip); const zip = new window.JSZip(), used = new Set();
   const fname = (dir, t) => { let f = (t || 'Untitled').replace(/[\\/:*?"<>|#^[\]]/g, '-').slice(0, 80), k = 2, n = f; while (used.has(dir + n)) n = f + ' ' + k++; used.add(dir + n); return n; };
   const walk = async (pid, dir) => { for (const p of kids(pid)) { const n = fname(dir, p.title); const fm = ['---', `title: "${p.title.replace(/\n/g, ' ')}"`, `type: ${p.type}`].concat(p.tags && p.tags.length ? [`tags: [${p.tags.join(', ')}]`] : [], (p.aliases || []).length ? [`aliases: [${p.aliases.join(', ')}]`] : [], Object.entries(p.props || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${String(v).replace(/\n/g, ' ')}`), ['---', '']).join('\n');
@@ -3868,15 +3929,14 @@ function planLk(root, label) {
   return { lk: true, pages, rootKey: null, images: new Map(), imgByBase: new Map(), unresolved: [...ctx.unresolved], missing: [], found: 0, stats: { maps, pins: pins.length, hiddenDocs, props, media: ctx.media, cals: (root.calendars || []).length }, label };
 }
 async function commitLk(plan) {
-  const idOf = new Map(), made = [], before = new Set(pagesList().map(p => p.title.toLowerCase()));
-  const uniq = t => { let s = t, n = 2; while (before.has(s.toLowerCase())) s = `${t} (${n++})`; return s; };
+  const idOf = new Map(), made = [];
   const topBase = Math.max(0, ...kids('').map(p => N(p.order))) + 1;
   let n = 0; const total = plan.pages.length, stamp = () => { const b = $('#dk-impGo'); if (b) b.textContent = `Importing… ${n}/${total}`; };
   // pages arrive parents-first and already in sibling order
   const ranks = new Map();
   for (const p of plan.pages) {
     const parent = p.parentKey ? idOf.get(p.parentKey) || '' : ''; const k = parent || '__top'; const r = (ranks.get(k) || 0) + 1; ranks.set(k, r);
-    const np = newPage({ title: uniq(p.title), type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
+    const np = newPage({ title: p.title, type: p.type || 'blank', parent, order: parent ? r : topBase + r, tags: p.tags || [], aliases: p.aliases || [], props: p.props || {}, html: '<p></p>' });
     if (p.xprops && p.xprops.length) np.xprops = p.xprops; if (p.color) np.color = p.color; if (p.lkid) np.lk = { id: p.lkid, pos: p.lkpos };
     if (p.map) np.map = { pins: p.map.pins, w: 0, h: 0, img: '', lkBounds: p.map.bounds };
     idOf.set(p.key, np.id); made.push(np); n++; if (n % 25 === 0) { stamp(); await new Promise(r2 => setTimeout(r2, 0)); }
@@ -3884,7 +3944,7 @@ async function commitLk(plan) {
   const byLk = new Map(plan.pages.filter(p => p.lkid).map(p => [p.lkid, idOf.get(p.key)]));
   for (const p of plan.pages) {
     const np = pageById(idOf.get(p.key)); let h = p.html.replace(/<a class="wl" data-lkid="([^"]+)">/g, (m, id) => byLk.get(id) ? `<a class="wl" data-page="${byLk.get(id)}">` : '<a class="wl">');
-    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const x = pageByTitle(t.replace(/&amp;/g, '&')); return x ? `<a class="wl" data-page="${x.id}">` : m; });
+    h = h.replace(/<a class="wl" data-title="([^"]+)">/g, (m, t) => { const q = t.replace(/&amp;/g, '&').trim().toLowerCase(), x = nearest(made.filter(o => o.title.toLowerCase() === q), np.id) || pageByTitle(q, np.id); return x ? `<a class="wl" data-page="${x.id}">` : m; });
     np.html = clean(h) || '<p></p>';
     if (np.map) np.map.pins.forEach(pin => { if (pin.lkuri && byLk.get(pin.lkuri)) pin.page = byLk.get(pin.lkuri); delete pin.lkuri; });
   }
@@ -4112,7 +4172,11 @@ function onNotesClick(e) {
   if (UI.tab !== 'notes') return false;
   const pin = e.target.closest('.dk-pin'); if (pin) { const p = pageById(UI.np), x = p && p.map && (p.map.pins || []).find(z => z.id === pin.dataset.pin); if (x) pinPop(p, x, pin); return true; }
   const a = e.target.closest('a.wl, .dk-ed span.mn, .dk-ed a[href]'); if (a && ROOT.contains(a)) {
-    if (a.classList.contains('mn')) { const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) { e.preventDefault(); openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); } return true; }
+    if (a.classList.contains('mn')) { e.preventDefault();
+      if (a.dataset.sid) { const se = S.sessions.find(x => x.id === a.dataset.sid); if (!se) { toastInfo('That encounter isn’t on this desk any more.'); return true; } edSave(true); UI.tab = 'sessions'; UI.session = se.id; UI.sel = ''; UI.open[se.id] = true; paint(); return true; }
+      if (a.dataset.lid) { const it = lootById(a.dataset.lid); if (!it) { toastInfo(LOOT.list == null ? 'Loading your loot — try again in a moment.' : 'That item isn’t in your loot any more.'); if (LOOT.list == null) lootLoad(); return true; }
+        openModal(`<h2>${esc(it.name || 'Item')}</h2>${mnItemInfo(it, true)}<div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-act="mnloot">Open in Loot</button></div>`, { focus: false }); return true; }
+      const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); return true; }
     if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
@@ -4130,8 +4194,7 @@ function onNotesChange(el) {
   if (el.id === 'dk-ntag') { UI.nf = el.value ? 'tag' : 'all'; UI.ntag = el.value; saveUI(); paint(); return true; }
   if (!p) return false;
   if (el.dataset.nt === 'title') { let v = el.value.replace(/\s+/g, ' ').trim() || 'Untitled';
-    // two pages with one name would make links to that name land on either: the new name gets a number, and says so
-    if (v.toLowerCase() !== p.title.toLowerCase() && pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === v.toLowerCase())) { const want = v; let n = 2; while (pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === v.toLowerCase())) v = `${want} (${n++})`; toastInfo(`There’s already a page called <b>${esc(want)}</b>, so this one is <b>${esc(v)}</b>.`); }
+    // (another page can have this name too: links made by picking a page point at that page itself)
     if (v !== p.title) { const old = p.title; p.title = v; nSave(p); retitleLinks(p, old); } el.value = p.title; paintAfterPress(); return true; }
   if (el.dataset.npx != null && p && Array.isArray(p.xprops) && p.xprops[N(el.dataset.npx)]) { p.xprops[N(el.dataset.npx)].v = String(el.value).slice(0, 2000); nSave(p); return true; }
   if (el.dataset.np) { p.props = p.props || {}; p.props[el.dataset.np] = String(el.value).slice(0, 200); nSave(p); paintAfterPress(); return true; }
@@ -4193,13 +4256,13 @@ function onNotesKey(e) {
   return false;
 }
 function onNotesOver(e) {
-  if (UI.tab !== 'notes') return; const a = e.target.closest && e.target.closest('a.wl'); const pop = $('.dk-pop'); if (!pop) return;
-  if (a && ROOT.contains(a)) { clearTimeout(onNotesOver.t); onNotesOver.t = setTimeout(() => showPreview(a), 280); } else if (!e.target.closest('.dk-pop')) { clearTimeout(onNotesOver.t); pop.hidden = true; }
+  if (UI.tab !== 'notes') return; const a = e.target.closest && e.target.closest('a.wl, .dk-ed span.mn'); const pop = $('.dk-pop'); if (!pop) return;
+  if (a && ROOT.contains(a)) { clearTimeout(onNotesOver.t); onNotesOver.t = setTimeout(() => a.classList.contains('mn') ? showMnPreview(a) : showPreview(a), 280); } else if (!e.target.closest('.dk-pop')) { clearTimeout(onNotesOver.t); pop.hidden = true; }
 }
 // ----- links to the rest of the desk -----
 function npcToNotes(n, stat) {
   const parent = (pagesList().find(p => /^(characters|npcs|people)$/i.test(p.title) && !p.parent) || {}).id || '';
-  const p = newPage({ type: 'npc', title: uniqueTitle(n.name || 'Someone'), parent, props: { race: n.race || '', role: n.occupation || '', status: 'Alive', stat: stat || '' }, tags: ['npc'],
+  const p = newPage({ type: 'npc', title: n.name ? String(n.name) : uniqueTitle('Someone'), parent, props: { race: n.race || '', role: n.occupation || '', status: 'Alive', stat: stat || '' }, tags: ['npc'],
     html: clean(`<p><em>${esc([n.age, n.occupation].filter(Boolean).join(', '))}</em></p><h2>Appearance</h2><p>${esc(n.look || '')}</p><h2>Personality</h2><p>${esc(n.personality || '')}</p><p>${esc(n.voice || '')}</p><h2>Wants</h2><p>${esc(n.want || '')}</p>${n.hook ? `<h2>Hook</h2><p>${esc(n.hook)}</p>` : ''}${n.secret ? `<div class="secret"><p>${esc(n.secret)}</p></div>` : ''}`) });
   nSave(p); return p;
 }
@@ -4209,9 +4272,11 @@ function planPagesText(s) { const ids = (planOf(s).pages || []).filter(id => pag
 // by hand keeps them), and links that only knew it by the old name are tied to the page itself.
 function retitleLinks(p, old) {
   const lo = String(old).trim().toLowerCase(); if (!lo) return;
+  // (links written as just the old name stay put when another page still has that name)
+  const still = pagesList().some(x => x.id !== p.id && x.title.toLowerCase() === lo);
   pagesList().forEach(o => { if (o.id === p.id) return; const h = String(o.html || ''); if (!h.includes(`data-page="${p.id}"`) && !h.toLowerCase().includes('data-title=')) return;
     const d = new DOMParser().parseFromString('<body>' + h + '</body>', 'text/html'); let ch = false;
-    d.body.querySelectorAll('a.wl').forEach(a => { const mine = a.dataset.page === p.id, byName = !a.dataset.page && String(a.dataset.title || '').trim().toLowerCase() === lo; if (!mine && !byName) return;
+    d.body.querySelectorAll('a.wl').forEach(a => { const mine = a.dataset.page === p.id, byName = !still && !a.dataset.page && String(a.dataset.title || '').trim().toLowerCase() === lo; if (!mine && !byName) return;
       if (byName) { a.setAttribute('data-page', p.id); ch = true; } if (a.hasAttribute('data-title')) { a.setAttribute('data-title', p.title); ch = true; }
       if (a.textContent.trim().toLowerCase() === lo) { a.textContent = p.title; ch = true; } });
     if (ch) { o.html = d.body.innerHTML; nSave(o); } });
@@ -5057,31 +5122,38 @@ async function onLootAct(act, b) {
   }
 }
 // ==== ITEMPARSE END ====
-// Reordering encounters: hold the ⠿ grip and drag, the same as reordering characters in the lobby. The row keeps its place
-// (invisible) while a copy follows your finger; the others slide out of the way; letting go drops it there.
+// Reordering encounters: hold the ⠿ grip and drag, the same as reordering characters in the lobby. The row itself
+// lifts and follows your pointer (an open encounter folds up while you carry it), the others slide out of the way, and
+// letting go drops it there — opening it back up if it was open.
 (() => { let RD = null;
   const rowsOf = l => [...l.querySelectorAll(':scope > .dk-ts')];
   const slide = (rows, mutate) => { const before = new Map(rows.map(x => [x, x.getBoundingClientRect().top])); mutate();
     rows.forEach(x => { const dy = before.get(x) - x.getBoundingClientRect().top; if (!dy) return; x.style.transition = 'none'; x.style.transform = `translateY(${dy}px)`; requestAnimationFrame(() => { x.style.transition = 'transform .18s ease'; x.style.transform = ''; }); }); };
+  const natTop = r => r.getBoundingClientRect().top - (RD ? RD.t : 0); // where the row sits without the drag offset
   document.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.dk-tsgrip'); if (!g || e.button > 0) return; const r = g.closest('.dk-ts'), list = r && r.parentElement; if (!list) return; e.preventDefault();
-    const b = r.getBoundingClientRect(), gh = r.cloneNode(true); gh.classList.add('dk-tsghost'); gh.removeAttribute('data-sid');
-    Object.assign(gh.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', margin: 0, zIndex: 80, pointerEvents: 'none' });
-    (list.closest('.dk-rail') || list.parentElement).appendChild(gh); // (inside the panel, so it keeps the row's look) r.classList.add('dk-tshold'); document.body.classList.add('dk-tsdragging');
-    RD = { r, gh, list, dy: e.clientY - b.top, y: e.clientY, raf: 0 }; try { g.setPointerCapture(e.pointerId); } catch (x) {} });
-  const step = () => { const d = RD; if (!d) return; d.raf = 0; const lr = d.list.getBoundingClientRect(), h = d.gh.offsetHeight;
-    d.gh.style.top = Math.max(lr.top, Math.min(lr.bottom - h, d.y - d.dy)) + 'px';
-    const rows = rowsOf(d.list), peers = rows.filter(x => x !== d.r), mid = d.y - d.dy + h / 2, tgt = peers.find(x => { const bb = x.getBoundingClientRect(); return mid < bb.top + bb.height / 2; }), last = peers[peers.length - 1];
-    if (last && (tgt ? d.r.nextElementSibling !== tgt : last.nextElementSibling !== d.r)) slide(peers, () => tgt ? tgt.before(d.r) : last.after(d.r));
+    const kids = r.querySelector(':scope > .dk-tkids'), y0 = r.getBoundingClientRect().top;
+    // fold an open encounter while it's carried (the rows under it close the gap)
+    if (kids) slide(rowsOf(list).filter(x => x !== r), () => { kids.style.display = 'none'; });
+    r.classList.add('dk-tslift'); document.body.classList.add('dk-tsdragging');
+    RD = { r, list, kids, dy: e.clientY - y0, y: e.clientY, t: 0, raf: 0 }; RD.t = 0; try { g.setPointerCapture(e.pointerId); } catch (x) {} });
+  const place = () => { const d = RD, lr = d.list.getBoundingClientRect(), h = d.r.offsetHeight, want = Math.max(lr.top, Math.min(lr.bottom - h, d.y - d.dy)); d.t = 0; d.r.style.transform = ''; d.t = want - d.r.getBoundingClientRect().top; d.r.style.transform = `translateY(${d.t}px)`; return want; };
+  const step = () => { const d = RD; if (!d) return; d.raf = 0; const want = place(), h = d.r.offsetHeight;
+    const peers = rowsOf(d.list).filter(x => x !== d.r), mid = want + h / 2, tgt = peers.find(x => { const bb = x.getBoundingClientRect(); return mid < bb.top + bb.height / 2; }), last = peers[peers.length - 1];
+    if (last && (tgt ? d.r.nextElementSibling !== tgt : last.nextElementSibling !== d.r)) { slide(peers, () => tgt ? tgt.before(d.r) : last.after(d.r)); place(); }
     // near the list's top or bottom edge it scrolls along
-    const edge = 44; if (d.y < lr.top + edge && d.list.scrollTop > 0) { d.list.scrollTop -= 8; d.raf = requestAnimationFrame(step); } else if (d.y > lr.bottom - edge && d.list.scrollTop + d.list.clientHeight < d.list.scrollHeight) { d.list.scrollTop += 8; d.raf = requestAnimationFrame(step); } };
+    const lr = d.list.getBoundingClientRect(), edge = 44;
+    if (d.y < lr.top + edge && d.list.scrollTop > 0) { d.list.scrollTop -= 8; d.raf = requestAnimationFrame(step); } else if (d.y > lr.bottom - edge && d.list.scrollTop + d.list.clientHeight < d.list.scrollHeight) { d.list.scrollTop += 8; d.raf = requestAnimationFrame(step); } };
   document.addEventListener('pointermove', e => { if (!RD) return; e.preventDefault(); RD.y = e.clientY; if (!RD.raf) RD.raf = requestAnimationFrame(step); }, { passive: false });
-  const end = () => { if (!RD) return; const d = RD; RD = null; if (d.raf) cancelAnimationFrame(d.raf); const pb = d.r.getBoundingClientRect();
-    d.gh.style.transition = 'top .16s ease'; d.gh.style.top = pb.top + 'px';
-    setTimeout(() => { d.gh.remove(); d.r.classList.remove('dk-tshold'); document.body.classList.remove('dk-tsdragging');
+  const end = () => { if (!RD) return; const d = RD; RD = null; if (d.raf) cancelAnimationFrame(d.raf);
+    d.r.style.transition = 'transform .16s ease'; d.r.style.transform = '';
+    setTimeout(() => { d.r.style.transition = ''; d.r.classList.remove('dk-tslift'); document.body.classList.remove('dk-tsdragging');
       const ids = rowsOf(d.list).map(x => x.dataset.sid), at = new Map(ids.map((id, i) => [id, i]));
-      if (ids.join() === S.sessions.map(s => s.id).join()) return;
+      const moved = ids.join() !== S.sessions.map(s => s.id).join();
+      // unfold it again if it was open
+      if (d.kids) slide(rowsOf(d.list).filter(x => x !== d.r), () => { d.kids.style.display = ''; });
+      if (!moved) return;
       S.sessions.sort((a, b) => (at.has(a.id) ? at.get(a.id) : 1e9) - (at.has(b.id) ? at.get(b.id) : 1e9)); S.sessions.forEach((s, i) => { s.ord = i; });
-      save(); paint(); }, 170); };
+      setTimeout(() => { save(); paint(); }, 200); }, 170); };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end); })();
 ;// ---------- Homebrew item builder (the DM's Desk) ----------
 // The same window as the character sheet's homebrew builder (Add an item → Homebrew): a few big choices, and an
