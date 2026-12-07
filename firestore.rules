@@ -342,16 +342,20 @@ service cloud.firestore {
     match /config/quiet {
       allow get, create, update, delete: if admin();
     }
-    // Tickets (bugs, feature requests, feedback). Anyone signed in can send one as themselves; they read their own, follow its
-    // status and history, answer a "possibly fixed", and reply in its thread. Admins read and change everything.
-    // A new ticket takes the next number (config/bugseq) and is stored as bugs/AT-<number>; tickets sent before numbers
-    // existed keep their old id and are given a number by an admin.
+    // Tickets (bugs, feature requests, feedback, help). Anyone signed in can send one as themselves; they read their own,
+    // follow its status and history, answer a "possibly fixed", and reply in its thread. Admins read and change everything.
+    // Each type keeps its own numbers (BUG-1, FEAT-1, FDBK-1, HELP-1) in config/bugseq; a new ticket takes the next one
+    // for its type and is stored as bugs/<KEY>. Tickets sent before numbers existed keep their old id and an admin numbers them.
+    function tkPfx(t) { return t == 'bug' ? 'BUG' : t == 'feature' ? 'FEAT' : t == 'feedback' ? 'FDBK' : 'HELP'; }
+    // (a step moves exactly one type's number on by one, to the ticket being sent in the same write)
+    function tkSeqStep(t, before) { return request.resource.data.get(t, 0) == before + 1
+      && existsAfter(/databases/$(db)/documents/bugs/$(tkPfx(t) + '-' + string(request.resource.data.get(t, 0)))); }
+    function tkSeqOne(t, old) { return request.resource.data.diff(old).affectedKeys().hasOnly([t]) && tkSeqStep(t, old.get(t, 0)); }
+    function tkSeqAny(old) { return tkSeqOne('bug', old) || tkSeqOne('feature', old) || tkSeqOne('feedback', old) || tkSeqOne('help', old); }
     match /config/bugseq {
       allow get: if signedIn();
-      allow create: if admin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1
-        && existsAfter(/databases/$(db)/documents/bugs/AT-1));
-      allow update: if admin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1
-        && existsAfter(/databases/$(db)/documents/bugs/$('AT-' + string(request.resource.data.n))));
+      allow create: if admin() || (signedIn() && request.resource.data.keys().hasOnly(['bug', 'feature', 'feedback', 'help']) && request.resource.data.keys().size() == 1 && tkSeqAny({}));
+      allow update: if admin() || (signedIn() && tkSeqAny(resource.data));
     }
     match /bugs/{b} {
       function ticketOK(d) {
@@ -368,8 +372,8 @@ service cloud.firestore {
         (request.resource.data.status == 'open' && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files']))
         // (a numbered ticket: its id matches its number, which is the one config/bugseq just moved to)
         || (request.resource.data.status == 'todo' && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files', 'num', 'type', 'rAt'])
-          && request.resource.data.type in ['bug', 'feature', 'feedback'] && request.resource.data.num is int
-          && b == 'AT-' + string(request.resource.data.num) && getAfter(/databases/$(db)/documents/config/bugseq).data.n == request.resource.data.num
+          && request.resource.data.type in ['bug', 'feature', 'feedback', 'help'] && request.resource.data.num is int
+          && b == tkPfx(request.resource.data.type) + '-' + string(request.resource.data.num) && getAfter(/databases/$(db)/documents/config/bugseq).data.get(request.resource.data.type, 0) == request.resource.data.num
           && request.resource.data.get('rAt', 0) is number));
       allow read: if admin() || (signedIn() && resource.data.by == me());
       // (the person who sent it can mark it seen, answer a "possibly fixed", and note when they last wrote in its thread)
