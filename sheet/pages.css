@@ -3981,7 +3981,7 @@ html.mobile .pg-tbody, html.mobile .pg-myl ul { max-height: 62vh; }
 .tq-row.new td { background: rgba(201,150,43,.06); }
 @media (hover: hover) { .tq-row:hover td { background: rgba(127,127,127,.07); } }
 .tq-t td.tq-k { width: 1%; }
-.adm-body .tq-t td { vertical-align: top; }
+.adm-body .tq-t td { vertical-align: middle; }
 .adm-body .tq-t td.bg-txt { white-space: normal; min-width: 220px; overflow-wrap: anywhere; }
 .adm-body .tq-t .adm-who small { display: block; font-size: .76rem; color: var(--adm-dim); }
 .tq-warn { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(224,176,74,.45); background: rgba(224,176,74,.1); font-size: .86rem; line-height: 1.45; }
