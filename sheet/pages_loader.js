@@ -743,11 +743,12 @@ window.pgCrop = pgCrop;
 // A note in the bottom-right corner, on any page (a bug report sent, or one of yours fixed). Tap it to dismiss.
 // Tickets (bug reports, feature requests, feedback): what the Bugs window and the admin page share
 const PGT = window.PGT = (() => { const ic = d => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const T = { ST: { todo: 'To do', progress: 'In progress', maybe: 'Possibly fixed', done: 'Done', wont: 'Won’t do' }, TY: { bug: 'Bug', feature: 'Feature request', feedback: 'Feedback' },
-    ICON: { bug: ic('<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M8 11H4M20 11h-4M8 16H4M20 16h-4M9 6 7 3M15 6l2-3"/>'), feature: ic('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1.1 1.3 1.1 2.2h5c0-.9.5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>'), feedback: ic('<path d="M4 5h16v11H9l-5 4z"/>') } };
+  const T = { ST: { todo: 'To do', progress: 'In progress', maybe: 'Possibly fixed', done: 'Done', wont: 'Won’t do' }, TY: { bug: 'Bug', feature: 'Feature request', feedback: 'Feedback', help: 'Help' }, PFX: { bug: 'BUG', feature: 'FEAT', feedback: 'FDBK', help: 'HELP' },
+    ICON: { bug: ic('<rect x="8" y="6" width="8" height="14" rx="4"/><path d="M12 20v-9M8 11H4M20 11h-4M8 16H4M20 16h-4M9 6 7 3M15 6l2-3"/>'), feature: ic('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1.1 1.3 1.1 2.2h5c0-.9.5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>'), feedback: ic('<path d="M4 5h16v11H9l-5 4z"/>'), help: ic('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2.3-2.4 3.8M12 17h.01"/>') } };
   T.st = b => ({ open: 'todo', fixed: 'done', declined: 'wont' })[b && b.status] || (b && T.ST[b.status] ? b.status : 'todo');
   T.ty = b => b && T.TY[b.type] ? b.type : 'bug';
-  T.key = b => b && b.num ? 'AT-' + b.num : '';
+  // (each type has its own numbers: BUG-12, FEAT-3, FDBK-1, HELP-7)
+  T.key = b => b && b.num ? T.PFX[T.ty(b)] + '-' + b.num : '';
   T.closed = b => /^(done|wont)$/.test(T.st(b));
   T.day = (t, time) => { if (!t) return ''; const d = new Date(Number(t)), y = d.getFullYear() !== new Date().getFullYear(); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: y ? 'numeric' : undefined }) + (time ? ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''); };
   return T; })();
@@ -1281,11 +1282,11 @@ function wireDie(root) {
     const d = await readURL(f); return { name, type: String(f.type || 'application/octet-stream').slice(0, 100), size: f.size, data: d, w: 0, h: 0 }; };
   const shotName = (f, i, n) => { const t = new Date(), p2 = x => String(x).padStart(2, '0'); return /^image\//.test(f.type) && (!f.name || /^image\.\w+$/i.test(f.name)) ? new File([f], `Screenshot ${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} ${p2(t.getHours())}.${p2(t.getMinutes())}.${p2(t.getSeconds())}${n > 1 ? ' (' + (i + 1) + ')' : ''}.png`, { type: f.type }) : f; };
   const clipFiles = cd => { let fs1 = [...(cd.files || [])]; if (!fs1.length) fs1 = [...(cd.items || [])].filter(it => it.kind === 'file').map(it => it.getAsFile()).filter(Boolean); return fs1; };
-  // A new ticket takes the next number (AT-1, AT-2, …). If the database can't hand one out (its rules not published
-  // yet), the ticket is sent without one and an admin's page numbers it.
-  const bugCreate = async d => {
-    try { let ref = null; await fs.runTransaction(async tx => { const s = await tx.get(bugSeq), n = (s.exists ? Number(s.data().n) || 0 : 0) + 1; ref = bugsCol.doc('AT-' + n);
-        tx.set(bugSeq, { n }); tx.set(ref, Object.assign({}, d, { status: 'todo', num: n, rAt: d.at })); }); return ref; }
+  // A new ticket takes the next number for its type (BUG-1, BUG-2…, FEAT-1…). If the database can't hand one out (its
+  // rules not published yet), the ticket is sent without one and an admin's page numbers it.
+  const bugCreate = async d => { const ty = PGT.ty(d);
+    try { let ref = null; await fs.runTransaction(async tx => { const s = await tx.get(bugSeq), n = (s.exists ? Number(s.data()[ty]) || 0 : 0) + 1; ref = bugsCol.doc(PGT.PFX[ty] + '-' + n);
+        tx.set(bugSeq, { [ty]: n }, { merge: true }); tx.set(ref, Object.assign({}, d, { type: ty, status: 'todo', num: n, rAt: d.at })); }); return ref; }
     catch (x) { const o = Object.assign({}, d, { status: 'open' }); delete o.type; return bugsCol.add(o); } };
   // Your tickets: kept live. Each shows its status and history; a note comes when its status changes, someone replies,
   // or a possible fix asks whether it works now.
@@ -1322,7 +1323,7 @@ function wireDie(root) {
       <button type="button" class="pg-bug-mine"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="pg-bmt">Your tickets</span><b class="pg-mybn" hidden></b><svg class="pg-bmc" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       <div class="pg-myview" hidden><button type="button" class="pg-bug-back" data-go="form">${arrow('m15 6-6 6 6 6')}New ticket</button><div class="pg-myl"></div></div>
       <div class="pg-tview" hidden><button type="button" class="pg-bug-back" data-go="list">${arrow('m15 6-6 6 6 6')}All your tickets</button><div class="pg-tbody"></div></div>
-      <div class="pg-bug-form"><div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
+      <div class="pg-bug-form"><div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
       <p class="pg-bintro">Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it, and you can follow it under Your tickets.</p>
       <label class="pg-bug-l">Summary<input class="pg-bug-s" maxlength="120" placeholder="e.g. Spell slots don’t come back" autocomplete="off"></label>
       <label class="pg-bug-l">Details<textarea class="pg-bug-d" rows="6" placeholder="What you did, what you expected, and what happened instead."></textarea></label>
@@ -1333,7 +1334,7 @@ function wireDie(root) {
       <div class="pg-out-row"><button class="pg-out-no">Cancel</button><button class="pg-out-yes" disabled>Send</button></div></div></div>`;
     let evOff = null; const close = () => { if (evOff) evOff(); BW = null; m.remove(); document.removeEventListener('keydown', key); }, key = e => { if (e.key === 'Escape') close(); };
     const sm = m.querySelector('.pg-bug-s'), ds = m.querySelector('.pg-bug-d'), ok = m.querySelector('.pg-out-yes'); let TYPE = 'bug';
-    const PH = { bug: ['e.g. Spell slots don’t come back', 'What you did, what you expected, and what happened instead.'], feature: ['e.g. Add a map tool', 'What you’d like, and what it would help you do.'], feedback: ['e.g. The new notes are great', 'Anything you want to tell us, good or bad.'] };
+    const PH = { bug: ['e.g. Spell slots don’t come back', 'What you did, what you expected, and what happened instead.'], feature: ['e.g. Add a map tool', 'What you’d like, and what it would help you do.'], feedback: ['e.g. The new notes are great', 'Anything you want to tell us, good or bad.'], help: ['e.g. How do I share a character?', 'What you’re trying to do, and where you got stuck.'] };
     m.querySelectorAll('.pg-btype [data-ty]').forEach(b => b.onclick = () => { TYPE = b.dataset.ty; m.querySelectorAll('.pg-btype [data-ty]').forEach(x => x.setAttribute('aria-checked', x === b)); sm.placeholder = PH[TYPE][0]; ds.placeholder = PH[TYPE][1]; });
     sm.oninput = () => { ok.disabled = !sm.value.trim() || busy > 0; }; m.onclick = e => { if (e.target === m) close(); }; m.querySelector('.pg-out-no').onclick = close;
     const FILES = [], fl = m.querySelector('.pg-bug-fl'), fin = m.querySelector('.pg-bug-in'), addB = m.querySelector('.pg-bug-add'), att = m.querySelector('.pg-bug-att'); let busy = 0;
@@ -1351,13 +1352,14 @@ function wireDie(root) {
     ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Sending…'; let ch = ''; try { ch = (window.sheetState && window.sheetState().name) || ''; } catch (e) {}
       try { const ref = await bugCreate(Object.assign({ sum: sm.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 20000), by: EMAIL, byName: String(NAME || '').slice(0, 60), at: Date.now(), where: location.pathname.slice(0, 200), ch: String(ch).slice(0, 80), ua: navigator.userAgent.slice(0, 300), type: TYPE }, FILES.length ? { files: FILES.length } : {}));
         let lost = 0; for (let i = 0; i < FILES.length; i++) { const f = FILES[i]; try { await ref.collection('files').doc(String(i)).set({ name: f.name, type: f.type, size: f.size, data: f.data, w: f.w, h: f.h }); } catch (x) { console.warn('bug file', x); lost++; } }
-        const k = /^AT-\d+$/.test(ref.id) ? ref.id : '';
+        const k = /^(BUG|FEAT|FDBK|HELP)-\d+$/.test(ref.id) ? ref.id : '';
         close(); pgCorner(lost ? `<b>It was sent${k ? ' as ' + k : ''}, but ${lost === 1 ? 'an attachment' : lost + ' attachments'} didn’t go with it.</b><div class="det">You can add pictures in its thread.</div>` : `<b>Thanks, it was sent${k ? ' as ' + k : ''}.</b><div class="det">We’ll let you know when we get to it. You can follow it under Your tickets.</div>`); }
       catch (x) { ok.disabled = false; ok.textContent = 'Send'; pgCorner('<b>Couldn’t send it.</b><div class="det">' + escH(x && x.code === 'permission-denied' ? 'Try again in a little while.' : (x && x.message) || x) + '</div>'); } };
     // ---- one ticket: its status, details, history and thread, and a reply box ----
     const tview = m.querySelector('.pg-tbody'); let TID = '', EVS = [], PICS1 = [], pbusy = 0, draft = '';
     const evHTML = e => { const who = e.admin ? `${escH(e.name || 'Adventurer’s Tome')}<i class="pgt-team">Team</i>` : 'You', at = PGT.day(e.at, true);
       if (e.kind === 'status') return `<li class="pgt-ev sys">${who === 'You' ? 'You' : escH(e.name || 'The team')} moved it to ${`<span class="pgt-st" data-st="${escH(e.to)}">${PGT.ST[e.to] || escH(e.to)}</span>`}<small>${at}</small>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}</li>`;
+      if (e.kind === 'type') return `<li class="pgt-ev sys">${escH(e.name || 'The team')} changed it to ${PGT.TY[e.to] || escH(e.to)}${e.text ? ` (${escH(e.text)})` : ''}<small>${at}</small></li>`;
       if (e.kind === 'check') return `<li class="pgt-ev sys">You said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
       return `<li class="pgt-ev${e.admin ? ' team' : ' me'}"><div class="pgt-who">${who}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${escH(e.id)}" data-i="${i}"><img src="${escH(p.data)}" alt="${escH(p.name || 'picture')}"></button>`).join('')}</div>` : ''}</li>`; };
     const paintTicket = () => { const b = MYBUGS.find(x => x.id === TID); if (!b) { tview.innerHTML = '<p class="pg-myb-none">This ticket isn’t here any more.</p>'; return; }
@@ -3012,7 +3014,7 @@ function hub(fs, auth, G, ctx) {
       parties: ['Parties', 'Every party on the site, most recently active first. Change who the DM is, add or remove co-DMs, choose which ones show in your own list, or open or delete any of them.'],
       admins: ['Admins', 'Admins can open and edit every character, manage users and see new accounts.'],
       new: ['New', 'Accounts and characters that appeared since you last marked this as read.'],
-      bugs: ['Bugs & feedback', 'Tickets: bug reports, feature requests and feedback people send with the bug button (on a sheet, the DM’s Desk, or in Contact). Open one to move it along (To do, In progress, Possibly fixed, Done or Won’t do) and to reply; its sender gets a note each time, and can reply back.'],
+      bugs: ['Bugs & feedback', 'Tickets: bug reports, feature requests, feedback and help requests people send with the bug button (on a sheet, the DM’s Desk, or in Contact). Open one to move it along (To do, In progress, Possibly fixed, Done or Won’t do) and to reply; its sender gets a note each time, and can reply back.'],
       welcome: ['Welcome', 'What every new account sees the first time it signs in. If a notice is out, a Next button takes them on to it. Off until you turn it on.'],
       landing: ['Landing video', 'The video beside the sign-in card on the front page, and the picture that shows in its place while it loads. Paste a YouTube link and upload a thumbnail; the front page uses them straight away.'],
       news: ['What’s new', 'Short updates for everyone’s lobby: in the top bar on a computer, and as a card above Create character on a phone. Post them here, then choose which ones take turns in the bar; “See all updates” lists every one.'],
@@ -3818,7 +3820,7 @@ function hub(fs, auth, G, ctx) {
         catch (x) { ok.disabled = false; ok.textContent = 'Send to everyone'; toast('Couldn’t send it: ' + ((x && (x.code === 'permission-denied' ? 'the new database rules need publishing' : x.message)) || x)); return; }
         if (TAB === 'notice') tabNotice(); };
     }
-    // --- Tickets (bug reports, feature requests, feedback), like a simple Jira: each has a number (AT-12), a type and a
+    // --- Tickets (bug reports, feature requests, feedback, help), like a simple Jira: each has a number of its type's own (BUG-12, FEAT-3, FDBK-1, HELP-7), a type and a
     // status (To do → In progress → Possibly fixed → Done, or Won't do), a history of every change, and a thread you and
     // its sender both write in. The list filters and searches; clicking one opens its page. ---
     const bugsAdm = fs.collection('bugs'), bugSeqA = fs.collection('config').doc('bugseq'); let BROWS = null, BLIVE = null, BCHECKED = Number(ME && ME.bugsCheckedAt) || 0; // (new = sent or answered since you last looked)
@@ -3829,18 +3831,18 @@ function hub(fs, auth, G, ctx) {
     const bugBadge = () => { const t = root.querySelector('[data-tab="bugs"]'); if (!t) return; const bd = t.querySelector('.adm-badge'); if (BUGN && !bd) t.insertAdjacentHTML('beforeend', `<b class="adm-badge">${BUGN}</b>`); else if (bd) BUGN ? (bd.textContent = BUGN) : bd.remove(); };
     const bugsLive = () => { if (!BLIVE) BLIVE = bugsAdm.orderBy('at', 'desc').limit(500).onSnapshot(qs => { BROWS = docs(qs); BUGN = BROWS.filter(tNew).length; bugBadge(); numberOld(); if (TAB === 'bugs') paintBugs();
       Promise.all([...new Set(BROWS.map(b => b.by))].filter(em => em && !PICS[em]).map(picFor)).then(n => { if (n.length && TAB === 'bugs') paintBugs(); }); }, x => { const l = B() && B().querySelector('#bg-l'); if (l) l.innerHTML = failMsg(x); }); };
-    // Reports sent before tickets had numbers (or while the database couldn't hand one out) get the next numbers, oldest
-    // first, and their status in the new names (Open → To do, Fixed → Done, Declined → Won't do).
+    // Reports sent before tickets had numbers (or while the database couldn't hand one out) get the next numbers for their
+    // type, oldest first, and their status in the new names (Open → To do, Fixed → Done, Declined → Won't do).
     async function numberOld() { if (BNUMMING || !BROWS) return; const L = BROWS.filter(b => !b.num).sort((a, b) => (a.at || 0) - (b.at || 0)); if (!L.length) return; BNUMMING = true;
-      try { for (const b of L) await fs.runTransaction(async tx => { const s = await tx.get(bugSeqA), d = await tx.get(bugsAdm.doc(b.id)); if (!d.exists || d.data().num) return; const n = (s.exists ? Number(s.data().n) || 0 : 0) + 1;
-          tx.set(bugSeqA, { n }); tx.update(bugsAdm.doc(b.id), { num: n, status: PGT.st(b), type: PGT.ty(b) }); }); BNUMFAIL = null; }
+      try { for (const b of L) await fs.runTransaction(async tx => { const s = await tx.get(bugSeqA), d = await tx.get(bugsAdm.doc(b.id)); if (!d.exists || d.data().num) return; const ty = PGT.ty(d.data()), n = (s.exists ? Number(s.data()[ty]) || 0 : 0) + 1;
+          tx.set(bugSeqA, { [ty]: n }, { merge: true }); tx.update(bugsAdm.doc(b.id), { num: n, status: PGT.st(b), type: ty }); }); BNUMFAIL = null; }
       catch (x) { BNUMFAIL = x; if (TAB === 'bugs') paintBugs(); } BNUMMING = false; }
     const browserOf = ua => { ua = String(ua || ''); const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''; return [b, /iPhone|iPad|Android/.test(ua) ? 'phone' : ''].filter(Boolean).join(' · '); };
     function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive();
       if (BTID) { el.innerHTML = `<div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`; if (BROWS) paintBugs(); return; }
-      el.innerHTML = `<div class="adm-filters">${toolbar('bg-q', 'Search tickets: AT-12, words, a name or an email', BF.q)}<div class="adm-fsels">
+      el.innerHTML = `<div class="adm-filters">${toolbar('bg-q', 'Search tickets: BUG-12, words, a name or an email', BF.q)}<div class="adm-fsels">
           ${fsel('bg-st', 'Status', [['', 'Open (not done)'], ['todo', PGT.ST.todo], ['progress', PGT.ST.progress], ['maybe', PGT.ST.maybe], ['done', PGT.ST.done], ['wont', PGT.ST.wont], ['all', 'Any status']], BF.st === 'open' ? '' : BF.st)}
-          ${fsel('bg-ty', 'Type', [['', 'Any type'], ['bug', PGT.TY.bug], ['feature', PGT.TY.feature], ['feedback', PGT.TY.feedback]], BF.ty)}</div></div><div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`;
+          ${fsel('bg-ty', 'Type', [['', 'Any type'], ['bug', PGT.TY.bug], ['feature', PGT.TY.feature], ['feedback', PGT.TY.feedback], ['help', PGT.TY.help]], BF.ty)}</div></div><div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`;
       const q = el.querySelector('#bg-q'); let t = null; q.oninput = () => { clearTimeout(t); t = setTimeout(() => { BF.q = q.value; paintBugs(); }, 150); };
       el.querySelector('#bg-st').onchange = e => { BF.st = e.target.value || 'open'; paintBugs(); }; el.querySelector('#bg-ty').onchange = e => { BF.ty = e.target.value; paintBugs(); };
       if (BROWS) paintBugs(); }
@@ -3916,6 +3918,7 @@ function hub(fs, auth, G, ctx) {
       const chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
       const ev = e => { const at = PGT.day(e.at, true);
         if (e.kind === 'status') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} moved it ${e.from ? `from ${stChipA(e.from)} ` : ''}to ${stChipA(e.to)}<small>${at}</small>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}</li>`;
+        if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
         return `<li class="pgt-ev${e.admin ? ' team me' : ''}"><div class="pgt-who">${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
       l.innerHTML = `${BNUMFAIL ? rulesMsg : ''}<div class="tq"><button class="adm-btn sm tq-back"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All tickets</button>
@@ -3937,7 +3940,12 @@ function hub(fs, auth, G, ctx) {
           <button class="adm-btn sm tq-del">Delete ticket</button></aside></div></div>`;
       l.querySelector('.tq-back').onclick = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } tabBugs(); };
       l.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { x.disabled = true; tkStatus(b, x.dataset.to).then(() => { x.disabled = false; }); });
-      l.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value; try { await bugsAdm.doc(b.id).update({ type: to }); toast('Type changed to ' + PGT.TY[to] + '.'); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); } };
+      // (changing the type moves it to that type's numbers: BUG-7 becomes FEAT-3, say; the history keeps the old number)
+      l.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
+        try { const t = Date.now(); await fs.runTransaction(async tx => { const s1 = await tx.get(bugSeqA), up = { type: to, upd: t };
+            if (b.num) { const n = (s1.exists ? Number(s1.data()[to]) || 0 : 0) + 1; tx.set(bugSeqA, { [to]: n }, { merge: true }); up.num = n; k1 = PGT.PFX[to] + '-' + n; } tx.update(bugsAdm.doc(b.id), up); });
+          bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'type', from, to, text: k0 && k1 ? k0 + ' → ' + k1 : '' }).catch(() => {});
+          toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
       l.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
         for (const sub of ['files', 'events']) { const q = await bugsAdm.doc(b.id).collection(sub).get().catch(() => null); if (q) for (const d of q.docs) await d.ref.delete().catch(() => {}); }
         await bugsAdm.doc(b.id).delete(); BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } toast('Ticket deleted.'); tabBugs(); };
