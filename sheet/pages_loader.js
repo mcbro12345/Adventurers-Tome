@@ -3836,9 +3836,10 @@ function hub(fs, auth, G, ctx) {
     async function numberOld() { if (BNUMMING || !BROWS) return; const L = BROWS.filter(b => !b.num).sort((a, b) => (a.at || 0) - (b.at || 0)); if (!L.length) return; BNUMMING = true;
       try { for (const b of L) await fs.runTransaction(async tx => { const s = await tx.get(bugSeqA), d = await tx.get(bugsAdm.doc(b.id)); if (!d.exists || d.data().num) return; const ty = PGT.ty(d.data()), n = (s.exists ? Number(s.data()[ty]) || 0 : 0) + 1;
           tx.set(bugSeqA, { [ty]: n }, { merge: true }); tx.update(bugsAdm.doc(b.id), { num: n, status: PGT.st(b), type: ty }); }); BNUMFAIL = null; }
-      catch (x) { BNUMFAIL = x; if (TAB === 'bugs') paintBugs(); } BNUMMING = false; }
+      catch (x) { console.warn('ticket numbers', x); BNUMFAIL = x; if (TAB === 'bugs') paintBugs(); } BNUMMING = false; }
+    setInterval(() => { if (BNUMFAIL && !document.hidden) numberOld(); }, 60000); // (the rules may have been published since)
     const browserOf = ua => { ua = String(ua || ''); const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''; return [b, /iPhone|iPad|Android/.test(ua) ? 'phone' : ''].filter(Boolean).join(' · '); };
-    function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive();
+    function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive(); if (BNUMFAIL) numberOld();
       if (BTID) { el.innerHTML = `<div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`; if (BROWS) paintBugs(); return; }
       el.innerHTML = `<div class="adm-filters">${toolbar('bg-q', 'Search tickets: BUG-12, words, a name or an email', BF.q)}<div class="adm-fsels">
           ${fsel('bg-st', 'Status', [['', 'Open (not done)'], ['todo', PGT.ST.todo], ['progress', PGT.ST.progress], ['maybe', PGT.ST.maybe], ['done', PGT.ST.done], ['wont', PGT.ST.wont], ['all', 'Any status']], BF.st === 'open' ? '' : BF.st)}
@@ -3882,7 +3883,7 @@ function hub(fs, auth, G, ctx) {
         toast(`Downloaded ${rows.length} open ticket${rows.length === 1 ? '' : 's'}${files.length > 1 ? ` with ${files.length - 1} attachment${files.length === 2 ? '' : 's'}` : ''} — attach the zip to Claude.`);
       } catch (x) { toast('Couldn\'t make the zip: ' + (x && x.message || x)); }
       btn.disabled = false; btn.textContent = t0; }
-    const rulesMsg = '<div class="tq-warn"><b>Publish the new database rules</b> (<code>firestore.rules</code> in the repo) to give tickets their numbers and turn on replies and history. Until then, tickets work as before.</div>';
+    const rulesMsg = () => `<div class="tq-warn"><b>Tickets couldn’t be given numbers yet.</b> ${BNUMFAIL && BNUMFAIL.code === 'permission-denied' ? 'Publish the new database rules (<code>firestore.rules</code> in the repo), then reload this page.' : 'It’ll try again in a minute.'} <small class="adm-dim">(${esc((BNUMFAIL && (BNUMFAIL.code || BNUMFAIL.message)) || '')})</small></div>`;
     function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
       if (BTID) return paintTicketA(l);
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !PGT.closed(b)).length;
@@ -3892,7 +3893,7 @@ function hub(fs, auth, G, ctx) {
       const q = BF.q.trim().toLowerCase(), rows = BROWS.filter(b => { const s = PGT.st(b); if (BF.st === 'open' ? PGT.closed(b) : BF.st !== 'all' && s !== BF.st) return false; if (BF.ty && PGT.ty(b) !== BF.ty) return false;
         return !q || [PGT.key(b), b.sum, b.desc, b.byName, b.by].some(v => String(v || '').toLowerCase().includes(q)); }).sort((a, b) => tUpd(b) - tUpd(a));
       const cnt = B().querySelector('#bg-q-n'); if (cnt) cnt.textContent = rows.length + (rows.length === 1 ? ' ticket' : ' tickets');
-      l.innerHTML = (BNUMFAIL ? rulesMsg : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
           return `<tr class="tq-row${tNew(b) ? ' new' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
           <td class="bg-txt">${tNew(b) ? `<span class="adm-tag bg-new">${(Number(b.rAt) || 0) > (Number(b.at) || 0) ? 'New reply' : 'New'}</span> ` : ''}<b>${esc(b.sum)}</b>${chk ? `<div class="bg-check ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say it works now' : 'They say it’s still broken'}</div>` : ''}</td>
           <td><span class="adm-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small class="adm-mail">${esc(b.by)}</small></span></span></td><td>${stChipA(s)}</td><td>${when(tUpd(b))}</td></tr>`; }).join('')}</tbody></table></div>`
@@ -3921,7 +3922,7 @@ function hub(fs, auth, G, ctx) {
         if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
         return `<li class="pgt-ev${e.admin ? ' team me' : ''}"><div class="pgt-who">${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
-      l.innerHTML = `${BNUMFAIL ? rulesMsg : ''}<div class="tq"><button class="adm-btn sm tq-back"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All tickets</button>
+      l.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<div class="tq"><button class="adm-btn sm tq-back"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All tickets</button>
         <div class="tq-top"><div class="pgt-head"><span class="pgt-key">${esc(PGT.key(b) || 'No number yet')}</span>
           <label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${stChipA(s)}</div>
           <h2 class="tq-sum">${esc(b.sum || '')}</h2>
