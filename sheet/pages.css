@@ -1775,6 +1775,7 @@ body.hubbody:not(.adminbody) #hub:has(> .pw) { padding-bottom: 0; }
 .adm-body .bg-t td.bg-txt { white-space: normal; min-width: 240px; max-width: 460px; overflow-wrap: anywhere; }
 .adm-body .bg-desc { margin-top: 4px; white-space: pre-wrap; color: var(--adm-dim); font-size: .86rem; line-height: 1.45; max-height: 12em; overflow: auto; }
 .adm-body .bg-t td.bg-where { white-space: normal; max-width: 200px; overflow-wrap: anywhere; font-size: .84rem; }
+.adm-body .bg-t td.bg-where small { white-space: nowrap; overflow-wrap: normal; }
 .adm-body .bg-t .adm-who small { display: block; font-size: .76rem; color: var(--adm-dim); }
 .adm-body .bg-new { background: #c9962b; color: #1b1406; margin-right: 4px; }
 /* Notice → who's seen it */
@@ -2154,6 +2155,25 @@ html.mobile .to-rm .to-rmx, .pg-touch .to-rm .to-rmx { inset: auto -4px -4px aut
 .towin .to-vit .to-eye.on { color: #e0b04a; opacity: 1; }
 @media (hover: hover) { .towin .to-vit .to-eye:hover { background: rgba(127,127,127,.16); opacity: 1; } }
 .adm-body .bg-dec { background: rgba(182,64,45,.16); color: #e8826f; border-color: rgba(182,64,45,.5); }
+.adm-body .bg-maybe { background: rgba(70,130,200,.16); color: #7fb0e6; border-color: rgba(70,130,200,.5); white-space: nowrap; }
+.adm-body .bg-check { margin-top: 4px; font-size: .78rem; font-weight: 700; }
+.adm-body .bg-check.ok { color: #6fc08a; } .adm-body .bg-check.bad { color: #e8826f; }
+/* the reporter's own reports, under the Bugs window's form */
+.pg-mybugs { margin-top: 16px; border-top: 1px solid rgba(127,127,127,.25); padding-top: 12px; font: 400 .88rem/1.4 system-ui, sans-serif; }
+.pg-mybugs > summary { cursor: pointer; font-weight: 700; font-size: .85rem; opacity: .9; }
+.pg-mybugs .pg-mybn { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(70,130,200,.22); color: #9cc4ef; font-size: .74rem; }
+.pg-mybugs ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+.pg-mybugs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); }
+.pg-mybugs .pg-myb-s { overflow-wrap: anywhere; }
+.pg-mybugs .pg-myb-t { font-size: .74rem; font-weight: 700; opacity: .75; white-space: nowrap; }
+.pg-mybugs .pg-myb-t.maybe { color: #7fb0e6; opacity: 1; } .pg-mybugs .pg-myb-t.fixed { color: #6fc08a; opacity: 1; }
+.pg-mybugs .pg-myb-a { grid-column: 1 / -1; opacity: .75; font-size: .8rem; }
+.pg-mybugs .pg-bugq, #pg-corner .pg-bugq { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.pg-bugq button { flex: 1 1 auto; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(127,127,127,.4); background: rgba(127,127,127,.1); color: inherit; font: 700 .82rem system-ui, sans-serif; cursor: pointer; }
+.pg-bugq button[data-bugv="works"] { border-color: #c9962b; background: #c9962b; color: #1b1406; }
+@media (hover: hover) { .pg-bugq button:hover { filter: brightness(1.1); } }
+.pg-bugq button:disabled { opacity: .5; cursor: default; }
+@media (prefers-color-scheme: light) { body:not(.adminbody) .pg-mybugs .pg-mybn { color: #2b5f99; background: rgba(70,130,200,.14); } body:not(.adminbody) .pg-mybugs .pg-myb-t.maybe { color: #2b5f99; } body:not(.adminbody) .pg-mybugs .pg-myb-t.fixed { color: #2f7a47; } }
 .adm-body .bg-reason { margin-top: 4px; font-size: .8rem; color: var(--adm-dim); white-space: pre-wrap; max-width: 260px; }
 /* the dot lines up with the middle of the word, whatever the weight or font */
 .adm-online b { font: inherit; text-box: trim-both cap alphabetic; }
