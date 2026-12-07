@@ -1268,15 +1268,18 @@ function wireDie(root) {
     if (/^image\/(png|jpe?g|webp|bmp|avif)$/i.test(f.type)) return Object.assign({ name }, await bugShrink(f));
     if (f.size > BUG_RAW) throw new Error(`${name} is ${bugKB(f.size)} — files other than pictures can be up to ${bugKB(BUG_RAW)}.`);
     const d = await readURL(f); return { name, type: String(f.type || 'application/octet-stream').slice(0, 100), size: f.size, data: d, w: 0, h: 0 }; };
-  window.pgBugReport = () => { if (document.querySelector('.pg-out')) return; const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
-    m.innerHTML = `<div class="pg-out-card pg-bug-card" role="dialog" aria-modal="true" aria-labelledby="pg-bug-h"><h2 id="pg-bug-h">Bugs, ideas &amp; feedback</h2><p>Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it.</p>
+  window.pgBugReport = view => { if (document.querySelector('.pg-out')) return; const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
+    m.innerHTML = `<div class="pg-out-card pg-bug-card" role="dialog" aria-modal="true" aria-labelledby="pg-bug-h"><h2 id="pg-bug-h">Bugs, ideas &amp; feedback</h2>
+      <button type="button" class="pg-bug-mine"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="pg-bmt">Your reports and their status</span><b class="pg-mybn" hidden></b><svg class="pg-bmc" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="pg-myview" hidden><button type="button" class="pg-bug-back"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Send a new report</button><div class="pg-myl"></div><div class="pg-out-row"><button class="pg-out-no pg-my-close">Close</button></div></div>
+      <div class="pg-bug-form"><p>Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it.</p>
       <label class="pg-bug-l">Summary<input class="pg-bug-s" maxlength="120" placeholder="e.g. Spell slots don’t come back, or: add a map tool" autocomplete="off"></label>
       <label class="pg-bug-l">Details<textarea class="pg-bug-d" rows="6" placeholder="For a bug: what you did, what you expected, and what happened instead. For an idea: what you’d like and why."></textarea></label>
       <div class="pg-bug-l pg-bug-att">Attachments <span class="pg-bug-opt">optional</span>
         <div class="pg-bug-fl"></div>
         <button type="button" class="pg-bug-add"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8"/></svg>Attach a screenshot or file</button><input type="file" class="pg-bug-in" multiple hidden>
         <small class="pg-bug-hint">${matchMedia('(hover: hover)').matches ? `Press <kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'}</kbd>+<kbd>V</kbd> to paste a screenshot, or drop files here. ` : ''}<span style="white-space:nowrap">Up to ${BUG_MAX}.</span></small></div>
-      <div class="pg-out-row"><button class="pg-out-no">Cancel</button><button class="pg-out-yes" disabled>Send</button></div><details class="pg-mybugs" hidden></details></div>`;
+      <div class="pg-out-row"><button class="pg-out-no">Cancel</button><button class="pg-out-yes" disabled>Send</button></div></div></div>`;
     const close = () => { m.remove(); document.removeEventListener('keydown', key); }, key = e => { if (e.key === 'Escape') close(); };
     const sm = m.querySelector('.pg-bug-s'), ds = m.querySelector('.pg-bug-d'), ok = m.querySelector('.pg-out-yes');
     sm.oninput = () => { ok.disabled = !sm.value.trim() || busy > 0; }; m.onclick = e => { if (e.target === m) close(); }; m.querySelector('.pg-out-no').onclick = close;
@@ -1293,7 +1296,11 @@ function wireDie(root) {
       if (!fs1.length) fs1 = [...(cd.items || [])].filter(it => it.kind === 'file').map(it => it.getAsFile()).filter(Boolean);
       if (!fs1.length) return; e.preventDefault(); const t = new Date(), p2 = n => String(n).padStart(2, '0');
       addFiles(fs1.map((f, i) => /^image\//.test(f.type) && (!f.name || /^image\.\w+$/i.test(f.name)) ? new File([f], `Screenshot ${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} ${p2(t.getHours())}.${p2(t.getMinutes())}.${p2(t.getSeconds())}${fs1.length > 1 ? ' (' + (i + 1) + ')' : ''}.png`, { type: f.type }) : f)); };
-    m.addEventListener('paste', pasted); setTimeout(paintMyBugs, 0);
+    m.addEventListener('paste', pasted);
+    // the two views: the form, and your reports
+    const card = m.querySelector('.pg-bug-card'), mine = v => { card.classList.toggle('mine', v); m.querySelector('.pg-myview').hidden = !v; m.querySelector('.pg-bug-form').hidden = v; m.querySelector('.pg-bug-mine').hidden = v; paintMyBugs(); if (!v) sm.focus({ preventScroll: true }); };
+    m.querySelector('.pg-bug-mine').onclick = () => mine(true); m.querySelector('.pg-bug-back').onclick = () => mine(false); m.querySelector('.pg-my-close').onclick = close;
+    setTimeout(() => { paintMyBugs(); if (view === 'mine') mine(true); }, 0);
     att.addEventListener('dragover', e => { e.preventDefault(); att.classList.add('drop'); }); att.addEventListener('dragleave', () => att.classList.remove('drop'));
     att.addEventListener('drop', e => { e.preventDefault(); att.classList.remove('drop'); addFiles((e.dataTransfer && e.dataTransfer.files) || []); });
     ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Sending…'; let ch = ''; try { ch = (window.sheetState && window.sheetState().name) || ''; } catch (e) {}
@@ -1318,16 +1325,22 @@ function wireDie(root) {
   const bugAsk = id => `<div class="pg-bugq" data-bugq="${escH(id)}"><button type="button" data-bugv="works">It works now</button><button type="button" data-bugv="broken">Still broken</button></div>`;
   const wireAsk = el => el.querySelectorAll('[data-bugv]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const q = btn.closest('[data-bugq]'); q.querySelectorAll('button').forEach(x => x.disabled = true); window.pgBugCheck(q.dataset.bugq, btn.dataset.bugv).then(() => { const n = btn.closest('.pg-ctoast'); if (n) n.remove(); }); });
   const MYB_TAG = { open: 'Open', maybe: 'Possibly fixed', fixed: 'Fixed', declined: 'Not this time' };
-  function paintMyBugs() { const box = document.querySelector('.pg-mybugs'); if (!box) return; const L = MYBUGS.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
-    box.hidden = !L.length; const n = L.filter(b => b.status === 'maybe' && !bugAns(b.id, b)).length;
-    box.innerHTML = `<summary>Your reports${n ? ` <b class="pg-mybn">${n} to check</b>` : ''}</summary><ul>${L.map(b => { const a = b.status === 'maybe' ? bugAns(b.id, b) : '';
-      return `<li><span class="pg-myb-s">${escH(b.sum || '')}</span><span class="pg-myb-t ${escH(b.status || 'open')}">${MYB_TAG[b.status] || 'Open'}</span>${b.status === 'maybe' ? (a ? `<small class="pg-myb-a">You said: ${a === 'works' ? 'it works now' : 'still broken'}</small>` : `<small class="pg-myb-a">A possible fix is in, but it hasn’t been tested. Does it work for you now?</small>${bugAsk(b.id)}`) : b.status === 'declined' && b.reason ? `<small class="pg-myb-a">${escH(b.reason)}</small>` : ''}</li>`; }).join('')}</ul>`;
-    if (n) box.open = true; wireAsk(box); }
+  const bugDay = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) : '';
+  function paintMyBugs() {
+    const L = MYBUGS.slice().sort((a, b) => (b.at || 0) - (a.at || 0)), n = L.filter(b => b.status === 'maybe' && !bugAns(b.id, b)).length;
+    document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'); bd.hidden = !n && !L.length; bd.textContent = n ? n + ' to check' : L.length; bd.classList.toggle('ask', !!n); });
+    const box = document.querySelector('.pg-myl'); if (!box) return;
+    box.innerHTML = L.length ? `<ul>${L.map(b => { const st = b.status || 'open', a = st === 'maybe' ? bugAns(b.id, b) : '';
+      const line = st === 'maybe' ? (a ? `<div class="pg-myb-a">A possible fix went in ${bugDay(b.maybeAt)}. You said: <b>${a === 'works' ? 'it works now' : 'it’s still broken'}</b>. <button type="button" class="pg-myb-chg" data-id="${escH(b.id)}">Change answer</button></div>` : `<div class="pg-myb-a ask">A possible fix went in ${bugDay(b.maybeAt)}, but it hasn’t been tested yet. Does it work for you now?</div>${bugAsk(b.id)}`)
+        : st === 'fixed' ? `<div class="pg-myb-a">Fixed ${bugDay(b.fixedAt)}. Thanks for sending it in!</div>` : st === 'declined' ? `<div class="pg-myb-a">${b.reason ? escH(b.reason) : 'We won’t be changing this one.'}</div>` : `<div class="pg-myb-a">We haven’t got to this one yet.</div>`;
+      return `<li class="${escH(st)}"><div class="pg-myb-h"><b class="pg-myb-s">${escH(b.sum || '')}</b><span class="pg-myb-t ${escH(st)}">${MYB_TAG[st] || 'Open'}</span></div><small class="pg-myb-d">Sent ${bugDay(b.at)}${b.files ? ' · ' + (b.files === 1 ? '1 attachment' : b.files + ' attachments') : ''}</small>${b.desc ? `<p class="pg-myb-x">${escH(b.desc)}</p>` : ''}${line}</li>`; }).join('')}</ul>`
+      : '<p class="pg-myb-none">You haven’t sent any reports yet. When you do, they’ll show up here with how they’re going.</p>';
+    wireAsk(box); box.querySelectorAll('.pg-myb-chg').forEach(btn => btn.onclick = () => { const a = btn.closest('.pg-myb-a'); a.insertAdjacentHTML('afterend', bugAsk(btn.dataset.id)); wireAsk(a.parentNode); btn.remove(); }); }
   bugsCol.where('by', '==', EMAIL).onSnapshot(qs => { MYBUGS = qs.docs.map(x => Object.assign({ id: x.id }, x.data())); paintMyBugs(); qs.docs.forEach(x => { const b = x.data(); if (!/^(fixed|declined|maybe)$/.test(b.status) || b.seen) return; const t = b.status === 'fixed' ? b.fixedAt : b.status === 'maybe' ? b.maybeAt : b.declinedAt;
     const k = 'pg-bugfix-' + x.id; let done = ''; try { done = localStorage.getItem(k) || ''; } catch (e) {} if (done === String(t)) return;
     try { localStorage.setItem(k, String(t)); } catch (e) {} x.ref.update({ seen: true }).catch(() => {});
     if (b.status === 'fixed') pgCorner(`<b>Done: ${escH(b.sum)}</b><div class="det">Thanks for sending it in!</div>`, 12000);
-    else if (b.status === 'maybe') { if (bugAns(x.id, b)) return; pgCorner(`<b>A possible fix is in: ${escH(b.sum)}</b><div class="det">It hasn’t been tested yet. Does it work for you now? You can also answer later in Bugs, ideas &amp; feedback.</div>${bugAsk(x.id)}`, 30 * 60000); const n = document.querySelector('#pg-corner .pg-ctoast:last-child'); if (n) wireAsk(n); }
+    else if (b.status === 'maybe') { if (bugAns(x.id, b)) return; pgCorner(`<b>A possible fix is in: ${escH(b.sum)}</b><div class="det">It hasn’t been tested yet. Does it work for you now? You can also answer later under <a href="#" class="pg-bug-open">Your reports</a>.</div>${bugAsk(x.id)}`, 30 * 60000); const n = document.querySelector('#pg-corner .pg-ctoast:last-child'); if (n) { wireAsk(n); const lk = n.querySelector('.pg-bug-open'); if (lk) lk.onclick = e => { e.preventDefault(); e.stopPropagation(); n.remove(); window.pgBugReport('mine'); }; } }
     else pgCorner(`<b>Not this time: ${escH(b.sum)}</b><div class="det">${b.reason ? escH(b.reason) : 'Thanks for sending it in anyway!'}</div>`, 20000); }); }, () => {});
   window.pgPreview = (m, k) => { msgGone(document.getElementById('pg-msg')); pgCard(Object.assign({ id: 'preview' }, m), k); document.getElementById('pg-msg').dataset.k = 'preview'; };
   const UCACHE = {}, userDoc = em => UCACHE[em] || (UCACHE[em] = fs.collection('users').doc(em).get().then(x => x.exists ? x.data() : null, () => null));

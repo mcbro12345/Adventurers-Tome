@@ -4169,6 +4169,9 @@ let NQT = 0;
 function onNotesInput(e) {
   const el = e.target;
   if (el.id === 'dk-nq') { clearTimeout(NQT); NQT = setTimeout(() => { UI.nq = el.value; saveUI(); paint(); }, 150); return true; }
+  // (joining two lines with Backspace or Delete makes the browser copy the old line's look into a styled span: it's dropped,
+  // so the joined words look like the line they joined)
+  if (el.classList && el.classList.contains('dk-ed') && /^delete/.test(e.inputType || '')) el.querySelectorAll('span[style]:not(.mn):not(.secret), font').forEach(x => { if (x.isConnected) x.replaceWith(...x.childNodes); });
   if (el.classList && el.classList.contains('dk-ed')) { if (!edShortcut(e)) EDKIND = /^(insertText|insertCompositionText|deleteContentBackward|deleteContentForward|deleteWordBackward|deleteWordForward)$/.test(e.inputType || '') ? 'type' : 'op'; edSave(); edAuto(); return true; }
   return false;
 }
