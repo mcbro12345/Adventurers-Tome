@@ -342,25 +342,43 @@ service cloud.firestore {
     match /config/quiet {
       allow get, create, update, delete: if admin();
     }
-    // Bug reports: anyone signed in can send one (as themselves); they can read their own (to hear when it's fixed) and
-    // only mark it seen. Admins read, fix, reopen and delete them.
+    // Tickets (bugs, feature requests, feedback). Anyone signed in can send one as themselves; they read their own, follow its
+    // status and history, answer a "possibly fixed", and reply in its thread. Admins read and change everything.
+    // A new ticket takes the next number (config/bugseq) and is stored as bugs/AT-<number>; tickets sent before numbers
+    // existed keep their old id and are given a number by an admin.
+    match /config/bugseq {
+      allow get: if signedIn();
+      allow create: if admin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1
+        && existsAfter(/databases/$(db)/documents/bugs/AT-1));
+      allow update: if admin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1
+        && existsAfter(/databases/$(db)/documents/bugs/$('AT-' + string(request.resource.data.n))));
+    }
     match /bugs/{b} {
-      allow create: if signedIn() && request.resource.data.by == me() && request.resource.data.status == 'open'
-        && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files'])
-        && request.resource.data.get('files', 0) is int && request.resource.data.get('files', 0) >= 0 && request.resource.data.get('files', 0) <= 4
-        && request.resource.data.sum is string && request.resource.data.sum.size() <= 200
-        && request.resource.data.get('desc', '') is string && request.resource.data.get('desc', '').size() <= 20000
-        && request.resource.data.get('where', '/') is string && request.resource.data.get('where', '/').matches('/[^/\\\\].{0,199}|/')
-        && request.resource.data.get('ch', '') is string && request.resource.data.get('ch', '').size() <= 80
-        && request.resource.data.get('ua', '') is string && request.resource.data.get('ua', '').size() <= 300
-        && request.resource.data.get('byName', '') is string && request.resource.data.get('byName', '').size() <= 60;
+      function ticketOK(d) {
+        return d.sum is string && d.sum.size() <= 200
+        && d.get('files', 0) is int && d.get('files', 0) >= 0 && d.get('files', 0) <= 4
+        && d.get('desc', '') is string && d.get('desc', '').size() <= 20000
+        && d.get('where', '/') is string && d.get('where', '/').matches('/[^/\\\\].{0,199}|/')
+        && d.get('ch', '') is string && d.get('ch', '').size() <= 80
+        && d.get('ua', '') is string && d.get('ua', '').size() <= 300
+        && d.get('byName', '') is string && d.get('byName', '').size() <= 60;
+      }
+      allow create: if signedIn() && request.resource.data.by == me() && ticketOK(request.resource.data) && (
+        // (the old shape, without a number)
+        (request.resource.data.status == 'open' && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files']))
+        // (a numbered ticket: its id matches its number, which is the one config/bugseq just moved to)
+        || (request.resource.data.status == 'todo' && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files', 'num', 'type', 'rAt'])
+          && request.resource.data.type in ['bug', 'feature', 'feedback'] && request.resource.data.num is int
+          && b == 'AT-' + string(request.resource.data.num) && getAfter(/databases/$(db)/documents/config/bugseq).data.n == request.resource.data.num
+          && request.resource.data.get('rAt', 0) is number));
       allow read: if admin() || (signedIn() && resource.data.by == me());
-      // (the person who sent it can mark it seen, and answer a "possibly fixed" with whether the fix worked for them)
-      allow update: if admin() || (signedIn() && resource.data.by == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'check', 'checkAt'])
+      // (the person who sent it can mark it seen, answer a "possibly fixed", and note when they last wrote in its thread)
+      allow update: if admin() || (signedIn() && resource.data.by == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'check', 'checkAt', 'rAt'])
         && (!('check' in request.resource.data) || request.resource.data.check in ['works', 'broken'])
-        && (!('checkAt' in request.resource.data) || request.resource.data.checkAt is number));
+        && (!('checkAt' in request.resource.data) || request.resource.data.checkAt is number)
+        && (!('rAt' in request.resource.data) || request.resource.data.rAt is number));
       allow delete: if admin();
-      // Its attachments (up to 4, one data URL each), added by whoever sent the report, right after sending it.
+      // Its attachments (up to 4, one data URL each), added by whoever sent it, right after sending it.
       match /files/{f} {
         allow create: if signedIn() && f in ['0', '1', '2', '3'] && get(/databases/$(db)/documents/bugs/$(b)).data.by == me()
           && int(f) < get(/databases/$(db)/documents/bugs/$(b)).data.get('files', 0)
@@ -370,6 +388,18 @@ service cloud.firestore {
           && request.resource.data.size is number && request.resource.data.w is number && request.resource.data.h is number
           && request.resource.data.data is string && request.resource.data.data.size() <= 1000000;
         allow read: if admin() || (signedIn() && get(/databases/$(db)/documents/bugs/$(b)).data.by == me());
+        allow delete: if admin();
+      }
+      // Its history: replies (with up to 3 pictures), status changes, answers to "possibly fixed". The sender can add
+      // their own replies and answers; admins add anything. Nobody edits history; admins can delete from it.
+      match /events/{e} {
+        allow read: if admin() || (signedIn() && get(/databases/$(db)/documents/bugs/$(b)).data.by == me());
+        allow create: if admin() || (signedIn() && get(/databases/$(db)/documents/bugs/$(b)).data.by == me()
+          && request.resource.data.by == me() && request.resource.data.admin == false && request.resource.data.kind in ['comment', 'check']
+          && request.resource.data.keys().hasOnly(['at', 'by', 'name', 'admin', 'kind', 'text', 'pics'])
+          && request.resource.data.at is number && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 60
+          && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 10000
+          && request.resource.data.get('pics', []) is list && request.resource.data.get('pics', []).size() <= 3);
         allow delete: if admin();
       }
     }
