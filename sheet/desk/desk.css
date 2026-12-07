@@ -586,8 +586,10 @@ html[data-pgtheme="dark"] .dk-top { background: linear-gradient(180deg, #121a2b,
 .dk-ed blockquote { margin: .7em 0; padding: .3em 1em; border-left: 4px solid var(--gold); color: var(--soft); font-style: italic; background: var(--card2); border-radius: 0 10px 10px 0; }
 .dk-ed .callout { margin: .8em 0; padding: .5em 1em; border-radius: 12px; background: var(--blue-soft); border: 1px solid transparent; border-left: 4px solid var(--blue); }
 .dk-ed .callout[data-kind="warning"], .dk-ed .callout[data-kind="danger"] { background: var(--red-soft); border-left-color: var(--red); } .dk-ed .callout[data-kind="tip"], .dk-ed .callout[data-kind="success"] { background: var(--green-soft); border-left-color: var(--green); }
-.dk-ed .secret { position: relative; margin: 1em 0; padding: 1.4em 1em .6em; border-radius: 12px; background: repeating-linear-gradient(135deg, var(--purple-soft), var(--purple-soft) 10px, transparent 10px, transparent 20px), var(--card2); border: 1px dashed var(--purple); }
-.dk-ed .secret::before { content: 'SECRET — DM ONLY'; position: absolute; top: 4px; left: 12px; font: 800 .62rem var(--sans); letter-spacing: .14em; color: var(--purple); }
+.dk-ed div.secret { position: relative; margin: 1em 0; padding: 1.4em 1em .6em; border-radius: 12px; background: repeating-linear-gradient(135deg, var(--purple-soft), var(--purple-soft) 10px, transparent 10px, transparent 20px), var(--card2); border: 1px dashed var(--purple); }
+.dk-ed div.secret::before { content: 'SECRET — DM ONLY'; position: absolute; top: 4px; left: 12px; font: 800 .62rem var(--sans); letter-spacing: .14em; color: var(--purple); }
+/* a few secret words inside a line: the same purple stripes, wrapped around just those words */
+.dk-ed span.secret { padding: 1px 4px; margin: 0 1px; border-radius: 6px; border: 1px dashed var(--purple); background: repeating-linear-gradient(135deg, var(--purple-soft), var(--purple-soft) 6px, transparent 6px, transparent 12px), var(--card2); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .dk-ed table { border-collapse: collapse; width: 100%; margin: .8em 0; font-size: .92rem; display: block; overflow-x: auto; }
 .dk-ed th, .dk-ed td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; min-width: 80px; vertical-align: top; } .dk-ed th { background: var(--card2); font-weight: 800; }
 .dk-ed img { display: block; max-width: 100%; height: auto; border-radius: 12px; margin: .8em auto; box-shadow: var(--shadow); min-height: 40px; background: var(--card2); }
@@ -2012,3 +2014,15 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
   .dk[data-tab=sessions] .dk-track .dk-condchips.none { display: none; }
   .dk[data-tab=sessions] .dk-track .dk-trname .dk-tok { --ts: 40px !important; width: 40px !important; height: 40px !important; }
 }
+/* Notes: the page list can be hidden on a computer (the button beside "New"); a button at the top left brings it back */
+.dk-nhideb, .dk-nshowb { display: none; }
+@media (min-width: 901px) {
+  .dk[data-tab=notes] .dk-nhideb { display: inline-grid; }
+  .dk[data-tab=notes] .dk-notesv.dk-nhid { grid-template-columns: minmax(0, 1fr); }
+  .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-rail, .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-nsplit { display: none; }
+  .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-nshowb { display: inline-grid; place-items: center; position: absolute; left: 16px; top: 9px; z-index: 6; width: 36px; height: 36px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--soft); cursor: pointer; }
+  .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-nshowb svg, .dk[data-tab=notes] .dk-nhideb svg { width: 18px; height: 18px; }
+  .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-main { padding-left: 56px !important; }
+}
+@media (min-width: 901px) and (hover: hover) { .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-nshowb:hover { color: var(--ink); border-color: var(--gold); } }
+

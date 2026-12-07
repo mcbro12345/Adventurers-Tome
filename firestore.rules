@@ -355,7 +355,10 @@ service cloud.firestore {
         && request.resource.data.get('ua', '') is string && request.resource.data.get('ua', '').size() <= 300
         && request.resource.data.get('byName', '') is string && request.resource.data.get('byName', '').size() <= 60;
       allow read: if admin() || (signedIn() && resource.data.by == me());
-      allow update: if admin() || (signedIn() && resource.data.by == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']));
+      // (the person who sent it can mark it seen, and answer a "possibly fixed" with whether the fix worked for them)
+      allow update: if admin() || (signedIn() && resource.data.by == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'check', 'checkAt'])
+        && (!('check' in request.resource.data) || request.resource.data.check in ['works', 'broken'])
+        && (!('checkAt' in request.resource.data) || request.resource.data.checkAt is number));
       allow delete: if admin();
       // Its attachments (up to 4, one data URL each), added by whoever sent the report, right after sending it.
       match /files/{f} {
