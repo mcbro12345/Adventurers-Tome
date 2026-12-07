@@ -3238,7 +3238,8 @@ function edCmd(k) {
   else if (/^h[123]$/.test(k)) ex('formatBlock', k); else if (k === 'p') ex('formatBlock', 'p');
   else if (k === 'ul') { ex('insertUnorderedList'); edLiftKeep(ed); } else if (k === 'ol') { ex('insertOrderedList'); edLiftKeep(ed); }
   else if (k === 'check') { ex('insertUnorderedList'); edLiftKeep(ed); const r = selRange(); let n = r && r.startContainer; while (n && n !== ed && n.tagName !== 'UL') n = n.parentNode; if (n && n.tagName === 'UL') n.classList.add('checks'); }
-  else if (k === 'quote') ex('formatBlock', 'blockquote');
+  else if (k === 'quote') { const r = selRange(), q = r && (r.startContainer.nodeType === 3 ? r.startContainer.parentNode : r.startContainer).closest('blockquote'); // (pressed inside a quote: the quote comes off)
+    if (q && ed.contains(q) && q.contains(r.endContainer)) { const sa = [r.startContainer, r.startOffset, r.endContainer, r.endOffset]; edUnbox(q); try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} } else ex('formatBlock', 'blockquote'); }
   else if (k === 'callout' || k === 'secret') edWrap(k);
   else if (k === 'table') ex('insertHTML', '<table><thead><tr><th>Name</th><th>Notes</th><th></th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
   else if (k === 'hr') edDivider();
@@ -3253,6 +3254,11 @@ function edCmd(k) {
 // some words inside one line are selected, just those words (an inline secret). Pressing it again inside one takes it off.
 function edLiftKeep(ed) { const r = selRange(), sa = r && [r.startContainer, r.startOffset, r.endContainer, r.endOffset]; edLift(ed); if (sa) try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} }
 // two lists of the same kind side by side (after a box is taken off them) become one again
+// a box (callout, secret, quote) is taken off and its lines stay where they were
+function edUnbox(box) { if (!box.querySelector(':scope > :is(p, ul, ol, h1, h2, h3, div, table, pre, blockquote, hr, img)')) { const p = document.createElement('p'); while (box.firstChild) p.appendChild(box.firstChild); if (!p.firstChild) p.innerHTML = '<br>'; box.appendChild(p); }
+  const pv = box.previousSibling, nx = box.nextSibling, first = box.firstChild, last = box.lastChild; const f = document.createDocumentFragment();
+  while (box.firstChild) { const n = box.firstChild; if (n.nodeType === 3 && n.nodeValue.trim()) { const p = document.createElement('p'); p.appendChild(n); f.appendChild(p); } else f.appendChild(n); }
+  box.replaceWith(f); edJoinLists(last, nx); edJoinLists(pv, first); }
 function edJoinLists(a, b) { if (a && b && a.nodeType === 1 && b.nodeType === 1 && /^(UL|OL)$/.test(a.tagName) && a.tagName === b.tagName && a.className === b.className) { while (b.firstChild) a.appendChild(b.firstChild); b.remove(); } }
 function edWrap(k) {
   const ed = edEl(), r = selRange(); if (!ed) return;
@@ -3260,7 +3266,7 @@ function edWrap(k) {
   const el = n => n.nodeType === 3 ? n.parentNode : n, sa = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], keep = () => { try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} };
   // already inside one: take it off (an inline secret becomes plain words, a box gives its lines back)
   const inl = k === 'secret' && el(r.startContainer).closest('span.secret'); if (inl && ed.contains(inl) && inl.contains(r.endContainer)) { const f = document.createDocumentFragment(); while (inl.firstChild) f.appendChild(inl.firstChild); inl.replaceWith(f); keep(); return; }
-  const box = el(r.startContainer).closest('div.' + k); if (box && ed.contains(box) && box.contains(r.endContainer)) { const pv = box.previousSibling, nx = box.nextSibling, first = box.firstChild, last = box.lastChild; const f = document.createDocumentFragment(); while (box.firstChild) f.appendChild(box.firstChild); box.replaceWith(f); edJoinLists(last, nx); edJoinLists(pv, first); keep(); return; }
+  const box = el(r.startContainer).closest('div.' + k); if (box && ed.contains(box) && box.contains(r.endContainer)) { edUnbox(box); keep(); return; }
   const sb = blockOf(r.startContainer), eb = blockOf(r.endContainer);
   // some words inside one line: an inline secret around just them
   if (k === 'secret' && !r.collapsed && sb && sb === eb && !/^(DIV)$/.test(sb.tagName)) { const whole = document.createRange(); whole.selectNodeContents(sb); const all = whole.toString().replace(/\s+/g, ' ').trim(), part = r.toString().replace(/\s+/g, ' ').trim();
@@ -4187,6 +4193,9 @@ function edBoxKey(e) {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowRight') && !box.nextElementSibling && edAtEnd(r, box)) {
     if (e.key === 'ArrowDown' || edAtEnd(r, box)) { e.preventDefault(); edLineAfter(box); edSave(); return true; } }
   if (e.key === 'ArrowUp' && !box.previousElementSibling && r.collapsed) { const t = document.createRange(); t.selectNodeContents(box); t.setEnd(r.startContainer, r.startOffset); if (!t.toString().trim()) { e.preventDefault(); const p = document.createElement('p'); p.innerHTML = '<br>'; box.before(p); placeCaret(p); edSave(); return true; } }
+  // Backspace at the very start of a box with words in it takes the box off (one level at a time), keeping the words
+  if (e.key === 'Backspace' && r.collapsed && box.tagName !== 'TABLE' && !edEmpty(box)) { const t = document.createRange(); t.selectNodeContents(box); t.setEnd(r.startContainer, r.startOffset);
+    if (!t.toString().replace(/\u200b/g, '').trim() && !t.cloneContents().querySelector('img, hr, table')) { e.preventDefault(); const sa = [r.startContainer, r.startOffset]; edUnbox(box); try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.collapse(true); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (x) {} edSave(); return true; } }
   if (e.key === 'Backspace' && edEmpty(box) && box.tagName !== 'TABLE') { e.preventDefault(); const p = document.createElement('p'); p.innerHTML = '<br>'; box.replaceWith(p); placeCaret(p); edSave(); return true; }
   return false;
 }
