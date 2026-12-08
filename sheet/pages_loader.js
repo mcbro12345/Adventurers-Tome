@@ -855,6 +855,8 @@ const avaOf = u => { const color = okColor(u && u.picColor), m = picModeOf(u);
   if (m === 'initials') return { pic: '', color, clear: false };
   return { pic: (u && u.pic) || '', color, clear: m === 'upload' && !!(u && u.pic && u.picClear) }; };
 const avaStyle = (o, key) => { const c = okColor(o && o.color); return c ? `background:${c};color:${inkOn(c)}` : `--h:${hueOf(key)}`; };
+// The badge only the site's creator wears on their messages (a small d20, like the logo, and TOME)
+const TOME_BADGE = '<i class="pg-tome" title="Adventurer’s Tome creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1z"/><path d="M12 7.2l4.6 8H7.4z"/><path d="M12 2.2v5M20.5 7.1l-3.9 8.1M3.5 7.1l3.9 8.1M7.4 15.2L3.5 16.9M16.6 15.2l3.9 1.7M7.4 15.2L12 21.8l4.6-6.6"/></svg>TOME</i>';
 function avaHTML(name, em, pic, cls = '', title = '', o = {}) { const clear = !!(pic && o.clear); title = title || name || '';
   return `<span class="pg-ava ${cls}${pic ? ' has-pic' : ''}${clear ? ' clear' : ''}" style="${pic ? '' : avaStyle(o, em || name)}"${title ? ` title="${escH(title)}"` : ''}>${pic ? `<img src="${escH(pic)}" alt="">` : escH(initials(name, em))}</span>`; }
 // Someone looking through a view-only link (not signed in)
@@ -1218,7 +1220,8 @@ function wireDie(root) {
       const now = Date.now(), last = window.pgSeenAt || 0, fg = !document.hidden, fgPrev = window.pgFgAt || 0;
       if (fg && (force || now - (window.pgFgAt || 0) >= 100000)) { window.pgFgAt = now; UREF.update({ seenFg: now }).catch(() => {}); }
       if (!force && now - last < 100000) return;
-      const away = !last || now - last > 4 * 60000, first = firstBeat; firstBeat = false; window.pgSeenAt = now; UREF.update({ seenAt: now }).catch(() => {}); UREF.update({ [pgIsPhone() ? 'seenPhone' : 'seenPc']: now }).catch(() => {});
+      const away = !last || now - last > 4 * 60000, first = firstBeat; firstBeat = false; window.pgSeenAt = now; UREF.update({ seenAt: now }).catch(() => {});
+      { let ch = ''; try { ch = (window.sheetState && window.sheetState().name) || ''; } catch (e) {} UREF.update({ seenWhere: location.pathname.slice(0, 200), seenCh: String(ch).slice(0, 80), seenUA: navigator.userAgent.slice(0, 300) }).catch(() => {}); } UREF.update({ [pgIsPhone() ? 'seenPhone' : 'seenPc']: now }).catch(() => {});
       // …and the time before, when they went offline: logged now if nothing logged it then (a computer that went to sleep
       // or lost its connection can't say so). How: a close this device noticed, else what their last heartbeat looked like.
       if (away && !NEWACCT && last && window.pgLogOff) { let mk = null; try { mk = JSON.parse(lsGet('pg-off:' + EMAIL) || 'null'); } catch (e) {}
@@ -1424,6 +1427,7 @@ function wireDie(root) {
       <div class="pg-tview" hidden><button type="button" class="pg-bug-back" data-go="list">${arrow('m15 6-6 6 6 6')}All your tickets</button><div class="pg-tbody"></div></div>
       <div class="pg-bug-form">
       <p class="pg-bintro">Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it, and you can follow it under Your tickets.</p>
+      ${IS_OWNER ? `<div class="pg-bug-l pg-bfor"><span id="pg-bfor-l">Reporter</span><div class="pg-bfor-f"></div><small class="pg-bug-hint">Only you see this. Pick someone to send it as them.</small></div>` : ''}
       <label class="pg-bug-l">Summary<input class="pg-bug-s" maxlength="120" placeholder="e.g. Spell slots don’t come back" autocomplete="off"></label>
       <div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
       <label class="pg-bug-l">Details<textarea class="pg-bug-d" rows="6" placeholder="What you did, what you expected, and what happened instead."></textarea></label>
@@ -1449,8 +1453,36 @@ function wireDie(root) {
       const named = fs1.map((f, i) => shotName(f, i, fs1.length)); if (BW && BW.view === 'ticket') BW.addPics(named); else if (BW && BW.view === 'form') addFiles(named); });
     att.addEventListener('dragover', e => { e.preventDefault(); att.classList.add('drop'); }); att.addEventListener('dragleave', () => att.classList.remove('drop'));
     att.addEventListener('drop', e => { e.preventDefault(); att.classList.remove('drop'); addFiles((e.dataTransfer && e.dataTransfer.files) || []); });
+    // Sending it as someone else (the site's creator only): it's theirs as if they'd sent it. Where they were and their
+    // browser come from their open page if they're online right now; otherwise those are left blank.
+    let FOR = null, FORQ = null; const forBox = m.querySelector('.pg-bfor-f');
+    const forPaint = () => { if (!forBox) return; const who = FOR || { em: EMAIL, nm: String(NAME || EMAIL.split('@')[0]), a: avaOf(ME) };
+      if (!FORQ) { forBox.innerHTML = `<button type="button" class="pg-bfor-v" aria-labelledby="pg-bfor-l">${avaHTML(who.nm, who.em, who.a.pic || '', 'pg-bfor-av', '', who.a)}<span><b>${escH(who.nm)}${FOR ? '' : ' (you)'}</b><small>${escH(who.em)}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`;
+        forBox.querySelector('button').onclick = () => { FORQ = { q: '', rows: null, hi: 0 }; forPaint(); forFind(''); }; return; }
+      const rows = !FORQ.rows ? '<p class="pg-bfor-m">Searching…</p>' : !FORQ.rows.length ? '<p class="pg-bfor-m">No one matches.</p>' : FORQ.rows.map((r, k) => `<button type="button" role="option" tabindex="-1" class="pg-bfor-o${k === FORQ.hi ? ' hi' : ''}" data-k="${k}">${avaHTML(r.nm, r.em, r.a.pic || '', 'pg-bfor-av', '', r.a)}<span><b>${escH(r.nm)}${r.em === EMAIL ? ' (you)' : ''}</b><small>${escH(r.em)}${r.on ? ' · online' : ''}</small></span>${r.on ? '<i class="pg-bfor-on" title="Online now"></i>' : ''}</button>`).join('');
+      const keepV = forBox.querySelector('input'); const v = keepV ? keepV.value : FORQ.q;
+      forBox.innerHTML = `<div class="pg-bfor-pk"><label class="pg-bfor-in">${avaHTML(who.nm, who.em, who.a.pic || '', 'pg-bfor-av', '', who.a)}<input type="text" role="combobox" aria-expanded="true" aria-labelledby="pg-bfor-l" autocomplete="off" spellcheck="false" placeholder="Search people"></label><div class="pg-bfor-l" role="listbox">${rows}</div></div>`;
+      const inp = forBox.querySelector('input'), list = forBox.querySelector('.pg-bfor-l'); inp.value = v; inp.focus(); inp.setSelectionRange(v.length, v.length);
+      const pick = k => { const r = FORQ.rows && FORQ.rows[k]; FORQ = null; FOR = r && r.em !== EMAIL ? r : null; forPaint(); sm.focus(); };
+      const mark = () => list.querySelectorAll('[data-k]').forEach((o, k) => { o.classList.toggle('hi', k === FORQ.hi); if (k === FORQ.hi) o.scrollIntoView({ block: 'nearest' }); });
+      let t = null; inp.oninput = () => { FORQ.q = inp.value; FORQ.hi = 0; clearTimeout(t); t = setTimeout(() => forFind(inp.value), 200); };
+      inp.onkeydown = e => { const n = (FORQ.rows || []).length;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { FORQ.hi = (FORQ.hi + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; mark(); } }
+        else if (e.key === 'Enter') { e.preventDefault(); if (n) pick(FORQ.hi); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); FORQ = null; forPaint(); } };
+      inp.onblur = () => setTimeout(() => { if (FORQ && !forBox.contains(document.activeElement)) { FORQ = null; forPaint(); } }, 150);
+      list.onmousedown = e => e.preventDefault(); list.querySelectorAll('[data-k]').forEach(o => o.onclick = () => pick(Number(o.dataset.k))); };
+    const forFind = async q => { const me = FORQ; if (!me) return; const v = String(q || '').trim().toLowerCase(); let docs = [];
+      try { const col = fs.collection('users'); docs = (await (v ? col.where('keys', 'array-contains', v.slice(0, 24)).limit(25) : col.orderBy('seenAt', 'desc').limit(25)).get()).docs; } catch (e) { docs = []; }
+      if (FORQ !== me || me.q.trim().toLowerCase() !== v) return;
+      me.rows = docs.map(d => { const u = d.data() || {}; return { em: d.id, nm: String(u.name || d.id.split('@')[0]).slice(0, 60), a: avaOf(u), on: !!(u.seenAt && Date.now() - u.seenAt < 4 * 60000), u }; }); me.hi = 0; forPaint(); };
+    forPaint();
     ok.onclick = async () => { ok.disabled = true; ok.textContent = 'Sending…'; let ch = ''; try { ch = (window.sheetState && window.sheetState().name) || ''; } catch (e) {}
-      try { const ref = await bugCreate(Object.assign({ sum: sm.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 20000), by: EMAIL, byName: String(NAME || '').slice(0, 60), at: Date.now(), where: location.pathname.slice(0, 200), ch: String(ch).slice(0, 80), ua: navigator.userAgent.slice(0, 300), type: TYPE }, FILES.length ? { files: FILES.length } : {}));
+      let by = EMAIL, byName = String(NAME || '').slice(0, 60), where = location.pathname.slice(0, 200), ua = navigator.userAgent.slice(0, 300);
+      if (FOR) { let u = FOR.u; try { const d = await fs.collection('users').doc(FOR.em).get(); if (d.exists) u = d.data(); } catch (e) {}
+        const on = !!(u && u.seenAt && Date.now() - u.seenAt < 4 * 60000); by = FOR.em; byName = String((u && u.name) || FOR.nm).slice(0, 60);
+        where = on && /^\/(?![\/\\])/.test(u.seenWhere || '') ? String(u.seenWhere).slice(0, 200) : ''; ch = on ? String(u.seenCh || '') : ''; ua = on ? String(u.seenUA || '').slice(0, 300) : ''; }
+      try { const ref = await bugCreate(Object.assign({ sum: sm.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 20000), by, byName, at: Date.now(), ch: String(ch).slice(0, 80), ua, type: TYPE }, where ? { where } : {}, FILES.length ? { files: FILES.length } : {}));
         let lost = 0; for (let i = 0; i < FILES.length; i++) { const f = FILES[i]; try { await ref.collection('files').doc(String(i)).set({ name: f.name, type: f.type, size: f.size, data: f.data, w: f.w, h: f.h }); } catch (x) { console.warn('bug file', x); lost++; } }
         const k = /^(BUG|FEAT|FDBK|HELP)-\d+$/.test(ref.id) ? ref.id : '';
         close(); pgCorner(lost ? `<b>It was sent${k ? ' as ' + k : ''}, but ${lost === 1 ? 'an attachment' : lost + ' attachments'} didn’t go with it.</b><div class="det">You can add pictures in its thread.</div>` : `<b>Thanks, it was sent${k ? ' as ' + k : ''}.</b><div class="det">We’ll let you know when we get to it. You can follow it under Your tickets.</div>`); }
@@ -1461,24 +1493,33 @@ function wireDie(root) {
       if (e.kind === 'status') return `<li class="pgt-ev sys">${who === 'You' ? 'You' : escH(e.name || 'The team')} moved it to ${`<span class="pgt-st" data-st="${escH(e.to)}">${PGT.ST[e.to] || escH(e.to)}</span>`}<small>${at}</small>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}</li>`;
       if (e.kind === 'type') return `<li class="pgt-ev sys">${escH(e.name || 'The team')} changed it to ${PGT.TY[e.to] || escH(e.to)}${e.text ? ` (${escH(e.text)})` : ''}<small>${at}</small></li>`;
       if (e.kind === 'reporter') return '';
+      if (e.kind === 'edit') return `<li class="pgt-ev sys">${escH(e.name || 'The team')} ${e.field === 'desc' ? 'updated the details' : 'changed the summary'}<small>${at}</small></li>`;
       if (e.kind === 'check') return `<li class="pgt-ev sys">You said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
-      return `<li class="pgt-ev${e.admin ? ' team' : ' me'}"><div class="pgt-who">${who}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${escH(e.id)}" data-i="${i}"><img src="${escH(p.data)}" alt="${escH(p.name || 'picture')}"></button>`).join('')}</div>` : ''}</li>`; };
+      // a message, laid out like a chat: their picture, then their name, badge and time, with the message under it
+      const me = !e.admin, av = me ? avaOf(ME) : (e.ava || {}), nm = me ? (NAME || e.name || 'You') : (e.name || 'Adventurer’s Tome');
+      return `<li class="pgt-ev pgt-chat${e.admin ? ' team' : ' me'}">${avaHTML(nm, me ? EMAIL : e.by, av.pic || '', 'pgt-av', '', av)}<div class="pgt-who"><b>${escH(nm)}</b>${e.own ? TOME_BADGE : e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${escH(e.id)}" data-i="${i}"><img src="${escH(p.data)}" alt="${escH(p.name || 'picture')}"></button>`).join('')}</div>` : ''}</li>`; };
+    // Activity has two tabs: Comments (the conversation, and where you reply) and History (what changed, and when)
+    let PTAB = 'c'; const isCmt = e => !e.kind || e.kind === 'comment';
     const paintTicket = () => { const b = MYBUGS.find(x => x.id === TID); if (!b) { tview.innerHTML = '<p class="pg-myb-none">This ticket isn’t here any more.</p>'; return; }
       const box = tview.querySelector('.pgt-reply textarea'); if (box) draft = box.value;
       const st = PGT.st(b), a = st === 'maybe' ? bugAns(b) : '';
+      const EC = EVS.filter(e => isCmt(e)), EH = EVS.filter(e => !isCmt(e) && evHTML(e));
       const me = String(NAME || EMAIL || 'You'), ini = me.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
       tview.innerHTML = `<h3 class="pgt-sum">${escH(b.sum || '')}</h3><div class="pgp-cols"><div class="pgp-main"><div class="pgp-box"><div class="pgp-raised"><span class="pgp-ava">${escH(ini)}</span><span><b>You</b> raised this on ${PGT.day(b.at, true)}</span></div>
         <div class="pgp-lbl">What is it?</div><p class="pgp-txt">${PGT.TY[PGT.ty(b)]}</p>
         <div class="pgp-lbl">Details</div>${b.desc ? `<p class="pgp-txt pgt-desc">${escH(b.desc)}</p>` : '<p class="pgp-txt pgp-dim">No details.</p>'}
         ${b.files ? '<div class="pgp-lbl">Attachments</div>' : ''}<div class="pgt-atts"></div></div>
         ${st === 'maybe' ? (a ? `<div class="pgt-check">A possible fix went in ${PGT.day(b.maybeAt)}. You said <b>${a === 'works' ? 'it works now' : 'it’s still broken'}</b>. <button type="button" class="pg-myb-chg">Change answer</button></div>` : `<div class="pgt-check ask">A possible fix went in ${PGT.day(b.maybeAt)}, but it hasn’t been tested yet. Does it work for you now?${bugAsk(b.id)}</div>`) : st === 'wont' && b.reason ? `<div class="pgt-check">${escH(b.reason)}</div>` : ''}
-        <h4 class="pgp-h">Activity</h4><ul class="pgt-evs">${EVS.map(evHTML).join('') || '<li class="pgt-ev sys pgp-dim">Nothing yet. Replies and changes show up here.</li>'}</ul>
+        <h4 class="pgp-h">Activity</h4><div class="pgt-tabs" role="tablist" aria-label="Activity"><button type="button" role="tab" data-ptab="c" aria-selected="${PTAB === 'c'}" class="${PTAB === 'c' ? 'on' : ''}">Comments<span>${EC.length}</span></button><button type="button" role="tab" data-ptab="h" aria-selected="${PTAB === 'h'}" class="${PTAB === 'h' ? 'on' : ''}">History<span>${EH.length + 1}</span></button></div>
+        <div class="pgt-pane"${PTAB === 'c' ? '' : ' hidden'}><ul class="pgt-evs">${EC.map(evHTML).join('') || '<li class="pgt-ev sys pgp-dim">No comments yet.</li>'}</ul>
         <div class="pgt-reply pgp-reply"><span class="pgp-ava">${escH(ini)}</span><div class="pgp-rbox"><textarea rows="1" maxlength="10000" placeholder="Add a comment"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="pgt-send" disabled>Send</button></div></div></div></div>
+        <div class="pgt-pane"${PTAB === 'h' ? '' : ' hidden'}><ul class="pgt-evs"><li class="pgt-ev sys">You sent it<small>${PGT.day(b.at, true)}</small></li>${EH.map(evHTML).join('')}</ul></div></div>
         <aside class="pgp-side"><div class="pgp-f"><small>Status</small>${stChip(b)}</div><div class="pgp-f"><small>Type</small><span class="pgp-ty">${tyChip(b)}</span></div>${PGT.key(b) ? `<div class="pgp-f"><small>Reference</small><span class="pgt-key">${escH(PGT.key(b))}</span></div>` : ''}
           <div class="pgp-f"><small>Updated</small><span>${PGT.day(b.upd || b.rAt || b.at, true)}</span></div></aside></div>`;
       const ta = tview.querySelector('.pgt-reply textarea'), send = tview.querySelector('.pgt-send'), pin = tview.querySelector('.pgt-reply input[type=file]');
       ta.value = draft; const can = () => { send.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); }, grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + 'px'; }; ta.oninput = () => { draft = ta.value; can(); grow(); }; can(); if (draft) grow();
       tview.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { addPics([...pin.files]); pin.value = ''; };
+      tview.querySelectorAll('[data-ptab]').forEach(t => t.onclick = () => { PTAB = t.dataset.ptab; paintTicket(); });
       drawPics(); wireAsk(tview); const chg = tview.querySelector('.pg-myb-chg'); if (chg) chg.onclick = () => { chg.insertAdjacentHTML('afterend', bugAsk(b.id)); wireAsk(chg.parentNode); chg.remove(); };
       tview.querySelectorAll('.pgt-pic').forEach(p => p.onclick = () => { const e = EVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) pgBugView(f.data, f.name); });
       send.onclick = async () => { const text = ta.value.trim().slice(0, 10000), pics = PICS1.slice(); if (!text && !pics.length) return; send.disabled = true; send.textContent = 'Sending…'; const t = Date.now(), keep = ta.value; draft = ''; ta.value = ''; PICS1 = [];
@@ -4028,7 +4069,8 @@ function hub(fs, auth, G, ctx) {
     const tqClose = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } const w = document.querySelector('.tq-win'); if (w) { w.classList.add('out'); setTimeout(() => w.remove(), 160); } document.removeEventListener('keydown', tqKey, true); };
     // the reporter picker's state while it's open (it survives the window redrawing as the ticket updates)
     let RPK = null;
-    const tqKey = e => { if (e.key === 'Escape' && RPK) { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); return; }
+    const tqKey = e => { if (e.key === 'Escape' && EDT) { e.preventDefault(); e.stopPropagation(); EDT = null; paintTicketA(); return; }
+      if (e.key === 'Escape' && RPK) { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); return; }
       if (e.key === 'Escape' && !document.querySelector('.hub-modal.on, .bg-view')) { const m = document.querySelector('.tq-stmenu:not([hidden])'); if (m) { m.hidden = true; e.stopPropagation(); return; } e.stopPropagation(); tqClose(); } };
     const IC = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     function rpkRows(b) { if (!RPK.rows) return '<p class="tq-rpk-m">Searching…</p>'; if (!RPK.rows.length) return '<p class="tq-rpk-m">No one matches.</p>';
@@ -4038,6 +4080,14 @@ function hub(fs, auth, G, ctx) {
       if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && !rows.some(x => x[0] === v)) rows.push([v, '']);
       const b = BROWS.find(x => x.id === me.tid); if (b && !v && b.by) { const cur = rows.find(x => x[0] === b.by) || [b.by, b.byName || '']; rows = [cur].concat(rows.filter(x => x[0] !== b.by)); } // (the current one first when nothing's typed)
       if (RPK !== me || me.q.trim().toLowerCase() !== v) return; me.rows = rows.slice(0, 25); me.hi = Math.max(0, Math.min(me.hi, me.rows.length - 1)); paintTicketA(); }
+    // which Activity tab is showing, and the summary or description being edited (kept while the window redraws)
+    let BTAB = 'c', EDT = null;
+    async function edSave(b) { if (!EDT) return; const f = EDT.f, v = f === 'sum' ? EDT.v.replace(/\s+/g, ' ').trim().slice(0, 120) : EDT.v.replace(/\s+$/, '').slice(0, 20000), old = f === 'sum' ? (b.sum || '') : (b.desc || '');
+      if (f === 'sum' && !v) return toast('The summary can’t be empty.');
+      EDT = null; if (v === old) return paintTicketA(); const t = Date.now(); b[f] = v; paintTicketA();
+      try { await bugsAdm.doc(b.id).update({ [f]: v, upd: t, aSeen: t });
+        bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'edit', field: f, from: f === 'sum' ? old.slice(0, 120) : '' }).catch(() => {}); }
+      catch (y) { b[f] = old; paintTicketA(); toast('Couldn’t save that: ' + (y.message || y)); } }
     async function rpkPick(b, em, nm) { em = String(em || '').trim().toLowerCase(); RPK = null; if (!em || em === b.by) return paintTicketA();
       nm = String(nm || nameOf(em) || em.split('@')[0]).slice(0, 60); const t = Date.now(), old = { by: b.by, byName: b.byName }; Object.assign(b, { by: em, byName: nm }); paintTicketA();
       try { await bugsAdm.doc(b.id).update({ by: em, byName: nm, upd: t, aSeen: t });
@@ -4057,39 +4107,56 @@ function hub(fs, auth, G, ctx) {
       const ev = e => { const at = PGT.day(e.at, true);
         if (e.kind === 'status') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} moved it ${e.from ? `from ${stChipA(e.from)} ` : ''}to ${stChipA(e.to)}<small>${at}</small>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}</li>`;
         if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
+        if (e.kind === 'edit') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} ${e.field === 'desc' ? 'updated the description' : `changed the summary${e.from ? ` from “${esc(e.from)}”` : ''}`}<small>${at}</small></li>`;
         if (e.kind === 'reporter') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed the reporter (${esc(e.text || e.to || '')})<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
-        return `<li class="pgt-ev${e.admin ? ' team' : ''}"><div class="pgt-who">${ava(e.name, e.by)}${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
-      const where = /^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where || '—');
+        return `<li class="pgt-ev pgt-chat${e.admin ? ' team' : ''}">${ava(e.name, e.by)}<div class="pgt-who"><b>${esc(e.name || e.by || '')}</b>${e.own || ownerEm(e.by) || (IS_OWNER && e.by === EMAIL) ? TOME_BADGE : e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
+      const isC = e => !e.kind || e.kind === 'comment', EC = BEVS.filter(isC), EH = BEVS.filter(e => !isC(e));
+      if (EDT && EDT.tid === b.id) { const fi = card.querySelector('.tq-title-in, .tq-desc-in'); if (fi) { EDT.v = fi.value; EDT.sel = document.activeElement === fi ? [fi.selectionStart, fi.selectionEnd] : null; } }
+      const where = !b.where ? '<span class="adm-dim">—</span>' : /^\/(?![\/\\])/.test(b.where) ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where || '—');
       card.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<header class="tq-bar"><span class="tq-key"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span>${esc(PGT.key(b) || 'No number yet')}</span>
           <span class="tq-acts"><button type="button" class="tq-ib tq-copy" title="Copy the ticket's number and summary" aria-label="Copy">${IC('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}</button><button type="button" class="tq-ib tq-del" title="Delete ticket" aria-label="Delete ticket">${IC('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button><button type="button" class="tq-ib tq-x" title="Close (Esc)" aria-label="Close">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></span></header>
         <div class="tq-cols"><div class="tq-left">
-          <h2 class="tq-title">${esc(b.sum || '')}</h2>
+          ${EDT && EDT.tid === b.id && EDT.f === 'sum' ? `<div class="tq-edit tq-edsum"><textarea class="tq-title-in" rows="1" maxlength="120" aria-label="Summary">${esc(EDT.v)}</textarea><div class="tq-ebtns"><button type="button" class="tq-eok" aria-label="Save">${IC('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</button><button type="button" class="tq-eno" aria-label="Cancel">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div></div>`
+            : `<h2 class="tq-title tq-ed" data-ed="sum" role="button" tabindex="0" title="Click to edit">${esc(b.sum || '')}</h2>`}
           <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Key details</h3><div class="tq-box">
             <div class="tq-raised">${ava(b.byName, b.by)}<div><b>${esc(b.byName || b.by || 'Someone')}</b> raised this ${esc(PGT.TY[PGT.ty(b)].toLowerCase())}${b.ch ? ` from <b>${esc(b.ch)}</b>` : ''}<div class="tq-sub">${esc(b.by || '')} · ${where}${browserOf(b.ua) ? ' · ' + esc(browserOf(b.ua)) : ''}</div></div></div>
             ${chk ? `<div class="tq-chk ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say the fix works.' : 'They say it’s still broken.'} <small>${PGT.day(b.checkAt, true)}</small></div>` : s === 'maybe' ? '<div class="tq-chk wait">Waiting for them to say whether the fix works.</div>' : ''}
             ${s === 'wont' && b.reason ? `<div class="tq-chk">Reason given: ${esc(b.reason)}</div>` : ''}
-            <div class="tq-lbl">Description</div>${b.desc ? `<p class="tq-desc">${esc(b.desc)}</p>` : '<p class="tq-desc adm-dim">No description.</p>'}
+            <div class="tq-lbl">Description</div>${EDT && EDT.tid === b.id && EDT.f === 'desc' ? `<div class="tq-edit tq-eddesc"><textarea class="tq-desc-in" rows="5" maxlength="20000" aria-label="Description">${esc(EDT.v)}</textarea><div class="tq-ebar"><button type="button" class="adm-btn primary tq-eok">Save</button><button type="button" class="adm-btn tq-eno">Cancel</button></div></div>`
+              : `<div class="tq-desc tq-ed${b.desc ? '' : ' adm-dim'}" data-ed="desc" role="button" tabindex="0" title="Click to edit">${b.desc ? esc(b.desc) : 'Add a description…'}</div>`}
             ${b.files ? `<div class="tq-lbl">Attachments</div><div class="pgt-atts" data-bgatt="${esc(b.id)}"><small class="adm-dim">Loading…</small></div>` : ''}</div></section>
-          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Activity</h3>
-            <ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${BEVS.map(ev).join('')}</ul>
-            <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic">${IC('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div></section>
+          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Activity</h3><div class="pgt-tabs" role="tablist" aria-label="Activity"><button type="button" role="tab" data-atab="c" aria-selected="${BTAB === 'c'}" class="${BTAB === 'c' ? 'on' : ''}">Comments<span>${EC.length}</span></button><button type="button" role="tab" data-atab="h" aria-selected="${BTAB === 'h'}" class="${BTAB === 'h' ? 'on' : ''}">History<span>${EH.length + 1}</span></button></div>
+            <div class="pgt-pane"${BTAB === 'c' ? '' : ' hidden'}><ul class="pgt-evs">${EC.map(ev).join('') || '<li class="pgt-ev sys adm-dim">No comments yet.</li>'}</ul>
+            <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic">${IC('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div></div>
+            <div class="pgt-pane"${BTAB === 'h' ? '' : ' hidden'}><ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${EH.map(ev).join('')}</ul></div></section>
         </div><aside class="tq-right">
           <div class="tq-strow"><div class="tq-stwrap"><button type="button" class="tq-stbtn" data-st="${s}" aria-haspopup="menu">${PGT.ST[s]}${IC('<path d="m6 9 6 6 6-6"/>')}</button>
             <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span></button>`).join('')}</div></div></div>
           <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
             <div class="tq-f tq-repf"><small id="tq-repl">Reporter</small>${RPK && RPK.tid === b.id
-              ? `<div class="tq-rpk"><label class="tq-rpk-in">${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
-              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small>${esc(b.by)}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
+              ? `<div class="tq-rpk"><label class="tq-rpk-in"${RPK.h ? ` style="height:${RPK.h}px"` : ''}>${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
+              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span title="${esc(b.by)}"><b>${esc(b.byName || b.by)}</b><small>${esc(b.by).replace('@', '<wbr>@')}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
             <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
-            <div class="tq-f"><small>Status</small><span>${stChipA(s)}</span></div>
+            <div class="tq-f"><small>Status</small><span><button type="button" class="tq-stchip" aria-haspopup="menu" title="Change status">${stChipA(s)}</button></span></div>
             <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
-            ${browserOf(b.ua) ? `<div class="tq-f"><small>Browser</small><span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span></div>` : ''}</div>
+            <div class="tq-f"><small>Browser</small>${browserOf(b.ua) ? `<span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span>` : '<span class="adm-dim">—</span>'}</div></div>
           <div class="tq-dates">Created ${esc(long(b.at))}<br>Updated ${esc(long(tUpd(b)))}</div></aside></div>`;
       const l2 = card.querySelector('.tq-left'); if (l2) l2.scrollTop = y;
       card.querySelector('.tq-x').onclick = tqClose;
       card.querySelector('.tq-copy').onclick = () => { const t = `${PGT.key(b) ? PGT.key(b) + ': ' : ''}${b.sum || ''}`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied: ' + t), () => toast(t)); };
-      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; }; card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; if (RPK && !e.target.closest('.tq-rpk, .tq-repv')) { RPK = null; paintTicketA(); } };
+      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; };
+      { const sc2 = card.querySelector('.tq-stchip'); if (sc2) sc2.onclick = e => { e.stopPropagation(); sm.hidden = false; sb.scrollIntoView({ block: 'nearest' }); const f = sm.querySelector('button'); if (f) f.focus(); }; }
+      card.querySelectorAll('[data-atab]').forEach(t => t.onclick = () => { BTAB = t.dataset.atab; paintTicketA(); });
+      // Summary and description: click to edit in place (Enter or Save keeps it, Esc or Cancel drops it)
+      card.querySelectorAll('[data-ed]').forEach(el => { const go = () => { EDT = { tid: b.id, f: el.dataset.ed, v: el.dataset.ed === 'sum' ? (b.sum || '') : (b.desc || ''), sel: null }; paintTicketA(); };
+        el.onclick = e => { if (!e.target.closest('a')) go(); }; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+      { const fi = card.querySelector('.tq-title-in, .tq-desc-in'); if (fi) { if (document.activeElement !== fi) { fi.focus(); const p = EDT.sel || [fi.value.length, fi.value.length]; fi.setSelectionRange(p[0], p[1]); }
+          // (both grow to fit, so nothing is cut off; the summary is one line of text, so Enter saves it)
+          const one = fi.classList.contains('tq-title-in'), grow = () => { fi.style.height = 'auto'; fi.style.height = Math.min(fi.scrollHeight + 4, one ? 300 : 420) + 'px'; }; grow(); fi.oninput = () => { if (one && /\n/.test(fi.value)) fi.value = fi.value.replace(/\n+/g, ' '); EDT.v = fi.value; grow(); };
+          fi.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); EDT = null; paintTicketA(); } else if (e.key === 'Enter' && (one || e.ctrlKey || e.metaKey)) { e.preventDefault(); edSave(b); } };
+          card.querySelector('.tq-eok').onclick = () => edSave(b); card.querySelector('.tq-eno').onclick = () => { EDT = null; paintTicketA(); }; } }
+      card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; if (RPK && !e.target.closest('.tq-rpk, .tq-repv')) { RPK = null; paintTicketA(); } };
       sm.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { sm.hidden = true; sb.disabled = true; tkStatus(b, x.dataset.to).then(() => { sb.disabled = false; }); });
       // (changing the type moves it to that type's numbers: BUG-7 becomes FEAT-3, say; the history keeps the old number)
       card.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
@@ -4099,7 +4166,7 @@ function hub(fs, auth, G, ctx) {
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
       // The reporter field, like Jira's: click it and it turns into a search box with a list of people under it; pick one and
       // it's saved (the ticket moves to their list of tickets, and its notes go to them from now on).
-      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0 }; paintTicketA(); rpkFind(''); }; }
+      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0, h: rv.offsetHeight }; paintTicketA(); rpkFind(''); }; }
       { const box = card.querySelector('.tq-rpk'); if (box) { const inp = box.querySelector('input'), list = box.querySelector('.tq-rpk-l');
         if (document.activeElement !== inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
         const opts = () => [...list.querySelectorAll('[data-em]')], mark = () => opts().forEach((o, k) => { o.classList.toggle('hi', k === RPK.hi); o.setAttribute('aria-selected', k === RPK.hi); if (k === RPK.hi) o.scrollIntoView({ block: 'nearest' }); });
@@ -4129,7 +4196,7 @@ function hub(fs, auth, G, ctx) {
       const rp = card.querySelector('.tq-reply'); rp.addEventListener('dragover', e => { e.preventDefault(); }); rp.addEventListener('drop', e => { e.preventDefault(); add((e.dataTransfer && e.dataTransfer.files) || []); });
       draw(); if (foc) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(foc[0], foc[1]); } catch (e) {} }
       send.onclick = async () => { const text = ta.value.trim().slice(0, 10000), pics = BPICS.slice(); if (!text && !pics.length) return; send.disabled = true; send.textContent = 'Sending…'; const t = Date.now(), keep = ta.value; BDRAFT[b.id] = ''; ta.value = ''; BPICS = [];
-        try { await bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'comment', text, pics: pics.map(p => ({ name: p.name, data: p.data, w: p.w, h: p.h })) });
+        try { const me = myAva(); await bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'comment', ava: { pic: me.pic || '', color: me.color || '', clear: !!me.clear }, own: !!IS_OWNER, text, pics: pics.map(p => ({ name: p.name, data: p.data, w: p.w, h: p.h })) });
           await bugsAdm.doc(b.id).update({ upd: t, aSeen: t, seen: false, note: { k: 'comment', text: text.slice(0, 140) || 'Sent a picture' } }); toast(`Replied. ${b.byName || b.by || 'They'} will get a note.`); }
         catch (y) { BDRAFT[b.id] = keep; BPICS = pics; toast('Couldn’t send that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); }
         send.textContent = 'Reply'; paintTicketA(); }; }
