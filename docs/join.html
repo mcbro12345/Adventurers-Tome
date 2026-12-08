@@ -4440,6 +4440,23 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .pg-bfor-m { margin: 0; padding: 10px 8px; font-weight: 400; opacity: .7; }
 @media (prefers-color-scheme: light) { :where(html:not([data-pgtheme])) body:not(.adminbody) .pg-bfor-v, :where(html:not([data-pgtheme])) body:not(.adminbody) .pg-bfor-in { border-color: #d8c9a6; background: #fff; } :where(html:not([data-pgtheme])) body:not(.adminbody) .pg-bfor-l { background: #fffaf0; border-color: #d8c9a6; box-shadow: 0 10px 24px rgba(60,40,10,.15); } }
  :where(html[data-pgtheme="light"]) body:not(.adminbody) .pg-bfor-v, :where(html[data-pgtheme="light"]) body:not(.adminbody) .pg-bfor-in { border-color: #d8c9a6; background: #fff; } :where(html[data-pgtheme="light"]) body:not(.adminbody) .pg-bfor-l { background: #fffaf0; border-color: #d8c9a6; box-shadow: 0 10px 24px rgba(60,40,10,.15); } 
+
+/* room at the edges, so an edit box's outline (which sits a little outside the text) is never clipped */
+.tq-cols { padding-left: 22px; }
+.tq-left { padding-left: 10px; }
+@media (max-width: 900px) { .tq-cols { padding-left: 16px; } .tq-left { padding-left: 0; } }
+.tq-edsum { align-items: flex-start; }
+.tq-title-in { display: block; resize: none; overflow: hidden; line-height: 1.3; padding: 2px 8px; }
+.tq-edsum .tq-ebtns { padding-top: 4px; }
+/* the reporter's email gets the whole width (the pencil sits over its end only while pointing at it) */
+.tq-f { grid-template-columns: 96px minmax(0, 1fr); }
+.tq-repv { position: relative; }
+.tq-repv .tq-pen { position: absolute; right: 8px; top: 50%; margin-top: -7px; }
+@media (hover: none) { .tq-repv .tq-pen { position: static; margin: 0; } }
+
+/* a long email wraps rather than being cut off; the search box takes the field's height when it opens */
+.tq-repf .tq-repv { height: auto; min-height: 48px; padding-top: 5px; padding-bottom: 5px; }
+.tq-repv small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; line-height: 1.3; }
 </style>
 </head>
 <body>
@@ -5494,7 +5511,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208124626', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208132228', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -8656,7 +8673,7 @@ function hub(fs, auth, G, ctx) {
       card.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<header class="tq-bar"><span class="tq-key"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span>${esc(PGT.key(b) || 'No number yet')}</span>
           <span class="tq-acts"><button type="button" class="tq-ib tq-copy" title="Copy the ticket's number and summary" aria-label="Copy">${IC('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}</button><button type="button" class="tq-ib tq-del" title="Delete ticket" aria-label="Delete ticket">${IC('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button><button type="button" class="tq-ib tq-x" title="Close (Esc)" aria-label="Close">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></span></header>
         <div class="tq-cols"><div class="tq-left">
-          ${EDT && EDT.tid === b.id && EDT.f === 'sum' ? `<div class="tq-edit tq-edsum"><input class="tq-title-in" maxlength="120" aria-label="Summary" value="${esc(EDT.v)}"><div class="tq-ebtns"><button type="button" class="tq-eok" aria-label="Save">${IC('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</button><button type="button" class="tq-eno" aria-label="Cancel">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div></div>`
+          ${EDT && EDT.tid === b.id && EDT.f === 'sum' ? `<div class="tq-edit tq-edsum"><textarea class="tq-title-in" rows="1" maxlength="120" aria-label="Summary">${esc(EDT.v)}</textarea><div class="tq-ebtns"><button type="button" class="tq-eok" aria-label="Save">${IC('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</button><button type="button" class="tq-eno" aria-label="Cancel">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div></div>`
             : `<h2 class="tq-title tq-ed" data-ed="sum" role="button" tabindex="0" title="Click to edit">${esc(b.sum || '')}</h2>`}
           <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Key details</h3><div class="tq-box">
             <div class="tq-raised">${ava(b.byName, b.by)}<div><b>${esc(b.byName || b.by || 'Someone')}</b> raised this ${esc(PGT.TY[PGT.ty(b)].toLowerCase())}${b.ch ? ` from <b>${esc(b.ch)}</b>` : ''}<div class="tq-sub">${esc(b.by || '')} · ${where}${browserOf(b.ua) ? ' · ' + esc(browserOf(b.ua)) : ''}</div></div></div>
@@ -8674,8 +8691,8 @@ function hub(fs, auth, G, ctx) {
             <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span></button>`).join('')}</div></div></div>
           <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
             <div class="tq-f tq-repf"><small id="tq-repl">Reporter</small>${RPK && RPK.tid === b.id
-              ? `<div class="tq-rpk"><label class="tq-rpk-in">${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
-              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small>${esc(b.by)}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
+              ? `<div class="tq-rpk"><label class="tq-rpk-in"${RPK.h ? ` style="height:${RPK.h}px"` : ''}>${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
+              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span title="${esc(b.by)}"><b>${esc(b.byName || b.by)}</b><small>${esc(b.by).replace('@', '<wbr>@')}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
             <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
             <div class="tq-f"><small>Status</small><span><button type="button" class="tq-stchip" aria-haspopup="menu" title="Change status">${stChipA(s)}</button></span></div>
             <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
@@ -8691,8 +8708,9 @@ function hub(fs, auth, G, ctx) {
       card.querySelectorAll('[data-ed]').forEach(el => { const go = () => { EDT = { tid: b.id, f: el.dataset.ed, v: el.dataset.ed === 'sum' ? (b.sum || '') : (b.desc || ''), sel: null }; paintTicketA(); };
         el.onclick = e => { if (!e.target.closest('a')) go(); }; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
       { const fi = card.querySelector('.tq-title-in, .tq-desc-in'); if (fi) { if (document.activeElement !== fi) { fi.focus(); const p = EDT.sel || [fi.value.length, fi.value.length]; fi.setSelectionRange(p[0], p[1]); }
-          if (fi.tagName === 'TEXTAREA') { const grow = () => { fi.style.height = 'auto'; fi.style.height = Math.min(fi.scrollHeight + 2, 420) + 'px'; }; grow(); fi.oninput = () => { EDT.v = fi.value; grow(); }; } else fi.oninput = () => { EDT.v = fi.value; };
-          fi.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); EDT = null; paintTicketA(); } else if (e.key === 'Enter' && (fi.tagName === 'INPUT' || e.ctrlKey || e.metaKey)) { e.preventDefault(); edSave(b); } };
+          // (both grow to fit, so nothing is cut off; the summary is one line of text, so Enter saves it)
+          const one = fi.classList.contains('tq-title-in'), grow = () => { fi.style.height = 'auto'; fi.style.height = Math.min(fi.scrollHeight + 4, one ? 300 : 420) + 'px'; }; grow(); fi.oninput = () => { if (one && /\n/.test(fi.value)) fi.value = fi.value.replace(/\n+/g, ' '); EDT.v = fi.value; grow(); };
+          fi.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); EDT = null; paintTicketA(); } else if (e.key === 'Enter' && (one || e.ctrlKey || e.metaKey)) { e.preventDefault(); edSave(b); } };
           card.querySelector('.tq-eok').onclick = () => edSave(b); card.querySelector('.tq-eno').onclick = () => { EDT = null; paintTicketA(); }; } }
       card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; if (RPK && !e.target.closest('.tq-rpk, .tq-repv')) { RPK = null; paintTicketA(); } };
       sm.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { sm.hidden = true; sb.disabled = true; tkStatus(b, x.dataset.to).then(() => { sb.disabled = false; }); });
@@ -8704,7 +8722,7 @@ function hub(fs, auth, G, ctx) {
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
       // The reporter field, like Jira's: click it and it turns into a search box with a list of people under it; pick one and
       // it's saved (the ticket moves to their list of tickets, and its notes go to them from now on).
-      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0 }; paintTicketA(); rpkFind(''); }; }
+      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0, h: rv.offsetHeight }; paintTicketA(); rpkFind(''); }; }
       { const box = card.querySelector('.tq-rpk'); if (box) { const inp = box.querySelector('input'), list = box.querySelector('.tq-rpk-l');
         if (document.activeElement !== inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
         const opts = () => [...list.querySelectorAll('[data-em]')], mark = () => opts().forEach((o, k) => { o.classList.toggle('hi', k === RPK.hi); o.setAttribute('aria-selected', k === RPK.hi); if (k === RPK.hi) o.scrollIntoView({ block: 'nearest' }); });
