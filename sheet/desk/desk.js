@@ -1413,7 +1413,7 @@ function paint0(pg) {
   try { pills(); animView(pg); } catch (e) {}
   try { requestAnimationFrame(shadeAll); } catch (e) {}
 }
-function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); })); }
+function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); if (window.pgHpFx) window.pgHpFx(el, k === 'hurt' ? 'dmg' : 'heal'); })); }
 
 // ----- Sessions -----
 function sessionsHTML() {
