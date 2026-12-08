@@ -4244,7 +4244,10 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .pgt-pane > .pgt-reply { order: -1; margin: 0 0 16px; }
 
 /* the name and its badge line up by eye (capitals in the badge sit a hair lower than the name's letters otherwise) */
-.pgt-chat .pg-tome, .pgt-chat .pgt-team { position: relative; top: -1px; }
+/* (each text is trimmed to its capital letters, so centring them lines them up whatever font the computer uses) */
+.pgt-chat > .pgt-who b, .pgt-chat > .pgt-who > small { text-box: trim-both cap alphabetic; }
+.pg-tome span { text-box: trim-both cap alphabetic; }
+.pgt-chat .pgt-team { display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
 .pgt-edited { font-style: normal; opacity: .8; }
 /* a comment's actions (admins): edit and delete, shown on hover like Discord; always there on a touch screen */
 .pgt-chat { position: relative; }

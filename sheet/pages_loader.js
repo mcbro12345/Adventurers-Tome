@@ -856,7 +856,7 @@ const avaOf = u => { const color = okColor(u && u.picColor), m = picModeOf(u);
   return { pic: (u && u.pic) || '', color, clear: m === 'upload' && !!(u && u.pic && u.picClear) }; };
 const avaStyle = (o, key) => { const c = okColor(o && o.color); return c ? `background:${c};color:${inkOn(c)}` : `--h:${hueOf(key)}`; };
 // The badge only the site's creator wears on their messages (a small d20, like the logo, and TOME)
-const TOME_BADGE = '<i class="pg-tome" title="Adventurer’s Tome creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1z"/><path d="M12 7.2l4.6 8H7.4z"/><path d="M12 2.2v5M20.5 7.1l-3.9 8.1M3.5 7.1l3.9 8.1M7.4 15.2L3.5 16.9M16.6 15.2l3.9 1.7M7.4 15.2L12 21.8l4.6-6.6"/></svg>TOME</i>';
+const TOME_BADGE = '<i class="pg-tome" title="Adventurer’s Tome creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1z"/><path d="M12 7.2l4.6 8H7.4z"/><path d="M12 2.2v5M20.5 7.1l-3.9 8.1M3.5 7.1l3.9 8.1M7.4 15.2L3.5 16.9M16.6 15.2l3.9 1.7M7.4 15.2L12 21.8l4.6-6.6"/></svg><span>TOME</span></i>';
 function avaHTML(name, em, pic, cls = '', title = '', o = {}) { const clear = !!(pic && o.clear); title = title || name || '';
   return `<span class="pg-ava ${cls}${pic ? ' has-pic' : ''}${clear ? ' clear' : ''}" style="${pic ? '' : avaStyle(o, em || name)}"${title ? ` title="${escH(title)}"` : ''}>${pic ? `<img src="${escH(pic)}" alt="">` : escH(initials(name, em))}</span>`; }
 // Someone looking through a view-only link (not signed in)

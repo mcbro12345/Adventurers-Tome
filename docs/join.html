@@ -4463,7 +4463,10 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .pgt-pane > .pgt-reply { order: -1; margin: 0 0 16px; }
 
 /* the name and its badge line up by eye (capitals in the badge sit a hair lower than the name's letters otherwise) */
-.pgt-chat .pg-tome, .pgt-chat .pgt-team { position: relative; top: -1px; }
+/* (each text is trimmed to its capital letters, so centring them lines them up whatever font the computer uses) */
+.pgt-chat > .pgt-who b, .pgt-chat > .pgt-who > small { text-box: trim-both cap alphabetic; }
+.pg-tome span { text-box: trim-both cap alphabetic; }
+.pgt-chat .pgt-team { display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
 .pgt-edited { font-style: normal; opacity: .8; }
 /* a comment's actions (admins): edit and delete, shown on hover like Discord; always there on a touch screen */
 .pgt-chat { position: relative; }
@@ -5442,7 +5445,7 @@ const avaOf = u => { const color = okColor(u && u.picColor), m = picModeOf(u);
   return { pic: (u && u.pic) || '', color, clear: m === 'upload' && !!(u && u.pic && u.picClear) }; };
 const avaStyle = (o, key) => { const c = okColor(o && o.color); return c ? `background:${c};color:${inkOn(c)}` : `--h:${hueOf(key)}`; };
 // The badge only the site's creator wears on their messages (a small d20, like the logo, and TOME)
-const TOME_BADGE = '<i class="pg-tome" title="Adventurer’s Tome creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1z"/><path d="M12 7.2l4.6 8H7.4z"/><path d="M12 2.2v5M20.5 7.1l-3.9 8.1M3.5 7.1l3.9 8.1M7.4 15.2L3.5 16.9M16.6 15.2l3.9 1.7M7.4 15.2L12 21.8l4.6-6.6"/></svg>TOME</i>';
+const TOME_BADGE = '<i class="pg-tome" title="Adventurer’s Tome creator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l8.5 4.9v9.8L12 21.8l-8.5-4.9V7.1z"/><path d="M12 7.2l4.6 8H7.4z"/><path d="M12 2.2v5M20.5 7.1l-3.9 8.1M3.5 7.1l3.9 8.1M7.4 15.2L3.5 16.9M16.6 15.2l3.9 1.7M7.4 15.2L12 21.8l4.6-6.6"/></svg><span>TOME</span></i>';
 function avaHTML(name, em, pic, cls = '', title = '', o = {}) { const clear = !!(pic && o.clear); title = title || name || '';
   return `<span class="pg-ava ${cls}${pic ? ' has-pic' : ''}${clear ? ' clear' : ''}" style="${pic ? '' : avaStyle(o, em || name)}"${title ? ` title="${escH(title)}"` : ''}>${pic ? `<img src="${escH(pic)}" alt="">` : escH(initials(name, em))}</span>`; }
 // Someone looking through a view-only link (not signed in)
@@ -5541,7 +5544,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208133201', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208145330', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
