@@ -2319,7 +2319,7 @@ html.mobile .to-rm .to-rmx, .pg-touch .to-rm .to-rmx { inset: auto -4px -4px aut
 .pg-myb-a.ask { opacity: 1; font-weight: 600; }
 .pg-myb-chg { padding: 0; border: 0; background: none; color: #c9962b; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pg-myb-none { opacity: .75; }
-.pg-myl .pg-bugq, #pg-corner .pg-bugq { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pg-myl .pg-bugq, .pg-tview .pg-bugq, #pg-corner .pg-bugq { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 #pg-corner .pg-ctoast a.pg-bug-open { color: inherit; font-weight: 700; }
 .pg-bugq button { flex: 1 1 auto; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(127,127,127,.4); background: rgba(127,127,127,.1); color: inherit; font: 700 .82rem system-ui, sans-serif; cursor: pointer; }
 .pg-bugq button[data-bugv="works"] { border-color: #c9962b; background: #c9962b; color: #1b1406; }
@@ -4202,31 +4202,144 @@ html.mobile .pg-tbody, html.mobile .pg-myl ul { max-height: 62vh; }
 .adm-body .tq-t td.bg-txt { white-space: normal; min-width: 220px; overflow-wrap: anywhere; }
 .adm-body .tq-t .adm-who small { display: block; font-size: .76rem; color: var(--adm-dim); }
 .tq-warn { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(224,176,74,.45); background: rgba(224,176,74,.1); font-size: .86rem; line-height: 1.45; }
-.tq { color: var(--adm-ink); }
-.tq-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; }
-.tq-top { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--adm-line); background: var(--adm-panel); }
-.tq-sum { margin: 10px 0 12px; font: 800 1.35rem/1.3 Georgia, serif; overflow-wrap: anywhere; }
-.tq-flow { display: flex; flex-wrap: wrap; gap: 8px; }
 .tq-tysel { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px 2px 9px; border-radius: 999px; border: 1px solid var(--adm-line); font: 700 .76rem system-ui, sans-serif; }
 .tq-tysel svg { width: 13px; height: 13px; }
 .tq-tysel select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 2px 14px 2px 0; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9962b' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right center; background-size: 11px; }
 .tq-tysel select:focus { outline: none; } .tq-tysel:focus-within { border-color: #c9962b; }
 .tq-tysel select option { color: #1f2a44; background: #fff; }
-.tq-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; margin-top: 16px; align-items: start; }
-.tq-main { min-width: 0; padding: 4px 4px 8px; }
-.tq-main .pgt-h4:first-child { margin-top: 4px; }
-.tq-side { display: grid; gap: 14px; padding: 16px; border-radius: 14px; border: 1px solid var(--adm-line); background: var(--adm-panel); font-size: .86rem; }
-.tq-f { display: grid; gap: 4px; min-width: 0; }
-.tq-f > small { color: var(--adm-dim); font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; }
-.tq-f a { color: inherit; }
-.tq-who { display: flex; align-items: center; gap: 10px; min-width: 0; } .tq-who > span:last-child { display: grid; min-width: 0; } .tq-who b, .tq-who a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tq-who a { color: var(--adm-dim) !important; font-size: .8rem; text-decoration: none; }
-.tq-del { justify-self: start; }
-.tq-chk { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--adm-line); font-size: .88rem; }
+/* ===== Admin: a ticket opens in a window over the list, laid out like a Jira issue ===== */
+.tq-win { position: fixed; inset: 0; z-index: 2500; display: grid; place-items: center; padding: 24px; background: rgba(6,9,16,.66); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: tqIn .16s ease; }
+.tq-win.out { opacity: 0; transition: opacity .15s; }
+@keyframes tqIn { from { opacity: 0; } to { opacity: 1; } }
+.tq-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(1240px, 100%); height: min(860px, 100%); border-radius: 12px; border: 1px solid var(--adm-line, #2c3548); background: linear-gradient(var(--adm-panel, #161d2b), var(--adm-panel, #161d2b)), #141a27; color: var(--adm-ink, #e9e3d3); overflow: hidden; font: 400 .92rem/1.5 system-ui, sans-serif; animation: tqUp .2s cubic-bezier(.2,.9,.3,1); }
+@keyframes tqUp { from { transform: translateY(10px) scale(.99); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tq-win, .tq-card { animation: none; } }
+.tq-card > .tq-warn { margin: 12px 20px 0; }
+.tq-bar { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px 32px; }
+.tq-key { display: inline-flex; align-items: center; gap: 8px; font: 600 .84rem system-ui, sans-serif; color: var(--adm-dim); }
+.tq-key .pgt-ty { padding: 3px; border-radius: 5px; }
+.tq-key .pgt-ty svg { width: 13px; height: 13px; }
+.tq-acts { margin-left: auto; display: flex; gap: 6px; }
+.tq-ib { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 8px; border: 1px solid var(--adm-line); background: none; color: var(--adm-ink); cursor: pointer; }
+@media (hover: hover) { .tq-ib:hover { border-color: #c9962b; } .tq-del:hover { border-color: #d6604a; color: #e8826f; } }
+.tq-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; min-height: 0; padding: 0 0 0 32px; }
+.tq-left { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 32px 0; }
+.tq-right { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px 0; }
+.tq-title { margin: 6px 0 18px; font: 700 1.5rem/1.3 system-ui, sans-serif; color: var(--adm-ink); overflow-wrap: anywhere; }
+.tq-sec { margin-bottom: 24px; }
+.tq-sh { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font: 700 .98rem system-ui, sans-serif; }
+.tq-sh svg, .tq-ph svg { opacity: .65; }
+.tq-box { padding: 18px 18px 8px; border-radius: 10px; border: 1px solid var(--adm-line); background: rgba(0,0,0,.14); }
+.tq-raised { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.tq-raised .adm-ava { flex: none; width: 28px; height: 28px; font-size: .7rem; }
+.tq-sub { margin-top: 2px; font-size: .8rem; color: var(--adm-dim); overflow-wrap: anywhere; }
+.tq-sub a, .tq-f a { color: #6fa7e8; text-decoration: none; }
+@media (hover: hover) { .tq-sub a:hover, .tq-f a:hover { text-decoration: underline; } }
+.tq-lbl { margin: 4px 0 6px; font-weight: 700; font-size: .86rem; color: var(--adm-dim); }
+.tq-desc { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.tq-box .pgt-atts { margin: 0 0 14px; }
+.tq-chk { margin: 0 0 14px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--adm-line); font-size: .88rem; }
 .tq-chk.wait { color: var(--adm-dim); }
 .tq-chk.ok { border-color: rgba(79,160,107,.5); background: rgba(79,160,107,.1); } .tq-chk.bad { border-color: rgba(214,96,74,.5); background: rgba(214,96,74,.1); }
-.tq .pgt-reply textarea { border-color: var(--adm-line); background: var(--adm-panel); }
-@media (max-width: 900px) { .tq-grid { grid-template-columns: minmax(0, 1fr); } .tq-side { order: -1; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .tq-top { padding: 14px; } }
+.tq-left .pgt-ev .pgt-who .adm-ava { width: 20px; height: 20px; font-size: .56rem; margin-right: 2px; }
+.tq-left .pgt-ev.team:not(.sys) { background: rgba(201,150,43,.1); }
+.tq-reply textarea { border-color: var(--adm-line) !important; background: rgba(0,0,0,.14) !important; }
+.tq-strow { display: flex; gap: 8px; margin: 6px 0 14px; }
+.tq-stwrap { position: relative; }
+.tq-stbtn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px 0 12px; border-radius: 7px; border: 1px solid var(--adm-line); background: rgba(127,127,127,.12); color: var(--adm-ink); font: 700 .88rem system-ui, sans-serif; cursor: pointer; }
+.tq-stbtn[data-st="progress"] { background: rgba(224,176,74,.2); border-color: rgba(224,176,74,.4); color: #e8bf62; }
+.tq-stbtn[data-st="maybe"] { background: rgba(70,130,200,.22); border-color: rgba(70,130,200,.45); color: #8dbbec; }
+.tq-stbtn[data-st="done"] { background: rgba(79,160,107,.22); border-color: rgba(79,160,107,.45); color: #7fcd98; }
+.tq-stbtn[data-st="wont"] { background: rgba(182,64,45,.16); border-color: rgba(182,64,45,.45); color: #e8826f; }
+.tq-stbtn:disabled { opacity: .6; }
+.tq-stmenu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 5; min-width: 220px; padding: 6px; border-radius: 10px; border: 1px solid var(--adm-line); background: #1b2333; box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+.tq-stmenu[hidden] { display: none; }
+.tq-stmenu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--adm-ink); text-align: left; font: 600 .86rem system-ui, sans-serif; cursor: pointer; }
+.tq-stmenu button small { color: var(--adm-dim); font-weight: 600; }
+@media (hover: hover) { .tq-stmenu button:hover { background: rgba(127,127,127,.12); } }
+.tq-panel { padding: 14px 16px 6px; border-radius: 10px; border: 1px solid var(--adm-line); }
+.tq-ph { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font: 700 .98rem system-ui, sans-serif; }
+.tq-f { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; font-size: .88rem; }
+.tq-f > small { color: var(--adm-dim); font-weight: 600; font-size: .84rem; }
+.tq-who { display: flex; align-items: center; gap: 8px; min-width: 0; } .tq-who > span:last-child { display: grid; min-width: 0; } .tq-who b, .tq-who a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tq-who a { font-size: .8rem; }
+.tq-tysel { justify-self: start; }
+.tq-dates { margin: 14px 0 0 2px; color: var(--adm-dim); font-size: .8rem; line-height: 1.7; }
+@media (max-width: 900px) {
+  .tq-win { padding: 0; align-items: stretch; }
+  .tq-card { width: 100%; height: 100%; border-radius: 0; border: 0; grid-template-rows: auto auto minmax(0, 1fr); }
+  .tq-bar { padding: 12px 12px 4px 16px; }
+  .tq-cols { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; }
+  .tq-right { order: -1; }
+  .tq-left, .tq-right { overflow: visible; padding: 0; }
+  .tq-title { font-size: 1.25rem; }
+}
+/* (a question asked from the ticket window, like "Delete this ticket?", and its notes, show above it) */
+body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
+/* ===== The Bugs window: your tickets as a request list, and a ticket laid out like a help desk request ===== */
+.pg-out-card.pg-bug-card[data-view="list"], .pg-out-card.pg-bug-card[data-view="ticket"] { max-width: 880px; }
+.pg-myf { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.pg-myq { flex: 1 1 220px; display: flex; align-items: center; gap: 8px; padding: 0 11px; height: 38px; border-radius: 9px; border: 1px solid #3a4560; background: rgba(255,255,255,.04); }
+.pg-myq svg { opacity: .6; flex: none; }
+.pg-myq input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: 400 .9rem system-ui, sans-serif; outline: none; }
+.pg-myq:focus-within { border-color: #c9962b; }
+.pg-mys { height: 38px; padding: 0 30px 0 12px; border-radius: 9px; border: 1px solid rgba(201,150,43,.5); background: rgba(201,150,43,.12); color: #e7c26a; font: 700 .86rem system-ui, sans-serif; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9962b' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }
+.pg-mys option { color: #1f2a44; background: #fff; }
+.pg-myrows { max-height: min(60vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+.pg-myt-t { width: 100%; border-collapse: collapse; font: 400 .88rem/1.4 system-ui, sans-serif; }
+.pg-myt-t th { position: sticky; top: 0; z-index: 1; padding: 8px 10px; text-align: left; font-size: .78rem; font-weight: 700; opacity: .75; border-bottom: 2px solid rgba(127,127,127,.28); background: #1a2131; white-space: nowrap; }
+.pg-myt-t td { padding: 9px 10px; border-bottom: 1px solid rgba(127,127,127,.14); vertical-align: middle; }
+.pg-myt-t tbody tr { position: relative; cursor: pointer; }
+/* (the whole row opens the ticket: its summary is a button stretched over the row) */
+.pg-mt-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pg-mt-open::after { content: ''; position: absolute; inset: 0; }
+.pg-myt-t tbody td > :not(.pg-mt-open) { pointer-events: none; }
+.pg-mt-open:focus-visible { outline: none; } .pg-myt-t tbody tr:has(.pg-mt-open:focus-visible) { outline: 2px solid #c9962b; outline-offset: -2px; }
+@media (hover: hover) { .pg-myt-t tbody tr:hover td { background: rgba(127,127,127,.08); } }
+.pg-myt-t tr.new td { background: rgba(70,130,200,.07); }
+.pg-mt-ty { width: 1%; } .pg-mt-ty .pgt-ty { padding: 4px; border-radius: 6px; } .pg-mt-ty .pgt-ty svg { width: 14px; height: 14px; }
+.pg-mt-k { white-space: nowrap; opacity: .75; font-weight: 600; }
+.pg-mt-s { overflow-wrap: anywhere; }
+.pg-mt-s .pg-myt-dot { margin-left: 8px; vertical-align: middle; }
+.pg-mt-d { white-space: nowrap; opacity: .7; }
+@media (max-width: 640px) {
+  .pg-myt-t thead { display: none; }
+  .pg-myt-t, .pg-myt-t tbody { display: block; }
+  .pg-myt-t tr { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 8px; align-items: center; padding: 10px 4px; border-bottom: 1px solid rgba(127,127,127,.16); }
+  .pg-myt-t td { padding: 0; border: 0; }
+  .pg-myt-t td.pg-mt-s { grid-column: 1 / -1; grid-row: 2; font-weight: 600; }
+  .pg-myt-t td.pg-mt-d { grid-column: 4; grid-row: 1; font-size: .78rem; }
+  .pg-myt-t tr.new { background: rgba(70,130,200,.07); }
+}
+/* one ticket: the request on the left, its status and type on the right */
+.pg-tview .pgt-sum { margin: 2px 0 14px; font: 700 1.25rem/1.3 system-ui, sans-serif; }
+.pgp-cols { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 24px; align-items: start; }
+.pgp-main { min-width: 0; }
+.pgp-box { padding: 14px 16px 6px; border-radius: 10px; border: 1px solid rgba(127,127,127,.28); }
+.pgp-raised { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; font-size: .88rem; }
+.pgp-ava { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #6a55c2; color: #fff; font: 800 .66rem system-ui, sans-serif; }
+.pgp-lbl { margin: 0 0 4px; font-weight: 700; font-size: .86rem; }
+.pgp-txt { margin: 0 0 14px; font-size: .9rem; line-height: 1.55; }
+.pgp-dim { opacity: .6; }
+.pgp-box .pgt-atts { margin: 0 0 14px; }
+.pg-tview .pgt-check { margin-top: 12px; }
+.pgp-h { margin: 18px 0 8px; font: 700 .9rem system-ui, sans-serif; }
+.pgp-reply { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; }
+.pgp-reply .pgp-ava { margin-top: 6px; }
+.pgp-rbox { flex: 1; min-width: 0; }
+.pgp-reply textarea { min-height: 40px !important; border-radius: 20px !important; padding: 9px 14px !important; resize: none !important; overflow: hidden; }
+.pgp-reply textarea:focus { border-radius: 12px !important; }
+.pgp-side { display: grid; gap: 16px; font-size: .88rem; }
+.pgp-f { display: grid; gap: 5px; justify-items: start; }
+.pgp-f > small { font-weight: 700; font-size: .82rem; }
+@media (max-width: 640px) { .pgp-cols { display: flex; flex-direction: column-reverse; gap: 14px; } .pgp-side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; } }
+/* the type picker sits right under Summary */
+.pg-bug-form .pg-btype { margin: -4px 0 14px; }
+/* how many of your tickets have news, on the bug button (and on the account button where the bug button is in its menu) */
+[data-pgbn] { position: relative; }
+[data-pgbn]::after { content: attr(data-pgbn); position: absolute; top: -5px; right: -5px; z-index: 2; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #4682c8; color: #fff; font: 800 .66rem/17px system-ui, sans-serif; text-align: center; pointer-events: none; box-shadow: 0 0 0 2px #141a27; }
+.ha-items [data-pgbn]::after { position: static; display: inline-block; margin-left: auto; box-shadow: none; }
 </style>
 </head>
 <body>
@@ -5206,7 +5319,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261207174335', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.cd63457a6fb9.js", "deskcss": "a/deskcss.595611863320.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261207180328', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.cd63457a6fb9.js", "deskcss": "a/deskcss.595611863320.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -5616,7 +5729,7 @@ function wireDie(root) {
     catch (x) { const o = Object.assign({}, d, { status: 'open' }); delete o.type; return bugsCol.add(o); } };
   // Your tickets: kept live. Each shows its status and history; a note comes when its status changes, someone replies,
   // or a possible fix asks whether it works now.
-  let MYBUGS = [], BW = null; // (BW: the open Bugs window's controls)
+  let MYBUGS = [], BW = null; const MYF = { q: '', st: 'open' }; // (BW: the open Bugs window's controls; MYF: the list's search and filter)
   const seenKey = id => 'pg-bugview-' + id, tGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, tSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const bugUnread = b => (Number(b.upd) || 0) > (Number(tGet(seenKey(b.id))) || 0) && (Number(b.upd) || 0) > (Number(b.at) || 0);
   const bugAns = b => { const l = tGet('pg-bugcheck-' + b.id); return b.check && b.checkAt >= (b.maybeAt || 0) ? b.check : (l.split('|')[1] >= String(b.maybeAt || 0) ? l.split('|')[0] : ''); };
@@ -5633,15 +5746,39 @@ function wireDie(root) {
   const wireAsk = el => el.querySelectorAll('[data-bugv]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const q = btn.closest('[data-bugq]'); q.querySelectorAll('button').forEach(x => x.disabled = true); window.pgBugCheck(q.dataset.bugq, btn.dataset.bugv).then(() => { const n = btn.closest('.pg-ctoast'); if (n) n.remove(); }); });
   const tyChip = b => `<span class="pgt-ty" data-ty="${PGT.ty(b)}">${PGT.ICON[PGT.ty(b)]}${PGT.TY[PGT.ty(b)]}</span>`, stChip = b => `<span class="pgt-st" data-st="${PGT.st(b)}">${PGT.ST[PGT.st(b)]}</span>`;
   // the list of your tickets, and the button that opens it (with how many have news or wait for your answer)
+  // The bug button (on a sheet and the DM's Desk; in the account menu, and on its button, elsewhere) shows how many of
+  // your tickets have news you haven't opened, or a fix waiting for your answer.
+  let BUGNEWS = 0;
+  const BUGBTN = '[data-act="bugreport"], [data-ha="bugs"]';
+  const bugBadges = () => { const n = BUGNEWS, lbl = n ? String(Math.min(n, 99)) : null, own = [...document.querySelectorAll(BUGBTN)].some(x => x.offsetParent && x.matches('[data-act="bugreport"]'));
+    document.querySelectorAll(BUGBTN + ', .hub-acct').forEach(x => { const v = x.matches('.hub-acct') && own ? null : lbl; if ((x.getAttribute('data-pgbn') || null) !== v) { if (v) x.setAttribute('data-pgbn', v); else x.removeAttribute('data-pgbn'); }
+      const al = x.getAttribute('aria-label'); if (x.matches('[data-act="bugreport"]') && al) { const base = al.replace(/ \(\d+ new\)$/, ''); x.setAttribute('aria-label', v ? `${base} (${v} new)` : base); } }); };
+  { let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; if (BUGNEWS || document.querySelector('[data-pgbn]')) bugBadges(); }); }).observe(document.documentElement, { childList: true, subtree: true }); }
   function paintMyBugs() {
     const L = MYBUGS.slice().sort((a, b) => (Number(b.upd || b.rAt || b.at) || 0) - (Number(a.upd || a.rAt || a.at) || 0)), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length;
+    BUGNEWS = ask + news; bugBadges();
     document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'); bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); });
     const box = document.querySelector('.pg-myl'); if (!box) return;
-    box.innerHTML = L.length ? `<ul>${L.map(b => `<li><button type="button" class="pg-myt${bugUnread(b) || toCheck(b) ? ' new' : ''}" data-tid="${escH(b.id)}">
-        <span class="pg-myt-h"><span class="pgt-key">${escH(PGT.key(b) || 'New')}</span>${tyChip(b)}${stChip(b)}${bugUnread(b) || toCheck(b) ? `<i class="pg-myt-dot">${toCheck(b) ? 'Check the fix' : 'New'}</i>` : ''}</span>
-        <b class="pg-myt-s">${escH(b.sum || '')}</b><small>Sent ${PGT.day(b.at)}${b.upd && b.upd > b.at ? ' · updated ' + PGT.day(b.upd) : ''}</small></button></li>`).join('')}</ul>`
-      : '<p class="pg-myb-none">You haven’t sent any tickets yet. When you do, they show up here with their status and any replies.</p>';
-    box.querySelectorAll('[data-tid]').forEach(b => b.onclick = () => BW && BW.show('ticket', b.dataset.tid));
+    // (laid out like a help desk's request list: type, reference, summary, status, last update)
+    const q = MYF.q.trim().toLowerCase(), R = L.filter(b => (MYF.st === 'all' || !PGT.closed(b)) && (!q || [PGT.key(b), b.sum, b.desc].some(v => String(v || '').toLowerCase().includes(q))));
+    const tools = box.querySelector('.pg-myf');
+    if (!tools) box.innerHTML = `<div class="pg-myf"><label class="pg-myq"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Ticket contains…" aria-label="Search your tickets" autocomplete="off"></label><select class="pg-mys" aria-label="Show"><option value="open">Status: Open tickets</option><option value="all">Status: All tickets</option></select></div><div class="pg-myrows"></div>`;
+    const qi = box.querySelector('.pg-myq input'), si = box.querySelector('.pg-mys'); if (document.activeElement !== qi) qi.value = MYF.q; si.value = MYF.st;
+    qi.oninput = () => { MYF.q = qi.value; paintMyBugs(); }; si.onchange = () => { MYF.st = si.value; paintMyBugs(); };
+    const rowsEl = box.querySelector('.pg-myrows'), rowsH = !L.length ? '<p class="pg-myb-none">You haven’t sent any tickets yet. When you do, they show up here with their status and any replies.</p>'
+      : !R.length ? `<p class="pg-myb-none">${MYF.st === 'open' && !q ? 'No open tickets. <button type="button" class="pg-myb-chg" data-all="1">Show all your tickets</button>' : 'Nothing matches.'}</p>`
+      : `<table class="pg-myt-t"><thead><tr><th>Type</th><th>Reference</th><th>Summary</th><th>Status</th><th>Updated</th></tr></thead><tbody>${R.map(b => { const nw = bugUnread(b) || toCheck(b);
+          return `<tr class="${nw ? 'new' : ''}"><td class="pg-mt-ty"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span></td><td class="pg-mt-k">${escH(PGT.key(b) || '—')}</td>
+            <td class="pg-mt-s"><button type="button" class="pg-mt-open" data-tid="${escH(b.id)}">${escH(b.sum || '')}</button>${nw ? `<i class="pg-myt-dot">${toCheck(b) ? 'Check the fix' : 'New'}</i>` : ''}</td><td>${stChip(b)}</td><td class="pg-mt-d">${PGT.day(b.upd || b.rAt || b.at)}</td></tr>`; }).join('')}</tbody></table>`;
+    // (only redrawn when something in it changed, so a click on a row is never lost to a redraw in the middle of it)
+    if (rowsEl._h !== rowsH) { rowsEl._h = rowsH; rowsEl.innerHTML = rowsH; }
+    const all = box.querySelector('[data-all]'); if (all) all.onclick = () => { MYF.st = 'all'; paintMyBugs(); };
+    // (a press that starts and ends on the same row opens it; the window coming to the front as it's pressed can keep the
+    // browser from counting it as a click)
+    const openT = id => { if (BW && !(BW.view === 'ticket' && BW.tid === id)) BW.show('ticket', id); };
+    box.querySelectorAll('[data-tid]').forEach(b => { b.onclick = () => openT(b.dataset.tid); });
+    let downRow = null; rowsEl.onpointerdown = e => { downRow = e.button === 0 && e.target.closest ? e.target.closest('tr') : null; };
+    rowsEl.onpointerup = e => { const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === downRow && bt) openT(bt.dataset.tid); downRow = null; };
     if (BW && BW.view === 'ticket') BW.paintTicket(); }
   window.pgBugReport = (view, tid) => { if (document.querySelector('.pg-out')) { if (BW && view) BW.show(view, tid); return; } const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
     const arrow = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -5649,9 +5786,10 @@ function wireDie(root) {
       <button type="button" class="pg-bug-mine"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="pg-bmt">Your tickets</span><b class="pg-mybn" hidden></b><svg class="pg-bmc" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       <div class="pg-myview" hidden><button type="button" class="pg-bug-back" data-go="form">${arrow('m15 6-6 6 6 6')}New ticket</button><div class="pg-myl"></div></div>
       <div class="pg-tview" hidden><button type="button" class="pg-bug-back" data-go="list">${arrow('m15 6-6 6 6 6')}All your tickets</button><div class="pg-tbody"></div></div>
-      <div class="pg-bug-form"><div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
+      <div class="pg-bug-form">
       <p class="pg-bintro">Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it, and you can follow it under Your tickets.</p>
       <label class="pg-bug-l">Summary<input class="pg-bug-s" maxlength="120" placeholder="e.g. Spell slots don’t come back" autocomplete="off"></label>
+      <div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
       <label class="pg-bug-l">Details<textarea class="pg-bug-d" rows="6" placeholder="What you did, what you expected, and what happened instead."></textarea></label>
       <div class="pg-bug-l pg-bug-att">Attachments <span class="pg-bug-opt">optional</span>
         <div class="pg-bug-fl"></div>
@@ -5691,13 +5829,18 @@ function wireDie(root) {
     const paintTicket = () => { const b = MYBUGS.find(x => x.id === TID); if (!b) { tview.innerHTML = '<p class="pg-myb-none">This ticket isn’t here any more.</p>'; return; }
       const box = tview.querySelector('.pgt-reply textarea'); if (box) draft = box.value;
       const st = PGT.st(b), a = st === 'maybe' ? bugAns(b) : '';
-      tview.innerHTML = `<div class="pgt-head"><span class="pgt-key">${escH(PGT.key(b) || 'New ticket')}</span>${tyChip(b)}${stChip(b)}</div><h3 class="pgt-sum">${escH(b.sum || '')}</h3><small class="pgt-sent">Sent ${PGT.day(b.at, true)}${b.files ? ' · ' + (b.files === 1 ? '1 attachment' : b.files + ' attachments') : ''}</small>
-        ${b.desc ? `<p class="pgt-desc">${escH(b.desc)}</p>` : ''}<div class="pgt-atts"></div>
+      const me = String(NAME || EMAIL || 'You'), ini = me.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
+      tview.innerHTML = `<h3 class="pgt-sum">${escH(b.sum || '')}</h3><div class="pgp-cols"><div class="pgp-main"><div class="pgp-box"><div class="pgp-raised"><span class="pgp-ava">${escH(ini)}</span><span><b>You</b> raised this on ${PGT.day(b.at, true)}</span></div>
+        <div class="pgp-lbl">What is it?</div><p class="pgp-txt">${PGT.TY[PGT.ty(b)]}</p>
+        <div class="pgp-lbl">Details</div>${b.desc ? `<p class="pgp-txt pgt-desc">${escH(b.desc)}</p>` : '<p class="pgp-txt pgp-dim">No details.</p>'}
+        ${b.files ? '<div class="pgp-lbl">Attachments</div>' : ''}<div class="pgt-atts"></div></div>
         ${st === 'maybe' ? (a ? `<div class="pgt-check">A possible fix went in ${PGT.day(b.maybeAt)}. You said <b>${a === 'works' ? 'it works now' : 'it’s still broken'}</b>. <button type="button" class="pg-myb-chg">Change answer</button></div>` : `<div class="pgt-check ask">A possible fix went in ${PGT.day(b.maybeAt)}, but it hasn’t been tested yet. Does it work for you now?${bugAsk(b.id)}</div>`) : st === 'wont' && b.reason ? `<div class="pgt-check">${escH(b.reason)}</div>` : ''}
-        <h4 class="pgt-h4">History</h4><ul class="pgt-evs"><li class="pgt-ev sys">You sent it<small>${PGT.day(b.at, true)}</small></li>${EVS.map(evHTML).join('')}</ul>
-        <div class="pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Write a reply…"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="pgt-send" disabled>Reply</button></div></div>`;
+        <h4 class="pgp-h">Activity</h4><ul class="pgt-evs">${EVS.map(evHTML).join('') || '<li class="pgt-ev sys pgp-dim">Nothing yet. Replies and changes show up here.</li>'}</ul>
+        <div class="pgt-reply pgp-reply"><span class="pgp-ava">${escH(ini)}</span><div class="pgp-rbox"><textarea rows="1" maxlength="10000" placeholder="Add a comment"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="pgt-send" disabled>Send</button></div></div></div></div>
+        <aside class="pgp-side"><div class="pgp-f"><small>Status</small>${stChip(b)}</div><div class="pgp-f"><small>Type</small><span class="pgp-ty">${tyChip(b)}</span></div>${PGT.key(b) ? `<div class="pgp-f"><small>Reference</small><span class="pgt-key">${escH(PGT.key(b))}</span></div>` : ''}
+          <div class="pgp-f"><small>Updated</small><span>${PGT.day(b.upd || b.rAt || b.at, true)}</span></div></aside></div>`;
       const ta = tview.querySelector('.pgt-reply textarea'), send = tview.querySelector('.pgt-send'), pin = tview.querySelector('.pgt-reply input[type=file]');
-      ta.value = draft; const can = () => { send.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); }; ta.oninput = () => { draft = ta.value; can(); }; can();
+      ta.value = draft; const can = () => { send.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); }, grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + 'px'; }; ta.oninput = () => { draft = ta.value; can(); grow(); }; can(); if (draft) grow();
       tview.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { addPics([...pin.files]); pin.value = ''; };
       drawPics(); wireAsk(tview); const chg = tview.querySelector('.pg-myb-chg'); if (chg) chg.onclick = () => { chg.insertAdjacentHTML('afterend', bugAsk(b.id)); wireAsk(chg.parentNode); chg.remove(); };
       tview.querySelectorAll('.pgt-pic').forEach(p => p.onclick = () => { const e = EVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) pgBugView(f.data, f.name); });
@@ -5717,13 +5860,13 @@ function wireDie(root) {
       w.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { PICS1.splice(Number(x.dataset.i), 1); drawPics(); }); const s = tview.querySelector('.pgt-send'), ta = tview.querySelector('.pgt-reply textarea'); if (s) s.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); const pb = tview.querySelector('.pgt-rpic'); if (pb) pb.hidden = PICS1.length + pbusy >= 3; };
     const addPics = async list => { const fs0 = [...list].filter(f => f && /^image\//.test(f.type)).slice(0, Math.max(0, 3 - PICS1.length - pbusy)); if (!fs0.length) return; pbusy += fs0.length; drawPics();
       for (const f of fs0) { try { PICS1.push(Object.assign({ name: String(f.name || 'picture').slice(0, 120) }, await bugShrink(f, 280 * 1024))); } catch (x) { pgCorner('<b>Couldn’t add that picture.</b>'); } pbusy--; drawPics(); } };
-    const paintBadgeOnly = () => { const L = MYBUGS; document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length; bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); }); };
+    const paintBadgeOnly = () => { const L = MYBUGS; BUGNEWS = L.filter(toCheck).length + L.filter(b => bugUnread(b) && !toCheck(b)).length; bugBadges(); document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length; bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); }); };
     // the three views: the form, the list of your tickets, and one ticket
     const card = m.querySelector('.pg-bug-card');
     const show = (v, id) => { if (evOff) { evOff(); evOff = null; } BW.view = v; card.dataset.view = v;
       m.querySelector('.pg-bug-form').hidden = v !== 'form'; m.querySelector('.pg-myview').hidden = v !== 'list'; m.querySelector('.pg-tview').hidden = v !== 'ticket'; m.querySelector('.pg-bug-mine').hidden = v !== 'form';
-      if (v === 'ticket') { if (TID !== id) { draft = ''; PICS1 = []; } TID = id; EVS = []; paintTicket(); evOff = bugsCol.doc(id).collection('events').orderBy('at').onSnapshot(qs => { EVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (BW && BW.view === 'ticket' && TID === id) paintTicket(); }, () => {}); }
-      else paintMyBugs();
+      if (v === 'ticket') { if (TID !== id) { draft = ''; PICS1 = []; } TID = id; BW.tid = id; EVS = []; paintTicket(); evOff = bugsCol.doc(id).collection('events').orderBy('at').onSnapshot(qs => { EVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (BW && BW.view === 'ticket' && TID === id) paintTicket(); }, () => {}); }
+      else { BW.tid = ''; paintMyBugs(); }
       if (v === 'form') sm.focus({ preventScroll: true }); card.scrollTop = 0; const body = card.closest('.pg-out'); if (body) body.scrollTop = 0; };
     BW = { view: 'form', show, paintTicket, addPics };
     m.querySelector('.pg-bug-mine').onclick = () => show('list'); m.querySelectorAll('.pg-bug-back').forEach(b => b.onclick = () => show(b.dataset.go));
@@ -8166,7 +8309,6 @@ function hub(fs, auth, G, ctx) {
     setInterval(() => { if (BNUMFAIL && !document.hidden) numberOld(); }, 60000); // (the rules may have been published since)
     const browserOf = ua => { ua = String(ua || ''); const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''; return [b, /iPhone|iPad|Android/.test(ua) ? 'phone' : ''].filter(Boolean).join(' · '); };
     function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive(); if (BNUMFAIL) numberOld();
-      if (BTID) { el.innerHTML = `<div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`; if (BROWS) paintBugs(); return; }
       el.innerHTML = `<div class="adm-filters">${toolbar('bg-q', 'Search tickets: BUG-12, words, a name or an email', BF.q)}<div class="adm-fsels">
           ${fsel('bg-st', 'Status', [['', 'Open (not done)'], ['todo', PGT.ST.todo], ['progress', PGT.ST.progress], ['maybe', PGT.ST.maybe], ['done', PGT.ST.done], ['wont', PGT.ST.wont], ['all', 'Any status']], BF.st === 'open' ? '' : BF.st)}
           ${fsel('bg-ty', 'Type', [['', 'Any type'], ['bug', PGT.TY.bug], ['feature', PGT.TY.feature], ['feedback', PGT.TY.feedback], ['help', PGT.TY.help]], BF.ty)}</div></div><div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`;
@@ -8210,8 +8352,7 @@ function hub(fs, auth, G, ctx) {
       } catch (x) { toast('Couldn\'t make the zip: ' + (x && x.message || x)); }
       btn.disabled = false; btn.textContent = t0; }
     const rulesMsg = () => `<div class="tq-warn"><b>Tickets couldn’t be given numbers yet.</b> ${BNUMFAIL && BNUMFAIL.code === 'permission-denied' ? 'Publish the new database rules (<code>firestore.rules</code> in the repo), then reload this page.' : 'It’ll try again in a minute.'} <small class="adm-dim">(${esc((BNUMFAIL && (BNUMFAIL.code || BNUMFAIL.message)) || '')})</small></div>`;
-    function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
-      if (BTID) return paintTicketA(l);
+    function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return; if (TAB === 'bugs' && BTID) paintTicketA(); else if (BTID) tqClose();
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !PGT.closed(b)).length;
         HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Download every open ticket with its details, thread and attachments as one zip, to attach to Claude">Download ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark all as read</button>' : '');
         const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugZip(cb); const sb = HA().querySelector('#bg-seen');
@@ -8224,7 +8365,7 @@ function hub(fs, auth, G, ctx) {
           <td class="bg-txt">${tNew(b) ? `<span class="adm-tag bg-new">${(Number(b.rAt) || 0) > (Number(b.at) || 0) ? 'New reply' : 'New'}</span> ` : ''}<b>${esc(b.sum)}</b>${chk ? `<div class="bg-check ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say it works now' : 'They say it’s still broken'}</div>` : ''}</td>
           <td><span class="adm-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small class="adm-mail">${esc(b.by)}</small></span></span></td><td>${stChipA(s)}</td><td>${when(tUpd(b))}</td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="adm-empty">${BROWS.length ? 'No tickets match.' : 'No tickets yet.'}</p>`);
-      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; tabBugs(); B().scrollTop = 0; scrollTo(0, 0); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
+      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
     // ---- one ticket's page ----
     const FLOW = { todo: [['progress', 'Start progress', 'primary'], ['maybe', 'Possibly fixed'], ['done', 'Done'], ['wont', 'Won’t do']], progress: [['maybe', 'Possibly fixed', 'primary'], ['done', 'Done'], ['todo', 'Back to To do'], ['wont', 'Won’t do']],
       maybe: [['done', 'Done', 'primary'], ['progress', 'Back to In progress'], ['wont', 'Won’t do']], done: [['todo', 'Reopen']], wont: [['todo', 'Reopen']] };
@@ -8237,63 +8378,84 @@ function hub(fs, auth, G, ctx) {
       try { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {});
         toast(`${PGT.key(b) || 'Ticket'} is now ${PGT.ST[to]}. ${b.byName || b.by || 'They'} will get a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
       catch (y) { toast('Couldn’t do that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); } }
-    function paintTicketA(l) { const b = BROWS.find(x => x.id === BTID); if (!b) { l.innerHTML = '<p class="adm-empty">That ticket was deleted. <button class="adm-btn sm" id="tq-back0">All tickets</button></p>'; l.querySelector('#tq-back0').onclick = () => { BTID = ''; tabBugs(); }; return; }
-      HA().innerHTML = '';
-      if (!BEVOFF || BEVOFF.id !== b.id) { if (BEVOFF) BEVOFF(); BEVS = []; BPICS = []; const off = bugsAdm.doc(b.id).collection('events').orderBy('at').onSnapshot(qs => { BEVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (TAB === 'bugs' && BTID === b.id) paintBugs(); }, () => {}); BEVOFF = () => off(); BEVOFF.id = b.id;
+    // A ticket opens in a window over the list, laid out like a Jira issue: its key at the top, the title, "Key details"
+    // (who raised it, from where, the description and attachments), then Activity (history and replies, with a reply
+    // box); on the right, the status button and a Details panel, with when it was created and updated underneath.
+    const tqClose = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } const w = document.querySelector('.tq-win'); if (w) { w.classList.add('out'); setTimeout(() => w.remove(), 160); } document.removeEventListener('keydown', tqKey, true); };
+    const tqKey = e => { if (e.key === 'Escape' && !document.querySelector('.hub-modal.on, .bg-view')) { const m = document.querySelector('.tq-stmenu:not([hidden])'); if (m) { m.hidden = true; e.stopPropagation(); return; } e.stopPropagation(); tqClose(); } };
+    const IC = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    function paintTicketA() {
+      const b = BROWS.find(x => x.id === BTID); let w = document.querySelector('.tq-win');
+      if (!b) { if (w) tqClose(); return; }
+      if (!w) { w = document.createElement('div'); w.className = 'tq-win'; w.innerHTML = '<div class="tq-card" role="dialog" aria-modal="true" aria-label="Ticket"></div>'; document.body.appendChild(w);
+        w.addEventListener('mousedown', e => { if (e.target === w) tqClose(); }); document.addEventListener('keydown', tqKey, true); }
+      const card = w.querySelector('.tq-card');
+      if (!BEVOFF || BEVOFF.id !== b.id) { if (BEVOFF) BEVOFF(); BEVS = []; BPICS = []; const off = bugsAdm.doc(b.id).collection('events').orderBy('at').onSnapshot(qs => { BEVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (TAB === 'bugs' && BTID === b.id) paintTicketA(); }, () => {}); BEVOFF = () => off(); BEVOFF.id = b.id;
         if (tNew(b)) bugsAdm.doc(b.id).update({ aSeen: Date.now() }).catch(() => {}); }
-      const s = PGT.st(b), ta0 = l.querySelector('.tq-reply textarea'), foc = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null; if (ta0) BDRAFT[b.id] = ta0.value;
-      const chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      const s = PGT.st(b), ta0 = card.querySelector('.tq-reply textarea'), foc = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null; if (ta0) BDRAFT[b.id] = ta0.value;
+      const sc = card.querySelector('.tq-left'), y = sc ? sc.scrollTop : 0, chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      const long = t => t ? new Date(Number(t)).toLocaleString(undefined, { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
       const ev = e => { const at = PGT.day(e.at, true);
         if (e.kind === 'status') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} moved it ${e.from ? `from ${stChipA(e.from)} ` : ''}to ${stChipA(e.to)}<small>${at}</small>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}</li>`;
         if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
-        return `<li class="pgt-ev${e.admin ? ' team me' : ''}"><div class="pgt-who">${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
-      l.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<div class="tq"><button class="adm-btn sm tq-back"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All tickets</button>
-        <div class="tq-top"><div class="pgt-head"><span class="pgt-key">${esc(PGT.key(b) || 'No number yet')}</span>
-          <label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${stChipA(s)}</div>
-          <h2 class="tq-sum">${esc(b.sum || '')}</h2>
-          <div class="tq-flow">${FLOW[s].map(([to, n, k]) => `<button class="adm-btn sm${k ? ' ' + k : ''}" data-to="${to}">${n}</button>`).join('')}</div></div>
-        <div class="tq-grid"><div class="tq-main">
-          ${chk ? `<div class="bg-check tq-chk ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say the fix works.' : 'They say it’s still broken.'} <small>${PGT.day(b.checkAt, true)}</small></div>` : s === 'maybe' ? '<div class="tq-chk wait">Waiting for them to say whether the fix works.</div>' : ''}
-          ${s === 'wont' && b.reason ? `<div class="tq-chk">Reason given: ${esc(b.reason)}</div>` : ''}
-          <h4 class="pgt-h4">Details</h4>${b.desc ? `<p class="pgt-desc">${esc(b.desc)}</p>` : '<p class="adm-dim">No details.</p>'}<div class="pgt-atts" data-bgatt="${esc(b.id)}">${b.files ? '<small class="adm-dim">Loading attachments…</small>' : ''}</div>
-          <h4 class="pgt-h4">History</h4><ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${BEVS.map(ev).join('')}</ul>
-          <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div>
-        </div><aside class="tq-side">
-          <div class="tq-f"><small>Sent by</small><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span></div>
-          <div class="tq-f"><small>Sent</small>${when(b.at)}</div><div class="tq-f"><small>Updated</small>${when(tUpd(b))}</div>
-          <div class="tq-f"><small>Where</small><span>${b.ch ? `<b>${esc(b.ch)}</b><br>` : ''}${/^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where)}</span></div>
-          ${browserOf(b.ua) ? `<div class="tq-f"><small>Browser</small><span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span></div>` : ''}
-          <button class="adm-btn sm tq-del">Delete ticket</button></aside></div></div>`;
-      l.querySelector('.tq-back').onclick = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } tabBugs(); };
-      l.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { x.disabled = true; tkStatus(b, x.dataset.to).then(() => { x.disabled = false; }); });
+        return `<li class="pgt-ev${e.admin ? ' team' : ''}"><div class="pgt-who">${ava(e.name, e.by)}${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
+      const where = /^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where || '—');
+      card.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<header class="tq-bar"><span class="tq-key"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span>${esc(PGT.key(b) || 'No number yet')}</span>
+          <span class="tq-acts"><button type="button" class="tq-ib tq-copy" title="Copy the ticket's number and summary" aria-label="Copy">${IC('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}</button><button type="button" class="tq-ib tq-del" title="Delete ticket" aria-label="Delete ticket">${IC('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button><button type="button" class="tq-ib tq-x" title="Close (Esc)" aria-label="Close">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></span></header>
+        <div class="tq-cols"><div class="tq-left">
+          <h2 class="tq-title">${esc(b.sum || '')}</h2>
+          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Key details</h3><div class="tq-box">
+            <div class="tq-raised">${ava(b.byName, b.by)}<div><b>${esc(b.byName || b.by || 'Someone')}</b> raised this ${esc(PGT.TY[PGT.ty(b)].toLowerCase())}${b.ch ? ` from <b>${esc(b.ch)}</b>` : ''}<div class="tq-sub">${esc(b.by || '')} · ${where}${browserOf(b.ua) ? ' · ' + esc(browserOf(b.ua)) : ''}</div></div></div>
+            ${chk ? `<div class="tq-chk ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say the fix works.' : 'They say it’s still broken.'} <small>${PGT.day(b.checkAt, true)}</small></div>` : s === 'maybe' ? '<div class="tq-chk wait">Waiting for them to say whether the fix works.</div>' : ''}
+            ${s === 'wont' && b.reason ? `<div class="tq-chk">Reason given: ${esc(b.reason)}</div>` : ''}
+            <div class="tq-lbl">Description</div>${b.desc ? `<p class="tq-desc">${esc(b.desc)}</p>` : '<p class="tq-desc adm-dim">No description.</p>'}
+            ${b.files ? `<div class="tq-lbl">Attachments</div><div class="pgt-atts" data-bgatt="${esc(b.id)}"><small class="adm-dim">Loading…</small></div>` : ''}</div></section>
+          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Activity</h3>
+            <ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${BEVS.map(ev).join('')}</ul>
+            <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic">${IC('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div></section>
+        </div><aside class="tq-right">
+          <div class="tq-strow"><div class="tq-stwrap"><button type="button" class="tq-stbtn" data-st="${s}" aria-haspopup="menu">${PGT.ST[s]}${IC('<path d="m6 9 6 6 6-6"/>')}</button>
+            <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span>${n !== PGT.ST[to] ? `<small>${esc(n)}</small>` : ''}</button>`).join('')}</div></div></div>
+          <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
+            <div class="tq-f"><small>Reporter</small><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span></div>
+            <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+            <div class="tq-f"><small>Status</small><span>${stChipA(s)}</span></div>
+            <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
+            ${browserOf(b.ua) ? `<div class="tq-f"><small>Browser</small><span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span></div>` : ''}</div>
+          <div class="tq-dates">Created ${esc(long(b.at))}<br>Updated ${esc(long(tUpd(b)))}</div></aside></div>`;
+      const l2 = card.querySelector('.tq-left'); if (l2) l2.scrollTop = y;
+      card.querySelector('.tq-x').onclick = tqClose;
+      card.querySelector('.tq-copy').onclick = () => { const t = `${PGT.key(b) ? PGT.key(b) + ': ' : ''}${b.sum || ''}`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied: ' + t), () => toast(t)); };
+      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; }; card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; };
+      sm.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { sm.hidden = true; sb.disabled = true; tkStatus(b, x.dataset.to).then(() => { sb.disabled = false; }); });
       // (changing the type moves it to that type's numbers: BUG-7 becomes FEAT-3, say; the history keeps the old number)
-      l.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
+      card.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
         try { const t = Date.now(); await fs.runTransaction(async tx => { const s1 = await tx.get(bugSeqA), up = { type: to, upd: t };
             if (b.num) { const n = (s1.exists ? Number(s1.data()[to]) || 0 : 0) + 1; tx.set(bugSeqA, { [to]: n }, { merge: true }); up.num = n; k1 = PGT.PFX[to] + '-' + n; } tx.update(bugsAdm.doc(b.id), up); });
           bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'type', from, to, text: k0 && k1 ? k0 + ' → ' + k1 : '' }).catch(() => {});
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
-      l.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
+      card.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
         for (const sub of ['files', 'events']) { const q = await bugsAdm.doc(b.id).collection(sub).get().catch(() => null); if (q) for (const d of q.docs) await d.ref.delete().catch(() => {}); }
-        await bugsAdm.doc(b.id).delete(); BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } toast('Ticket deleted.'); tabBugs(); };
-      l.querySelectorAll('.pgt-pic[data-ev]').forEach(p => p.onclick = () => { const e = BEVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) window.pgBugView(f.data, f.name || 'picture'); });
-      const at = l.querySelector('[data-bgatt]'); if (b.files) bugAtt(b.id).then(fs1 => { if (!at.isConnected) return; at.innerHTML = fs1.length ? fs1.map((f, i) => f.img ? `<button type="button" class="pgt-pic" data-f="${i}"><img src="${f.url}" alt="${esc(f.name)}"></button>` : `<button type="button" class="pgt-file" data-f="${i}">📎 ${esc(f.name)} <small>${esc(f.kb)}</small></button>`).join('') : '<small class="adm-dim">The attachments didn’t come through.</small>';
+        await bugsAdm.doc(b.id).delete(); tqClose(); toast('Ticket deleted.'); };
+      card.querySelectorAll('.pgt-pic[data-ev]').forEach(p => p.onclick = () => { const e = BEVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) window.pgBugView(f.data, f.name || 'picture'); });
+      const at = card.querySelector('[data-bgatt]'); if (at) bugAtt(b.id).then(fs1 => { if (!at.isConnected) return; at.innerHTML = fs1.length ? fs1.map((f, i) => f.img ? `<button type="button" class="pgt-pic" data-f="${i}"><img src="${f.url}" alt="${esc(f.name)}"></button>` : `<button type="button" class="pgt-file" data-f="${i}">📎 ${esc(f.name)} <small>${esc(f.kb)}</small></button>`).join('') : '<small class="adm-dim">The attachments didn’t come through.</small>';
         at.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { const f = fs1[Number(x.dataset.f)]; if (f.img) window.pgBugView(f.url, f.name); else { const a = document.createElement('a'); a.href = f.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); } }); });
       // replying (with up to 3 pictures, pasted, dropped or picked)
-      const ta = l.querySelector('.tq-reply textarea'), send = l.querySelector('.pgt-send'), pin = l.querySelector('.tq-reply input[type=file]'), pw = l.querySelector('.pgt-rpics');
+      const ta = card.querySelector('.tq-reply textarea'), send = card.querySelector('.pgt-send'), pin = card.querySelector('.tq-reply input[type=file]'), pw = card.querySelector('.pgt-rpics');
       ta.value = BDRAFT[b.id] || ''; const can = () => { send.disabled = BPBUSY > 0 || (!ta.value.trim() && !BPICS.length); }; ta.oninput = () => { BDRAFT[b.id] = ta.value; can(); };
-      const draw = () => { pw.innerHTML = BPICS.map((p, i) => `<span class="pgt-rp"><img src="${p.data}" alt=""><button type="button" data-i="${i}" aria-label="Remove picture">✕</button></span>`).join('') + (BPBUSY ? '<span class="pgt-rp wait">…</span>' : ''); pw.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { BPICS.splice(Number(x.dataset.i), 1); draw(); }); l.querySelector('.pgt-rpic').hidden = BPICS.length + BPBUSY >= 3; can(); };
+      const draw = () => { pw.innerHTML = BPICS.map((p, i) => `<span class="pgt-rp"><img src="${p.data}" alt=""><button type="button" data-i="${i}" aria-label="Remove picture">✕</button></span>`).join('') + (BPBUSY ? '<span class="pgt-rp wait">…</span>' : ''); pw.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { BPICS.splice(Number(x.dataset.i), 1); draw(); }); card.querySelector('.pgt-rpic').hidden = BPICS.length + BPBUSY >= 3; can(); };
       const add = async list => { const fs0 = [...list].filter(f => f && /^image\//.test(f.type)).slice(0, Math.max(0, 3 - BPICS.length - BPBUSY)); if (!fs0.length) return; BPBUSY += fs0.length; draw();
         for (const f of fs0) { try { BPICS.push(Object.assign({ name: String(f.name || 'picture').slice(0, 120) }, await window.pgShrinkPic(f))); } catch (x) { toast('Couldn’t add that picture.'); } BPBUSY--; if (BTID === b.id && pw.isConnected) draw(); } };
-      l.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { add(pin.files); pin.value = ''; };
+      card.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { add(pin.files); pin.value = ''; };
       ta.addEventListener('paste', e => { const fs1 = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (fs1.length) { e.preventDefault(); add(fs1); } });
-      const rp = l.querySelector('.tq-reply'); rp.addEventListener('dragover', e => { e.preventDefault(); }); rp.addEventListener('drop', e => { e.preventDefault(); add((e.dataTransfer && e.dataTransfer.files) || []); });
+      const rp = card.querySelector('.tq-reply'); rp.addEventListener('dragover', e => { e.preventDefault(); }); rp.addEventListener('drop', e => { e.preventDefault(); add((e.dataTransfer && e.dataTransfer.files) || []); });
       draw(); if (foc) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(foc[0], foc[1]); } catch (e) {} }
       send.onclick = async () => { const text = ta.value.trim().slice(0, 10000), pics = BPICS.slice(); if (!text && !pics.length) return; send.disabled = true; send.textContent = 'Sending…'; const t = Date.now(), keep = ta.value; BDRAFT[b.id] = ''; ta.value = ''; BPICS = [];
         try { await bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'comment', text, pics: pics.map(p => ({ name: p.name, data: p.data, w: p.w, h: p.h })) });
-          await bugsAdm.doc(b.id).update({ upd: t, aSeen: t, seen: false, note: { k: 'comment', text: text.slice(0, 140) || 'Sent a picture' } }); BDRAFT[b.id] = ''; ta.value = ''; BPICS = []; toast(`Replied. ${b.byName || b.by || 'They'} will get a note.`); }
+          await bugsAdm.doc(b.id).update({ upd: t, aSeen: t, seen: false, note: { k: 'comment', text: text.slice(0, 140) || 'Sent a picture' } }); toast(`Replied. ${b.byName || b.by || 'They'} will get a note.`); }
         catch (y) { BDRAFT[b.id] = keep; BPICS = pics; toast('Couldn’t send that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); }
-        send.textContent = 'Reply'; paintBugs(); }; }
+        send.textContent = 'Reply'; paintTicketA(); }; }
     setTimeout(bugsLive, 1200); // the new count shows on the tab from any admin page
     // --- Welcome: the message every new account sees the first time it signs in (then the current notice, with Next) ---
     async function tabWelcome() {
