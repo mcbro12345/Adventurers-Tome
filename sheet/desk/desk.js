@@ -972,9 +972,8 @@ async function doAttack(ctx, ek, opt) {
 }
 function saveFollow(ctx, a, name, tgt, ek) {
   {
-    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt ? tgt.iid : null, used: true });
-    const ask = () => { if (!CTX.lootGive) return; CTX.lootGive.give(tgt.id, 'hit', { saveOnly: true, save: ABN[a.save.ab].slice(0, 3).toLowerCase(), dc: a.save.dc, why: `${ctx.who} · ${name}` }).then(() => toastInfo(`Asked <b>${esc(tgt.name)}</b> for a DC ${a.save.dc} ${ABN[a.save.ab]} save.`), e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); };
-    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: ask } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
+    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt && !tgt.pc ? tgt.iid : null, onlyPc: tgt && tgt.pc ? tgt.id : null, used: true });
+    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: go } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
   }
 }
 async function doDamage(ctx, ek, o) {
@@ -1071,7 +1070,9 @@ function lrKey(c) { const i = (c && c.traits || []).findIndex(e => /^legendary r
 function lrLeft(x) { const c = instC(x), k = lrKey(c); if (!k) return 0; const a = analyze(entOf(c, k)); return Math.max(0, (a.uses || 3) - N((x.used || {})[k])); }
 function openSaveDialog(o) {
   const src = o.src && o.src.inst, list = sessionInsts().filter(x => !src || x.iid !== src.iid);
-  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false }, o);
+  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false,
+    // the party's characters: their players roll the save on their own sheets, where the damage and condition land
+    pcs: CTX.lootGive ? PCS.map(c => ({ id: c.id, on: !!(o.onlyPc && o.onlyPc === c.id) })) : [] }, o);
   if (!SV.parts || !SV.parts.length) SV.parts = [{ expr: '', type: '' }];
   paintSave();
 }
@@ -1108,9 +1109,12 @@ function paintSave() {
     <div class="dk-row" style="margin:10px 0 4px"><span class="dk-lbl" style="margin:0">On a failed save, also</span><select class="dk-f" id="dk-svCond" style="width:auto"><option value="">no condition</option>${COND.map(n => `<option${n === o.cond ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <input class="dk-f dk-num" id="dk-svRounds" type="number" min="0" placeholder="rounds" value="${o.rounds || ''}" style="width:90px" title="Empty = until removed"></div>
     <div class="dk-row" style="justify-content:space-between;margin:14px 0 6px"><span class="dk-lbl" style="margin:0">Targets · ${esc(abN)} save</span><span class="dk-row"><button class="dk-btn sm" data-sv="all">All</button><button class="dk-btn sm" data-sv="none">None</button><button class="dk-btn sm gold" data-sv="rollall">${ICON.dice} Roll their saves</button></span></div>
-    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
-    <p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>
-    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">Apply to marked targets</button></div>`, { wide: true, focus: false });
+    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : o.pcs.length ? '' : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
+    ${o.pcs.length ? `<span class="dk-lbl" style="margin:12px 0 6px">Party</span><div class="dk-svlist">${o.pcs.map((r, i) => { const c = PCS.find(z => z.id === r.id); if (!c) return '';
+      return `<label class="dk-svr dk-svpc${r.on ? ' on' : ''}"><input type="checkbox" data-sv="pcon" data-i="${i}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(c.name)}"><div class="dk-svn"><b>${esc(c.name)}</b><small>${c.hp}/${c.max} HP${c.ac ? ' · AC ' + c.ac : ''}</small></div><span class="dk-hint">Rolls it on their sheet</span></label>`; }).join('')}</div>
+      <p class="dk-hint" style="margin-top:8px">Ticked characters are asked to roll the save on their own sheet; the damage${o.cond ? ' and condition' : ''} lands there by how they do.</p>`
+    : '<p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>'}
+    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">${o.pcs.some(r => r.on) ? 'Apply and send' : 'Apply to marked targets'}</button></div>`, { wide: true, focus: false });
 }
 function svSync() { if (!SV || !$('#dk-svDC')) return; SV.dc = N($('#dk-svDC').value); SV.ab = N($('#dk-svAb').value); SV.half = $('#dk-svHalf').checked; SV.cond = $('#dk-svCond').value; SV.rounds = $('#dk-svRounds').value; $$('[data-svp]').forEach(el => { SV.parts[N(el.dataset.i)][el.dataset.svp] = el.value; }); }
 function svMarkUsed() { if (SV && !SV.used && SV.src && SV.ek) { SV.used = true; useEntry(SV.src, SV.ek, analyze(entOf(SV.src.c, SV.ek))); } }
@@ -1124,8 +1128,9 @@ async function svRollOne(i) {
 async function onSaveClick(b) {
   svSync(); const k = b.dataset.sv, i = N(b.dataset.i);
   if (k === 'on') { SV.rows[i].on = b.checked; return paintSave(); }
+  if (k === 'pcon') { SV.pcs[i].on = b.checked; return paintSave(); }
   if (k === 'ok' || k === 'fail') { SV.rows[i].ok = k === 'ok'; SV.rows[i].on = true; return paintSave(); }
-  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); return paintSave(); }
+  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); SV.pcs.forEach(r => r.on = k === 'all'); return paintSave(); }
   if (k === 'lr') { const r = SV.rows[i], x = findInst(r.iid), key = lrKey(instC(x)); if (x && key) { x.used = x.used || {}; x.used[key] = N(x.used[key]) + 1; r.ok = true; r.lr = true; note(`${x.name} uses Legendary Resistance`); save(); } return paintSave(); }
   if (k === 'roll') { svMarkUsed(); await svRollOne(i); return SV && paintSave(); }
   if (k === 'rollall') { svMarkUsed(); for (let j = 0; SV && j < SV.rows.length; j++) { const r = SV.rows[j], x = findInst(r.iid); if (r.on && x && instC(x) && r.roll == null) await svRollOne(j); } return SV && paintSave(); }
@@ -1144,8 +1149,18 @@ async function onSaveClick(b) {
       n++;
     });
     const skipped = SV.rows.filter(r => r.on && r.ok == null).length;
+    // the party: the damage is rolled once (here, if it hasn't been) and each ticked character makes the save on their sheet
+    const pcs = SV.pcs.filter(r => r.on).map(r => PCS.find(c => c.id === r.id)).filter(Boolean); let sent = 0;
+    if (pcs.length) { const ps = SV.parts.filter(p => /d|\d/.test(p.expr));
+      if (!SV.dmg && ps.length) { const who = SV.src ? SV.src.who : 'DM', wb = SV.src ? SV.src.whoBase : '', out = [];
+        for (const p of ps) { const r = await roll({ who, whoBase: wb, label: (SV.name || SV.title || 'Effect') + ' damage' + (p.type ? ' (' + p.type + ')' : ''), expr: p.expr }, { quiet: true }); if (!r || !SV) return; out.push({ total: r.total, type: p.type }); } SV.dmg = out; }
+      const dmg = (SV.dmg || []).reduce((t, p) => t + N(p.total), 0), types = [...new Set((SV.dmg || []).map(p => p.type).filter(Boolean))];
+      const pay = { save: ABN[SV.ab || 0].slice(0, 3).toLowerCase(), dc: N(SV.dc), why: SV.title || SV.name || 'The DM' };
+      if (dmg) Object.assign(pay, { dmg, type: types.length === 1 ? types[0] : '', half: !!SV.half }); else if (!SV.cond) pay.saveOnly = true;
+      if (SV.cond) Object.assign(pay, { cond: [SV.cond] }, N(SV.rounds) ? { rounds: N(SV.rounds) } : {});
+      for (const c of pcs) { try { await CTX.lootGive.give(c.id, 'hit', pay); sent++; } catch (e) { toast({ title: `Couldn’t send it to ${esc(c.name)}`, det: esc(e.message || e), cls: 'bad' }); } } }
     save(); closeModal(true); paint();
-    toastInfo(`Applied to ${plural(n, 'target')}.${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`);
+    toastInfo(`${n || !sent ? `Applied to ${plural(n, 'target')}.` : ''}${sent ? ` Asked ${plural(sent, 'character')} to make the save on their sheet.` : ''}${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`.trim());
   }
 }
 // ---------- spells ----------
@@ -1179,7 +1194,7 @@ async function castSpell(s, ctx, ci, lvl) {
   r20Post([`**${clean20(ctx.who)}** casts **${clean20(s.n)}**${lvl ? ' (' + ordinal(lvl) + ' level)' : ''}`]);
   const dmg = spellDmg(s, lvl, ci), type = (s.dt || '').toLowerCase();
   if (s.heal) return roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' healing', expr: String(dmg).replace(/\s*\+\s*MOD/i, '+' + Math.max(0, mod(ctx.c.ab[4]))) });
-  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx });
+  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx, onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
   if (s.atk) {
     const tgt = targetOf(ctx);
     const r = await roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' spell attack', expr: '1d20' + sgE(ci && ci.hit != null ? ci.hit : 0) }, { quiet: true });
@@ -2016,7 +2031,7 @@ async function onClick(e) {
     case 'save': {
       if (ek === 'spell:0') return; const ent = entOf(ctx.c, ek), a = analyze(ent);
       if (!a.save) return toastInfo('Couldn’t read a saving throw there.');
-      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n) });
+      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n), onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
     }
     case 'use': { useEntry(ctx, ek, analyze(entOf(ctx.c, ek))); return toastInfo(`${esc(ctx.who)} uses ${esc(baseName(entOf(ctx.c, ek).n))}.`); }
     case 'rch': if (!inst) return; inst.spent = inst.spent || {}; if (inst.spent[ek]) delete inst.spent[ek]; else inst.spent[ek] = true; save(); return paint();
