@@ -5319,7 +5319,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261207180328', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.cd63457a6fb9.js", "deskcss": "a/deskcss.595611863320.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261207181756', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.f0a7ff079a3f.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.ffee178de078.html", "desk": "a/desk.cd63457a6fb9.js", "deskcss": "a/deskcss.595611863320.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -5777,8 +5777,10 @@ function wireDie(root) {
     // browser from counting it as a click)
     const openT = id => { if (BW && !(BW.view === 'ticket' && BW.tid === id)) BW.show('ticket', id); };
     box.querySelectorAll('[data-tid]').forEach(b => { b.onclick = () => openT(b.dataset.tid); });
-    let downRow = null; rowsEl.onpointerdown = e => { downRow = e.button === 0 && e.target.closest ? e.target.closest('tr') : null; };
-    rowsEl.onpointerup = e => { const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === downRow && bt) openT(bt.dataset.tid); downRow = null; };
+    // (a press or tap that didn't move: lifting a finger after scrolling the list never opens a row)
+    let down = null; rowsEl.onpointerdown = e => { down = e.button === 0 && e.target.closest ? { tr: e.target.closest('tr'), x: e.clientX, y: e.clientY, st: rowsEl.scrollTop } : null; };
+    rowsEl.onpointercancel = () => { down = null; }; rowsEl.onscroll = () => { if (down && Math.abs(rowsEl.scrollTop - down.st) > 2) down = null; };
+    rowsEl.onpointerup = e => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 6 : 10) || Math.abs(rowsEl.scrollTop - d.st) > 2) return; const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === d.tr && bt) openT(bt.dataset.tid); };
     if (BW && BW.view === 'ticket') BW.paintTicket(); }
   window.pgBugReport = (view, tid) => { if (document.querySelector('.pg-out')) { if (BW && view) BW.show(view, tid); return; } const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
     const arrow = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
