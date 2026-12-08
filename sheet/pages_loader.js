@@ -1915,15 +1915,16 @@ function wireDie(root) {
     try { await PCOL.doc(PTY.id).collection('cards').doc(C).set(Object.assign({ at: Date.now() }, c)); } catch (e) { PTY_CK = ''; } };
   // Things sent to this character wait in its inbox; the first open copy of the sheet claims each one and applies it.
   const ptyDeliver = () => { if (!window.sheetIncoming) return setTimeout(ptyDeliver, 600); while (PTY_Q.length) { const m = PTY_Q.shift(); try { window.sheetIncoming(m); } catch (e) { console.warn('party message', e); } } };
-  // Only the character's own player picks up what's sent to it. The party's DM and co-DMs can open their players'
-  // characters (shared with them to edit), and their copy must not take the player's requests - it would swallow them
-  // and the player would never be asked. (A character the DM owns, like an NPC, is theirs, so it does.)
-  const inboxMine = () => OWNER === EMAIL || !(PTY && (PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL)));
+  // Only the character's own player picks up what's sent to it. Others can have it open too - the party's DM and
+  // co-DMs (it's shared with them to edit), an admin, anyone it's shared with - and their copy must not take the
+  // player's requests: it would swallow them and the player would never be asked. (A character the DM owns, like an
+  // NPC, is theirs, so it does. What nobody picks up waits for the player; the DM's own changes still go in after 5s.)
+  const inboxMine = () => !!OWNER && OWNER === EMAIL;
   function inboxStart() { if (inboxOn || role() === 'view' || !inboxMine()) return; inboxOn = true;
     col.doc(C).collection('inbox').orderBy('at').onSnapshot(qs => qs.docChanges().forEach(async ch => { if (ch.type !== 'added') return;
       let d = null; try { d = await fs.runTransaction(async tx => { const cur = await tx.get(ch.doc.ref); if (!cur.exists) return null; tx.delete(ch.doc.ref); return cur.data(); }); } catch (e) { return; }
       if (!d) return; let data = {}; try { data = JSON.parse(d.data || '{}'); } catch (e) {}
-      PTY_Q.push({ kind: d.kind, data, from: d.from || '', fromName: d.fromName || '', by: d.by || '', at: d.at || Date.now(), p: d.p, ref: d.ref || ch.doc.id }); ptyDeliver(); }), () => { inboxOn = false; }); }
+      PTY_Q.push({ kind: d.kind, data, from: d.from || '', fromName: d.fromName || '', by: d.by || '', at: d.at || Date.now(), p: d.p, ref: d.ref || ch.doc.id }); ptyDeliver(); }), e => { console.warn('party inbox', e && e.code); inboxOn = false; setTimeout(inboxStart, 5000); }); }
   // ----- the players' chat (the DM can't see it; never logged; cleared after 12 hours) -----
   // Chat messages are put in order by when they were sent, so each device's clock is set against the server's (from
   // the web server's Date header): a computer whose clock runs a minute fast no longer jumps its messages ahead.
