@@ -4342,11 +4342,25 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 [data-pgbn]::after { content: attr(data-pgbn); position: absolute; top: -5px; right: -5px; z-index: 2; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #4682c8; color: #fff; font: 800 .66rem/17px system-ui, sans-serif; text-align: center; pointer-events: none; box-shadow: 0 0 0 2px #141a27; }
 .ha-items [data-pgbn]::after { position: static; display: inline-block; margin-left: auto; box-shadow: none; }
 
-/* the reporter, with a Change button beside them */
-.tq-rep { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.tq-rep .tq-who { flex: 1; }
-.tq-chg { flex: none; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--adm-line); background: none; color: var(--adm-ink); font: 700 .78rem system-ui, sans-serif; cursor: pointer; }
-@media (hover: hover) { .tq-chg:hover { border-color: #c9962b; } }
+/* the reporter field: reads as the person, and turns into a people search when clicked (like Jira's user picker) */
+.tq-repf { position: relative; }
+.tq-repv { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; margin: -5px -8px; padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: content-box; }
+.tq-repv > span { display: grid; min-width: 0; flex: 1; } .tq-repv b, .tq-repv small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tq-repv small { color: #6aa8ff; font-size: .8rem; }
+.tq-pen { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--adm-dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .12s; }
+@media (hover: hover) { .tq-repv:hover { background: rgba(255,255,255,.05); border-color: var(--adm-line); } .tq-repv:hover .tq-pen { opacity: 1; } }
+@media (hover: none) { .tq-pen { opacity: .7; } }
+.tq-repv:focus-visible { outline: 2px solid #c9962b; outline-offset: 1px; } .tq-repv:focus-visible .tq-pen { opacity: 1; }
+.tq-rpk { position: relative; min-width: 0; }
+.tq-rpk-in { display: flex; align-items: center; gap: 8px; padding: 4px 8px; margin: -5px -8px; border: 2px solid #c9962b; border-radius: 8px; background: var(--adm-bg, #12161f); cursor: text; }
+.tq-rpk-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--adm-ink); font: 500 .9rem system-ui, sans-serif; padding: 4px 0; }
+.tq-rpk-l { position: absolute; z-index: 5; top: calc(100% + 8px); left: -8px; right: -8px; min-width: 240px; max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--adm-line); border-radius: 10px; background: #1d2230; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+.tq-rpk-o { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 7px; background: none; color: var(--adm-ink); font: inherit; text-align: left; cursor: pointer; }
+.tq-rpk-o > span { display: grid; min-width: 0; flex: 1; } .tq-rpk-o b, .tq-rpk-o small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tq-rpk-o b { font-size: .88rem; } .tq-rpk-o small { color: var(--adm-dim); font-size: .78rem; }
+.tq-rpk-o.hi { background: rgba(201,150,43,.16); }
+.tq-rpk-ok { flex: none; width: 16px; height: 16px; fill: none; stroke: #e0b74f; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.tq-rpk-m { margin: 0; padding: 10px 8px; color: var(--adm-dim); font-size: .85rem; }
+
+.tq-repv .adm-ava, .tq-rpk-in .adm-ava, .tq-rpk-o .adm-ava { flex: none; }
 </style>
 </head>
 <body>
@@ -5399,7 +5413,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208121358', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208122845', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
@@ -8472,8 +8486,23 @@ function hub(fs, auth, G, ctx) {
     // (who raised it, from where, the description and attachments), then Activity (history and replies, with a reply
     // box); on the right, the status button and a Details panel, with when it was created and updated underneath.
     const tqClose = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } const w = document.querySelector('.tq-win'); if (w) { w.classList.add('out'); setTimeout(() => w.remove(), 160); } document.removeEventListener('keydown', tqKey, true); };
-    const tqKey = e => { if (e.key === 'Escape' && !document.querySelector('.hub-modal.on, .bg-view')) { const m = document.querySelector('.tq-stmenu:not([hidden])'); if (m) { m.hidden = true; e.stopPropagation(); return; } e.stopPropagation(); tqClose(); } };
+    // the reporter picker's state while it's open (it survives the window redrawing as the ticket updates)
+    let RPK = null;
+    const tqKey = e => { if (e.key === 'Escape' && RPK) { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); return; }
+      if (e.key === 'Escape' && !document.querySelector('.hub-modal.on, .bg-view')) { const m = document.querySelector('.tq-stmenu:not([hidden])'); if (m) { m.hidden = true; e.stopPropagation(); return; } e.stopPropagation(); tqClose(); } };
     const IC = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    function rpkRows(b) { if (!RPK.rows) return '<p class="tq-rpk-m">Searching…</p>'; if (!RPK.rows.length) return '<p class="tq-rpk-m">No one matches.</p>';
+      return RPK.rows.map(([em, nm], k) => `<button type="button" role="option" tabindex="-1" class="tq-rpk-o${k === RPK.hi ? ' hi' : ''}" data-em="${esc(em)}" data-nm="${esc(nm || '')}" aria-selected="${k === RPK.hi}">${ava(nm, em)}<span><b>${esc(nm || em.split('@')[0])}</b><small>${esc(em)}</small></span>${em === b.by ? '<svg class="tq-rpk-ok" viewBox="0 0 24 24" aria-label="Current reporter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button>`).join(''); }
+    async function rpkFind(q) { const me = RPK; if (!me) return; const v = String(q || '').trim().toLowerCase(); let rows = [];
+      try { const r = await findUsers(v); rows = r.docs.map(d => [d.id, String(d.data().name || '')]); } catch (e) { rows = []; }
+      if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && !rows.some(x => x[0] === v)) rows.push([v, '']);
+      const b = BROWS.find(x => x.id === me.tid); if (b && !v && b.by) { const cur = rows.find(x => x[0] === b.by) || [b.by, b.byName || '']; rows = [cur].concat(rows.filter(x => x[0] !== b.by)); } // (the current one first when nothing's typed)
+      if (RPK !== me || me.q.trim().toLowerCase() !== v) return; me.rows = rows.slice(0, 25); me.hi = Math.max(0, Math.min(me.hi, me.rows.length - 1)); paintTicketA(); }
+    async function rpkPick(b, em, nm) { em = String(em || '').trim().toLowerCase(); RPK = null; if (!em || em === b.by) return paintTicketA();
+      nm = String(nm || nameOf(em) || em.split('@')[0]).slice(0, 60); const t = Date.now(), old = { by: b.by, byName: b.byName }; Object.assign(b, { by: em, byName: nm }); paintTicketA();
+      try { await bugsAdm.doc(b.id).update({ by: em, byName: nm, upd: t, aSeen: t });
+        bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'reporter', from: old.by || '', to: em, text: `${old.byName || old.by || 'someone'} → ${nm}` }).catch(() => {}); }
+      catch (y) { Object.assign(b, old); paintTicketA(); toast('Couldn’t change the reporter: ' + (y.message || y)); } }
     function paintTicketA() {
       const b = BROWS.find(x => x.id === BTID); let w = document.querySelector('.tq-win');
       if (!b) { if (w) tqClose(); return; }
@@ -8509,7 +8538,9 @@ function hub(fs, auth, G, ctx) {
           <div class="tq-strow"><div class="tq-stwrap"><button type="button" class="tq-stbtn" data-st="${s}" aria-haspopup="menu">${PGT.ST[s]}${IC('<path d="m6 9 6 6 6-6"/>')}</button>
             <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span></button>`).join('')}</div></div></div>
           <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
-            <div class="tq-f"><small>Reporter</small><span class="tq-rep"><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span><button type="button" class="tq-chg" title="Change who reported it">Change</button></span></div>
+            <div class="tq-f tq-repf"><small id="tq-repl">Reporter</small>${RPK && RPK.tid === b.id
+              ? `<div class="tq-rpk"><label class="tq-rpk-in">${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
+              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small>${esc(b.by)}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
             <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
             <div class="tq-f"><small>Status</small><span>${stChipA(s)}</span></div>
             <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
@@ -8518,7 +8549,7 @@ function hub(fs, auth, G, ctx) {
       const l2 = card.querySelector('.tq-left'); if (l2) l2.scrollTop = y;
       card.querySelector('.tq-x').onclick = tqClose;
       card.querySelector('.tq-copy').onclick = () => { const t = `${PGT.key(b) ? PGT.key(b) + ': ' : ''}${b.sum || ''}`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied: ' + t), () => toast(t)); };
-      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; }; card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; };
+      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; }; card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; if (RPK && !e.target.closest('.tq-rpk, .tq-repv')) { RPK = null; paintTicketA(); } };
       sm.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { sm.hidden = true; sb.disabled = true; tkStatus(b, x.dataset.to).then(() => { sb.disabled = false; }); });
       // (changing the type moves it to that type's numbers: BUG-7 becomes FEAT-3, say; the history keeps the old number)
       card.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
@@ -8526,12 +8557,21 @@ function hub(fs, auth, G, ctx) {
             if (b.num) { const n = (s1.exists ? Number(s1.data()[to]) || 0 : 0) + 1; tx.set(bugSeqA, { [to]: n }, { merge: true }); up.num = n; k1 = PGT.PFX[to] + '-' + n; } tx.update(bugsAdm.doc(b.id), up); });
           bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'type', from, to, text: k0 && k1 ? k0 + ' → ' + k1 : '' }).catch(() => {});
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
-      // (changing the reporter moves the ticket to that person's own list, and their notes)
-      card.querySelector('.tq-chg').onclick = () => pickUser('Who reported it?', 'The ticket moves to their list of tickets, and they get its notes from now on.', async em => { em = String(em || '').trim().toLowerCase(); if (!em || em === b.by) return;
-        const nm = String(nameOf(em) || em.split('@')[0]).slice(0, 60), t = Date.now();
-        try { await bugsAdm.doc(b.id).update({ by: em, byName: nm, upd: t, aSeen: t });
-          bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'reporter', from: b.by || '', to: em, text: `${b.byName || b.by || 'someone'} → ${nm}` }).catch(() => {});
-          toast(`${nm} is the reporter now.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); } });
+      // The reporter field, like Jira's: click it and it turns into a search box with a list of people under it; pick one and
+      // it's saved (the ticket moves to their list of tickets, and its notes go to them from now on).
+      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0 }; paintTicketA(); rpkFind(''); }; }
+      { const box = card.querySelector('.tq-rpk'); if (box) { const inp = box.querySelector('input'), list = box.querySelector('.tq-rpk-l');
+        if (document.activeElement !== inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        const opts = () => [...list.querySelectorAll('[data-em]')], mark = () => opts().forEach((o, k) => { o.classList.toggle('hi', k === RPK.hi); o.setAttribute('aria-selected', k === RPK.hi); if (k === RPK.hi) o.scrollIntoView({ block: 'nearest' }); });
+        mark(); let t = null;
+        inp.oninput = () => { RPK.q = inp.value; RPK.hi = 0; clearTimeout(t); t = setTimeout(() => rpkFind(inp.value), 200); };
+        inp.onkeydown = e => { const n = opts().length;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { RPK.hi = (RPK.hi + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; mark(); } }
+          else if (e.key === 'Enter') { e.preventDefault(); const o = opts()[RPK.hi]; if (o) rpkPick(b, o.dataset.em, o.dataset.nm); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); }
+          else if (e.key === 'Tab') { RPK = null; setTimeout(paintTicketA); } };
+        list.onmousedown = e => e.preventDefault(); // (keeps the search box focused while picking)
+        opts().forEach((o, k) => { o.onclick = () => rpkPick(b, o.dataset.em, o.dataset.nm); o.onmousemove = () => { if (RPK.hi !== k) { RPK.hi = k; mark(); } }; }); } }
       card.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
         for (const sub of ['files', 'events']) { const q = await bugsAdm.doc(b.id).collection(sub).get().catch(() => null); if (q) for (const d of q.docs) await d.ref.delete().catch(() => {}); }
         await bugsAdm.doc(b.id).delete(); tqClose(); toast('Ticket deleted.'); };
