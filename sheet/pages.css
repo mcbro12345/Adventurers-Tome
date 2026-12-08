@@ -4238,3 +4238,7 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 /* a long email wraps rather than being cut off; the search box takes the field's height when it opens */
 .tq-repf .tq-repv { height: auto; min-height: 48px; padding-top: 5px; padding-bottom: 5px; }
 .tq-repv small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; line-height: 1.3; }
+
+/* newest first: the reply box sits at the top of Comments, right above the latest message */
+.pgt-pane:not([hidden]) { display: flex; flex-direction: column; }
+.pgt-pane > .pgt-reply { order: -1; margin: 0 0 16px; }
