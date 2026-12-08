@@ -1338,8 +1338,10 @@ function wireDie(root) {
     // browser from counting it as a click)
     const openT = id => { if (BW && !(BW.view === 'ticket' && BW.tid === id)) BW.show('ticket', id); };
     box.querySelectorAll('[data-tid]').forEach(b => { b.onclick = () => openT(b.dataset.tid); });
-    let downRow = null; rowsEl.onpointerdown = e => { downRow = e.button === 0 && e.target.closest ? e.target.closest('tr') : null; };
-    rowsEl.onpointerup = e => { const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === downRow && bt) openT(bt.dataset.tid); downRow = null; };
+    // (a press or tap that didn't move: lifting a finger after scrolling the list never opens a row)
+    let down = null; rowsEl.onpointerdown = e => { down = e.button === 0 && e.target.closest ? { tr: e.target.closest('tr'), x: e.clientX, y: e.clientY, st: rowsEl.scrollTop } : null; };
+    rowsEl.onpointercancel = () => { down = null; }; rowsEl.onscroll = () => { if (down && Math.abs(rowsEl.scrollTop - down.st) > 2) down = null; };
+    rowsEl.onpointerup = e => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 6 : 10) || Math.abs(rowsEl.scrollTop - d.st) > 2) return; const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === d.tr && bt) openT(bt.dataset.tid); };
     if (BW && BW.view === 'ticket') BW.paintTicket(); }
   window.pgBugReport = (view, tid) => { if (document.querySelector('.pg-out')) { if (BW && view) BW.show(view, tid); return; } const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
     const arrow = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
