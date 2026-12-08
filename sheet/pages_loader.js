@@ -1387,6 +1387,7 @@ function wireDie(root) {
     const evHTML = e => { const who = e.admin ? `${escH(e.name || 'Adventurer’s Tome')}<i class="pgt-team">Team</i>` : 'You', at = PGT.day(e.at, true);
       if (e.kind === 'status') return `<li class="pgt-ev sys">${who === 'You' ? 'You' : escH(e.name || 'The team')} moved it to ${`<span class="pgt-st" data-st="${escH(e.to)}">${PGT.ST[e.to] || escH(e.to)}</span>`}<small>${at}</small>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}</li>`;
       if (e.kind === 'type') return `<li class="pgt-ev sys">${escH(e.name || 'The team')} changed it to ${PGT.TY[e.to] || escH(e.to)}${e.text ? ` (${escH(e.text)})` : ''}<small>${at}</small></li>`;
+      if (e.kind === 'reporter') return '';
       if (e.kind === 'check') return `<li class="pgt-ev sys">You said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
       return `<li class="pgt-ev${e.admin ? ' team' : ' me'}"><div class="pgt-who">${who}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${escH(e.id)}" data-i="${i}"><img src="${escH(p.data)}" alt="${escH(p.name || 'picture')}"></button>`).join('')}</div>` : ''}</li>`; };
     const paintTicket = () => { const b = MYBUGS.find(x => x.id === TID); if (!b) { tview.innerHTML = '<p class="pg-myb-none">This ticket isn’t here any more.</p>'; return; }
@@ -1502,7 +1503,9 @@ function wireDie(root) {
           watch: (b, cb) => { const ref = SC().doc(b); let meta = null, items = [], g1 = false, g2 = false; const go = () => { if (g1 && g2) cb(meta, items); }; /* (only once both the split and its things have loaded) */ const u1 = ref.onSnapshot(d => { meta = d.exists ? d.data() : null; g1 = true; go(); }, () => {}), u2 = ref.collection('items').onSnapshot(qs => { items = qs.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, c) => a.ord - c.ord); g2 = true; go(); }, () => {}); return () => { u1(); u2(); }; },
           applied: (b, id) => SC().doc(b).collection('items').doc(id).update({ applied: true }) }; })(),
       give: (to, kind, data) => ptySend(fs, EMAIL, pid, to, kind, Object.assign({}, data, { ask: true }), '', ((ME && ME.name) || EMAIL.split('@')[0]) + (party.owner && party.owner !== EMAIL ? ' (co-DM)' : ' (DM)')).then(r => { pgLog('party_send', { target: pid, tName: party.name, detail: kind + ' → ' + to }); return r; }) } : null;
-    return Object.assign({ fs, EMAIL, party, back: { href: URLS.parties(G), label: 'Parties' },
+    // The party's characters as they stand (name, AC, HP), live, so a creature on the desk can target one of them.
+    const partyPCs = party && party.mgr ? { watch: cb => fs.collection('parties').doc(pid).collection('cards').onSnapshot(qs => cb(qs.docs.map(d => { const c = d.data() || {}; return { id: d.id, name: c.name || 'A character', ac: Number(c.ac) || 0, hp: Number(c.hp) || 0, max: Number(c.maxhp) || 0, temp: Number(c.temp) || 0, owner: c.owner || '' }; })), () => cb([])) } : null;
+    return Object.assign({ fs, EMAIL, party, partyPCs, back: { href: URLS.parties(G), label: 'Parties' },
       acct: { html: () => { const a = avaOf(ME); return avaHTML((ME && ME.name) || EMAIL.split('@')[0], EMAIL, a.pic, '', '', a); }, open: b => { if (window.pgAcctMenu) window.pgAcctMenu(b, !TOUCH && innerWidth > 900); else pgGo(URLS.hub(G)); } },
       logo: (() => { let first = true; return { html: () => logoHTML(), wire: el => { wireDie(el); if (!first && !PG_DIE.rolled && !PG_DIE.rolling) { PG_DIE.rolling = false; rollDie(el); } if (first) { first = false; const go = () => { const d = document.querySelector('.dk-logo'); if (!d) return; PG_DIE.rolling = false; rollDie(d); }; setTimeout(go, 300); /* (the party page's own hidden logo may be mid-roll; the desk's starts straight away anyway) */ } } }; })() /* the desk's die rolls once when it opens, like the lobby's */, bugReport: () => window.pgBugReport && window.pgBugReport(), partyHB, lootGive, makeNpc: party ? () => { try { sessionStorage.setItem('pg-join', JSON.stringify({ p: pid, t: '', name: party.name, at: Date.now(), npc: true })); } catch (e) {} pgGo(URLS.newChar(G)); } : null }, extra || {}); };
   if (DESKQ && G) { lsSet(LAST_G, G);
@@ -3961,6 +3964,7 @@ function hub(fs, auth, G, ctx) {
       const ev = e => { const at = PGT.day(e.at, true);
         if (e.kind === 'status') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} moved it ${e.from ? `from ${stChipA(e.from)} ` : ''}to ${stChipA(e.to)}<small>${at}</small>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}</li>`;
         if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
+        if (e.kind === 'reporter') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed the reporter (${esc(e.text || e.to || '')})<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
         return `<li class="pgt-ev${e.admin ? ' team' : ''}"><div class="pgt-who">${ava(e.name, e.by)}${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
       const where = /^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where || '—');
@@ -3981,7 +3985,7 @@ function hub(fs, auth, G, ctx) {
           <div class="tq-strow"><div class="tq-stwrap"><button type="button" class="tq-stbtn" data-st="${s}" aria-haspopup="menu">${PGT.ST[s]}${IC('<path d="m6 9 6 6 6-6"/>')}</button>
             <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span></button>`).join('')}</div></div></div>
           <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
-            <div class="tq-f"><small>Reporter</small><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span></div>
+            <div class="tq-f"><small>Reporter</small><span class="tq-rep"><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span><button type="button" class="tq-chg" title="Change who reported it">Change</button></span></div>
             <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
             <div class="tq-f"><small>Status</small><span>${stChipA(s)}</span></div>
             <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
@@ -3998,6 +4002,12 @@ function hub(fs, auth, G, ctx) {
             if (b.num) { const n = (s1.exists ? Number(s1.data()[to]) || 0 : 0) + 1; tx.set(bugSeqA, { [to]: n }, { merge: true }); up.num = n; k1 = PGT.PFX[to] + '-' + n; } tx.update(bugsAdm.doc(b.id), up); });
           bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'type', from, to, text: k0 && k1 ? k0 + ' → ' + k1 : '' }).catch(() => {});
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
+      // (changing the reporter moves the ticket to that person's own list, and their notes)
+      card.querySelector('.tq-chg').onclick = () => pickUser('Who reported it?', 'The ticket moves to their list of tickets, and they get its notes from now on.', async em => { em = String(em || '').trim().toLowerCase(); if (!em || em === b.by) return;
+        const nm = String(nameOf(em) || em.split('@')[0]).slice(0, 60), t = Date.now();
+        try { await bugsAdm.doc(b.id).update({ by: em, byName: nm, upd: t, aSeen: t });
+          bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'reporter', from: b.by || '', to: em, text: `${b.byName || b.by || 'someone'} → ${nm}` }).catch(() => {});
+          toast(`${nm} is the reporter now.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); } });
       card.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
         for (const sub of ['files', 'events']) { const q = await bugsAdm.doc(b.id).collection(sub).get().catch(() => null); if (q) for (const d of q.docs) await d.ref.delete().catch(() => {}); }
         await bugsAdm.doc(b.id).delete(); tqClose(); toast('Ticket deleted.'); };

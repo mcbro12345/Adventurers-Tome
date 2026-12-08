@@ -4124,3 +4124,9 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 [data-pgbn] { position: relative; }
 [data-pgbn]::after { content: attr(data-pgbn); position: absolute; top: -5px; right: -5px; z-index: 2; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #4682c8; color: #fff; font: 800 .66rem/17px system-ui, sans-serif; text-align: center; pointer-events: none; box-shadow: 0 0 0 2px #141a27; }
 .ha-items [data-pgbn]::after { position: static; display: inline-block; margin-left: auto; box-shadow: none; }
+
+/* the reporter, with a Change button beside them */
+.tq-rep { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tq-rep .tq-who { flex: 1; }
+.tq-chg { flex: none; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--adm-line); background: none; color: var(--adm-ink); font: 700 .78rem system-ui, sans-serif; cursor: pointer; }
+@media (hover: hover) { .tq-chg:hover { border-color: #c9962b; } }

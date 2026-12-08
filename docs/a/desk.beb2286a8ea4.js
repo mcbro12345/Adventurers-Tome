@@ -327,6 +327,7 @@ const ICON = {
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  panel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>',
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   caret: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
@@ -539,8 +540,10 @@ let dHT = 0;
 function dHistPersist() { clearTimeout(dHT); dHT = setTimeout(() => { let h = DHIST.slice(); for (;;) { try { const t = JSON.stringify(h); if (t.length > 1e6 && h.length > 1) { h = h.slice(Math.ceil(h.length / 4)); continue; } localStorage.setItem(lsKey('-hist'), t); return; } catch (e) { if (h.length <= 1) { try { localStorage.removeItem(lsKey('-hist')); } catch (x) {} return; } h = h.slice(Math.ceil(h.length / 2)); } } }, 600); }
 function dHistButtons() {
   const u = $('.dk-tb[data-act="dundo"]'), r = $('.dk-tb[data-act="dredo"]'), lb = s => String(s).replace(/^Edit: /, '');
-  if (u) { u.disabled = !DHIST.length; u.title = DHIST.length ? `Undo: ${lb(DHIST[DHIST.length - 1].label)} (Ctrl+Z)` : 'Nothing to undo'; }
-  if (r) { r.disabled = !DREDO.length; r.title = DREDO.length ? `Redo: ${lb(DREDO[DREDO.length - 1].label)} (Ctrl+Y)` : 'Nothing to redo'; }
+  // (while a notes page with changes is open, they undo the page's own changes first)
+  const pu = typeof edCanStep === 'function' && edCanStep(true), pr = typeof edCanStep === 'function' && edCanStep(false);
+  if (u) { u.disabled = !DHIST.length && !pu; u.title = pu ? 'Undo your last change to this page (Ctrl+Z)' : DHIST.length ? `Undo: ${lb(DHIST[DHIST.length - 1].label)} (Ctrl+Z)` : 'Nothing to undo'; }
+  if (r) { r.disabled = !DREDO.length && !pr; r.title = pr ? 'Redo your change to this page (Ctrl+Y)' : DREDO.length ? `Redo: ${lb(DREDO[DREDO.length - 1].label)} (Ctrl+Y)` : 'Nothing to redo'; }
 }
 // what a click or an edit is called in the history
 const DACT = { atk: 'Attack roll', qdmg: 'Damage', qheal: 'Healing', hpdmg: 'Damage', hpheal: 'Healing', addc: 'Add a creature', toall: 'Send everyone to turn order', newsess: 'New encounter', delsess: 'Delete an encounter', settings: '' };
@@ -569,6 +572,8 @@ function dRollback(n, what) {
 // returns true when it handled the click
 function dHistClick(b) {
   const a = b.dataset.act;
+  if (a === 'dundo' && edCanStep(true)) { edStep(true); return true; }
+  if (a === 'dredo' && edCanStep(false)) { edStep(false); return true; }
   if (a === 'dundo') { const [c, lb] = dUndo(1); if (c) toastInfo('Undid: ' + esc(String(lb).replace(/^Edit: /, '')), [{ label: 'Redo', fn: () => dRedo(1) }]); return true; }
   if (a === 'dredo') { const [c, lb] = dRedo(1); if (c) toastInfo('Redid: ' + esc(String(lb).replace(/^Edit: /, ''))); return true; }
   if (a === 'dhistory') { dOpenHistory(); return true; }
@@ -822,6 +827,12 @@ function rcClose(el) {
 // a window opening closes the cards from before it (so they don't sit over it)
 function rcCloseOld() { if (!ROOT) return; ROOT.querySelectorAll('.dk-rolls > .dk-rcard:not(.rc-out)').forEach(c => { if (Date.now() - (c._at || 0) > 600) rcClose(c); }); }
 // Esc closes the newest card when no window is open
+/* the wheel over the creature card scrolls only the card (or a box inside it), never the stat block beside it */
+document.addEventListener('wheel', e => { const t = e.target.closest && e.target.closest('.dk-sess > .dk-main .dk-track'); if (!t || getComputedStyle(t).position !== 'sticky') return;
+  const dy = e.deltaY; if (!dy) return;
+  for (let n = e.target; n && n !== t.parentNode; n = n.parentNode) { if (n.nodeType !== 1) continue; const cs = getComputedStyle(n).overflowY; if (n !== t && !/auto|scroll/.test(cs)) continue;
+    if (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1) return; if (n === t) break; }
+  e.preventDefault(); }, { passive: false });
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !ROOT || ROOT.querySelector('.dk-modal.open')) return; const c = ROOT.querySelector('.dk-rolls > .dk-rcard:not(.rc-out)'); if (c) rcClose(c); });
 // On a computer the cards can be dragged anywhere on the screen (grab a card anywhere but its buttons); they stay there
 // for the rest of the visit.
@@ -1195,7 +1206,17 @@ function ctxOf(el) {
   if (host.dataset.iid) { const inst = findInst(host.dataset.iid); if (!inst) return null; const c = instC(inst); return c ? { inst, c, who: inst.name, whoBase: c.name } : null; }
   const c = getC(host.dataset.cid); return c ? { inst: null, c, who: c.name, whoBase: c.name } : null;
 }
-function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// The party's characters (from the party page, live) can be a creature's target too: attacks are checked against their AC,
+// and damage, saves and so on go to the player, who says yes on their sheet.
+let PCS = [];
+const pcTarget = id => { const c = PCS.find(x => x.id === id); return c ? { pc: true, id: c.id, iid: 'pc:' + c.id, name: c.name, ac: c.ac || '?', hp: c.hp, max: c.max } : null; };
+function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; if (/^pc:/.test(ctx.inst.tg)) return pcTarget(ctx.inst.tg.slice(3)); const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// damage to a party character: one ask per damage type, so their resistances work it out on their sheet
+function pcDamage(t, parts, why) { if (!CTX.lootGive) return toastInfo('Open the desk from your party to send damage to its characters.');
+  const by = {}; parts.forEach(p => { const k = p.type || ''; by[k] = (by[k] || 0) + N(p.total); });
+  Object.entries(by).forEach(([type, amt]) => { if (amt > 0) CTX.lootGive.give(t.id, 'damage', { amt, type, why }).catch(e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); });
+  toastInfo(`Sent ${Object.entries(by).map(([ty, a]) => a + (ty ? ' ' + ty : '')).join(' + ')} damage to <b>${esc(t.name)}</b>. It lands when they say yes.`); }
+function applyTo(t, parts, magical, why) { if (t && t.pc) pcDamage(t, parts, why); else applyParts(t, parts, magical); }
 function useEntry(ctx, ek, a) {
   if (!ctx.inst) return;
   const inst = ctx.inst; inst.used = inst.used || {}; inst.spent = inst.spent || {};
@@ -1231,7 +1252,8 @@ async function doAttack(ctx, ek, opt) {
 function saveFollow(ctx, a, name, tgt, ek) {
   {
     const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt ? tgt.iid : null, used: true });
-    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [{ label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
+    const ask = () => { if (!CTX.lootGive) return; CTX.lootGive.give(tgt.id, 'hit', { saveOnly: true, save: ABN[a.save.ab].slice(0, 3).toLowerCase(), dc: a.save.dc, why: `${ctx.who} · ${name}` }).then(() => toastInfo(`Asked <b>${esc(tgt.name)}</b> for a DC ${a.save.dc} ${ABN[a.save.ab]} save.`), e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); };
+    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: ask } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
   }
 }
 async function doDamage(ctx, ek, o) {
@@ -1249,8 +1271,8 @@ async function doDamage(ctx, ek, o) {
 const magicalAttacker = c => !!c && (c.traits || []).some(e => /magic(al)? weapons|weapon attacks are magical/i.test(e.n + ' ' + e.d));
 function dmgActs(ctx, name, parts) {
   const tgt = targetOf(ctx), magical = magicalAttacker(ctx.c), acts = [];
-  if (tgt) acts.push({ label: `Apply to ${tgt.name}`, fn: () => applyParts(tgt, parts, magical) });
-  if (sessionInsts().length > 1 || !ctx.inst) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name) });
+  if (tgt) acts.push({ label: tgt.pc ? `Send to ${tgt.name}` : `Apply to ${tgt.name}`, fn: () => applyTo(tgt, parts, magical, `${ctx.who} · ${name}`) });
+  if (sessionInsts().length > 1 || !ctx.inst || PCS.length) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name, `${ctx.who} · ${name}`) });
   return acts;
 }
 function damageToast(ctx, name, parts, crit) {
@@ -1263,8 +1285,8 @@ async function doMulti(ctx) {
   const res = [];
   for (const x of ml) for (let k = 0; k < x.n; k++) { const r = await doAttack(ctx, 'actions:' + x.i, { noUse: true, collect: true }); if (!r) return; res.push(r); }
   const tgt = targetOf(ctx), all = [].concat(...res.map(r => r.parts)), total = all.reduce((t, p) => t + p.total, 0), magical = magicalAttacker(ctx.c), acts = [];
-  if (all.length && tgt) acts.push({ label: `Apply ${total} to ${tgt.name}`, fn: () => applyParts(tgt, all, magical) });
-  if (all.length && (sessionInsts().length > 1 || !ctx.inst)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack') });
+  if (all.length && tgt) acts.push({ label: `${tgt.pc ? 'Send' : 'Apply'} ${total} to ${tgt.name}`, fn: () => applyTo(tgt, all, magical, `${ctx.who} · Multiattack`) });
+  if (all.length && (sessionInsts().length > 1 || !ctx.inst || PCS.length)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack', `${ctx.who} · Multiattack`) });
   const lines = res.map(r => `<span class="dk-mline ${r.verdict}"><b>${esc(r.name)}</b> ${r.total}${r.verdict ? ' <em>' + (r.verdict === 'crit' ? 'CRIT' : r.verdict.toUpperCase()) + '</em>' : ''}${r.parts.length ? ' → ' + r.parts.map(p => p.total + ' ' + (p.type || '')).join(' + ') : ''}</span>`).join('');
   const nhit = res.filter(r => r.hits).length;
   toast({ big: all.length ? total : nhit, title: `${ctx.who} · Multiattack${tgt ? ' vs ' + tgt.name + ' (AC ' + tgt.ac + ')' : ''}`, det: `<span class="dk-mlines">${lines}</span>${all.length ? '' : tgt ? `${nhit} of ${res.length} hit` : ''}`, cls: res.some(r => r.crit) ? 'crit' : nhit ? '' : 'bad', actions: acts, ms: 20000 });
@@ -1311,14 +1333,15 @@ function heal(inst, amt) {
 }
 function setTemp(inst, amt) { amt = Math.max(0, Math.floor(N(amt))); if (amt < N(inst.temp)) { toastInfo(`Temporary HP don’t stack: ${esc(inst.name)} keeps ${inst.temp}.`); return; } inst.temp = amt; note(`${inst.name} gets ${amt} temporary HP`); save(); paint(); }
 function addCond(inst, n, rounds) { inst.conds = inst.conds || []; const had = inst.conds.find(x => x.n === n); if (had) { if (N(rounds)) had.r = N(rounds); return; } inst.conds.push({ id: uid(), n, r: N(rounds) || 0 }); }
-function pickTargets(parts, magical, name) {
+function pickTargets(parts, magical, name, why) {
   const list = sessionInsts(), total = parts.reduce((t, p) => t + p.total, 0);
-  if (!list.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
-  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature.</p>
+  if (!list.length && !PCS.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
+  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature${PCS.length ? '; a character’s player gets it on their sheet' : ''}.</p>
+    ${PCS.length ? `<span class="dk-lbl">Party</span><div class="dk-picks">${PCS.map(c => `<label class="dk-pick"><input type="checkbox" class="dk-pt" value="pc:${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.max ? c.hp + '/' + c.max : '—'}${c.ac ? ' · AC ' + c.ac : ''}</small></label>`).join('')}</div>${list.length ? '<span class="dk-lbl" style="margin-top:10px">Creatures</span>' : ''}` : ''}
     <div class="dk-picks">${list.map(x => `<label class="dk-pick${x.down ? ' down' : ''}"><input type="checkbox" class="dk-pt" value="${esc(x.iid)}"><span>${esc(x.name)}</span><small>${x.hp}/${x.max} · AC ${x.ac}</small></label>`).join('')}</div>
     <label class="dk-chk" style="margin-top:10px"><input type="checkbox" id="dk-ptHalf"> Half damage</label>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-ptGo">Apply</button></div>`, { focus: false });
-  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = findInst(cb.value); if (t) applyParts(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical); }); closeModal(true); };
+  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = /^pc:/.test(cb.value) ? pcTarget(cb.value.slice(3)) : findInst(cb.value); if (t) applyTo(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical, why || name); }); closeModal(true); };
 }
 // ---------- saving-throw effects (breath weapons, spells, auras) ----------
 let SV = null;
@@ -1642,8 +1665,11 @@ function paint() {
   if (PAINTING) { if (!PAINT_AGAIN) { PAINT_AGAIN = true; setTimeout(() => { PAINT_AGAIN = false; paint(); }, 0); } return; }
   PAINTING = true; try { paint0(pg); } finally { PAINTING = false; }
 }
+// Where each scrolling area was is remembered for the visit, not just across one redraw: going to another tab and back
+// (or another page and back) returns to the same place.
+const KEEPM = {};
 function paint0(pg) {
-  const keep = {}; $$('[data-keep]').forEach(el => { keep[el.dataset.keep] = el.scrollTop; }); window.DK_KEEP = keep;
+  $$('[data-keep]').forEach(el => { KEEPM[el.dataset.keep] = el.scrollTop; }); const keep = KEEPM; window.DK_KEEP = keep;
   const a = document.activeElement, fid = a && ROOT.contains(a) && a.id, sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null, y = scrollY;
   // (a box being typed in keeps what's in it, saved or not, when something else makes the page redraw)
   const val = UI.tab === 'notes' && fid && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|file)$/i.test(a.type || '') ? a.value : null;
@@ -1657,7 +1683,9 @@ function paint0(pg) {
   try { notesAfterPaint(); } catch (e) { console.warn(e); }
   if (UI.tab === 'tokens') try { tkMount(); } catch (e) { console.warn(e); }
   if (UI.tab === 'loot') try { lootWire(); } catch (e) { console.warn(e); }
-  $$('[data-keep]').forEach(el => { if (keep[el.dataset.keep]) el.scrollTop = keep[el.dataset.keep]; });
+  $$('[data-keep]').forEach(el => { const want = keep[el.dataset.keep]; if (!want) return; el.scrollTop = want;
+    // (pictures still loading make the page shorter for a moment: try again once they're in, unless it's been scrolled since)
+    if (el.scrollTop < want - 2) { let at = el.scrollTop; const again = () => { if (!el.isConnected || Math.abs(el.scrollTop - at) > 2) return; el.scrollTop = want; at = el.scrollTop; }; [120, 400, 1000].forEach(ms => setTimeout(again, ms)); } });
   if (fid) { const el = document.getElementById(fid); if (el && el !== document.activeElement) { if (val != null && el.tagName === a.tagName && el.value !== val) el.value = val; el.focus({ preventScroll: true }); if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
   if (Math.abs(scrollY - y) > 2) scrollTo(scrollX, y);
   ROOT.classList.toggle('dk-tree-open', !!UI.tree); if (ROOT.dataset.tab !== (UI.tab || '') && ['notes', 'sessions', 'bestiary', 'gen', 'loot', 'tokens'].includes(UI.tab) && innerWidth > 900) scrollTo(0, 0); ROOT.dataset.tab = UI.tab || '';
@@ -1769,7 +1797,7 @@ function detailHTML(x, s) {
       <div class="dk-move"><div><span>Movement</span><b>${left}</b><small>/ ${mm} ft</small></div><div class="dk-mvb">${[5, 10, 15, 30].map(f => `<button class="dk-btn sm" data-act="move" data-f="${f}" data-iid="${x.iid}">−${f}</button>`).join('')}<button class="dk-btn sm${t.dash ? ' on' : ''}" data-act="dash" data-iid="${x.iid}" title="Dash: double movement, uses the action">Dash</button></div></div>
       <button class="dk-btn gold wide" data-act="newturn" data-iid="${x.iid}" title="Ready action, bonus action, reaction and movement; regain legendary actions; roll recharges; count timed conditions down">${ICON.refresh} New turn</button></div>
     ${condPanel(x)}
-    ${others.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click.</small></div>` : ''}
+    ${others.length || PCS.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${PCS.length ? `<optgroup label="Party">${PCS.map(c => `<option value="pc:${esc(c.id)}"${'pc:' + c.id === x.tg ? ' selected' : ''}>${esc(c.name)}${c.ac || c.max ? ` (${[c.ac ? 'AC ' + c.ac : '', c.max ? c.hp + '/' + c.max + ' HP' : ''].filter(Boolean).join(', ')})` : ''}</option>`).join('')}</optgroup>` : ''}${others.length ? `<optgroup label="Creatures">${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</optgroup>` : ''}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click${PCS.length ? ' (a character’s player gets it on their sheet)' : ''}.</small></div>` : ''}
     <div class="dk-sec"><span class="dk-lbl">Notes</span><textarea class="dk-f" id="dk-nt-${x.iid}" data-ch="notes" data-iid="${x.iid}" rows="2" placeholder="Anything to remember about this one">${esc(x.notes || '')}</textarea></div>
   </section>`;
   return `<div class="dk-detail">${tracker}${c ? `<section class="dk-card dk-sbcard">${statBlock(c, x)}</section>` : ''}</div><datalist id="dk-spl">${DATA.spells.filter(sp => sp.conc).map(sp => `<option>${esc(sp.n)}</option>`).join('')}</datalist>`;
@@ -2049,6 +2077,9 @@ function doImport(file) {
   r.onload = () => {
     let d = null; try { d = JSON.parse(r.result); } catch (e) {}
     if (!d || typeof d !== 'object') { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
+    // a notes backup picked here goes to the notes import (it brings its pages, encounters, creatures and loot)
+    if (d.app === 'dm-desk-notes' || Array.isArray(d.pages)) { closeModal(true); runImport([file]); return; }
+    if (!d.creatures && !d.sessions) { toastInfo('That file isn’t a DM’s Desk backup.'); return; }
     let nc = 0, ns = 0;
     const cr = d.creatures ? (Array.isArray(d.creatures) ? d.creatures : Object.values(d.creatures)) : [];
     cr.forEach(c => { if (c && c.name && Array.isArray(c.ab)) { if (!c.id || SRD[c.id]) c.id = 'c' + uid(); if (!c.src || c.src === 'SRD') c.src = 'Custom'; S.creatures[c.id] = c; nc++; } });
@@ -2175,6 +2206,8 @@ async function onClick(e) {
     case 'logtab': UI.logTab = b.dataset.v; return openLog(true);
     case 'clearlog': return clearLog();
     case 'menu': { const m = b.closest('.dk-menu'), was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); return; }
+    // (the page list can be put away on a computer, so the page gets the whole width)
+    case 'nhide': { UI.nhide = !UI.nhide; saveUI(); const v = $('.dk-notesv'); if (v) v.classList.toggle('dk-nhid', !!UI.nhide); const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
     case 'tree': UI.tree = !UI.tree; ROOT.classList.toggle('dk-tree-open', UI.tree); return;
     case 'newsess': return askText('New encounter', 'Encounter ' + (S.sessions.length + 1), v => { newSession(v); UI.tab = 'sessions'; UI.tree = false; save(); paint(); setTimeout(() => { const q = $('#dk-addq'); if (q) q.focus(); }, 50); }, { okLabel: 'Create', hint: 'Name it after the night you’ll play, or the adventure.' });
     case 'toggle': { const sid = b.dataset.sid, cur = (curSession() || {}).id === sid; UI.open[sid] = !(cur ? UI.open[sid] !== false : !!UI.open[sid]); } saveUI(); return paint();
@@ -2361,6 +2394,8 @@ function mount(root, ctx) {
   if (ROOT) unmount();
   ROOT = root; CTX = Object.assign({ party: null, back: null }, ctx || {});
   root.classList.add('dk');
+  // (the party's characters, kept up to date: they're in each creature's Target list)
+  PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
   // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
   if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>
@@ -2387,6 +2422,15 @@ function mount(root, ctx) {
   on(root, 'click', onClick); on(root, 'mousedown', e => { if (e.button === 0 && !e.shiftKey && e.target.closest && e.target.closest('.dk-ed a.wl, .dk-ed span.mn, .dk-pop span.mn')) e.preventDefault(); }); /* (clicking a page link or a mention in notes opens it without selecting text) */ on(root, 'dblclick', e => { const sp = e.target.closest && e.target.closest('.dk-nsplit'); if (sp) { const k = sp.dataset.w || 'nrw'; nrSet(nrFit(k), true, k); } }); on(root, 'keydown', nrKey); on(root, 'pointerdown', e => { mwDrag(e); nrDrag(e); if (e.target.closest && e.target.closest('.drwin')) ROOT.classList.add('dk-rfront'); else if (e.target.closest && e.target.closest('.dk-mcard')) ROOT.classList.remove('dk-rfront'); }); on(window, 'resize', () => { if (ROOT) ROOT.classList.toggle('dk-mw', mwDesk()); }); on(root, 'change', onChange); on(root, 'input', onInput);
   on(root, 'mousedown', e => { const t = e.target.closest && e.target.closest('[data-ed],[data-auto]'); if (!t) return; e.preventDefault(); if (t.dataset.ed) edCmd(t.dataset.ed); else edAutoPick(N(t.dataset.auto)); });
   on(root, 'paste', e => { if (e.target.closest && e.target.closest('.dk-ed')) edPaste(e); });
+  on(root, 'focusin', e => { if (e.target.classList && e.target.classList.contains('dk-ed')) edPara(); });
+  // (Undo / Redo from the browser's own menus go through the page's history too)
+  on(root, 'beforeinput', e => { if (!/^history(Undo|Redo)$/.test(e.inputType) || !(e.target.closest && e.target.closest('.dk-ed'))) return; e.preventDefault(); edStep(e.inputType === 'historyUndo'); });
+  // pictures dropped on a page go in where they're dropped
+  on(root, 'dragover', e => { if (!DRAG && e.target.closest && e.target.closest('.dk-ed') && e.dataTransfer && [...(e.dataTransfer.items || [])].some(i => i.kind === 'file')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  on(root, 'drop', e => { const ed = !DRAG && e.target.closest && e.target.closest('.dk-ed'); if (!ed || !e.dataTransfer) return; const fs = [...(e.dataTransfer.files || [])]; if (!fs.length) return; e.preventDefault(); e.stopPropagation();
+    const im = fs.filter(f => /^image\//.test(f.type)); if (!im.length) return toastInfo('Only pictures can be dropped into a page.');
+    const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null; ed.focus(); if (r && ed.contains(r.startContainer)) { const g = getSelection(); g.removeAllRanges(); g.addRange(r); }
+    edImages(im); }, true);
   on(root, 'dragstart', e => { onDragStart(e); if (DRAG) ROOT.classList.add('dk-dragon'); }); on(root, 'dragover', onDragOver); on(root, 'drop', e => { dPend('Move'); onDrop(e); ROOT.classList.remove('dk-dragon'); }); on(root, 'dragend', () => { DRAG = null; ROOT.classList.remove('dk-dragon'); $$('.dragging').forEach(x => x.classList.remove('dragging')); });
   on(root, 'mouseover', onNotesOver); on(root, 'contextmenu', e => { if (!sCtx(e) && !lootCtx(e)) nCtx(e); }); on(root, 'pointerdown', ctxLongPress); on(root, 'pointermove', ctxLongMove); on(root, 'pointerup', ctxLongEnd); on(root, 'pointercancel', ctxLongEnd);
   root.addEventListener('click', e => { if (LP && LP.fired) { const own = LP.row.contains(e.target); LP = null; if (own) { e.preventDefault(); e.stopPropagation(); } } }, true); /* (the tap that ends a long press doesn't also open the row) */ on(window, 'beforeunload', notesLeave); on(window, 'pagehide', notesLeave); on(document, 'visibilitychange', () => { if (document.hidden) notesLeave(); else notesRefresh(); });
@@ -3157,6 +3201,7 @@ function clean(html) {
       } else if (tag === 'span') {
         const cid = n.getAttribute('data-cid') || '', sid = n.getAttribute('data-sid') || '', lid = n.getAttribute('data-lid') || '', okId = v => /^[a-z0-9:_-]{2,60}$/i.test(v);
         if (/\bmn\b/.test(cls) && (okId(cid) || okId(sid) || okId(lid))) { el = SAFE_DOC.createElement('span'); el.className = 'mn'; if (okId(cid)) el.setAttribute('data-cid', cid); else if (okId(sid)) el.setAttribute('data-sid', sid); else el.setAttribute('data-lid', lid); }
+        else if (/\bsecret\b/.test(cls) && n.textContent.trim()) { el = SAFE_DOC.createElement('span'); el.className = 'secret'; } // (a few secret words inside a line)
         else { walk(n, to, depth + 1); return; }
       } else {
         el = SAFE_DOC.createElement(tag);
@@ -3192,7 +3237,7 @@ function mdInline(s) {
   t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, x, u) => /^https?:/i.test(u) ? hold(`<a href="${u}">${x}</a>`) : /\.(md|html?)$/i.test(decodeURIComponentSafe(u).split('#')[0]) ? hold(`<a class="wl" data-title="${fileTitle(decodeURIComponentSafe(u).split('#')[0])}">${x}</a>`) : x);
   t = t.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (m, a, u) => a + hold(`<a href="${u}">${u}</a>`));
   t = t.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => '<strong>' + (a || b) + '</strong>').replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)|(^|[^\w])_([^_\n]+)_(?!\w)/g, (m, a, b, c, d) => (a || c || '') + '<em>' + (b || d) + '</em>');
-  t = t.replace(/~~([^~]+)~~/g, '<s>$1</s>').replace(/==([^=]+)==/g, '<strong>$1</strong>');
+  t = t.replace(/~~([^~]+)~~/g, '<s>$1</s>').replace(/==([^=]+)==/g, '<strong>$1</strong>').replace(/%%([^%\n]+)%%/g, '<span class="secret">$1</span>');
   return t.replace(/\u0000(\d+)\u0001/g, (m, i) => keep[+i]);
 }
 function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
@@ -3246,6 +3291,7 @@ function htmlToMd(html) {
     if (t === 'A' && c.classList.contains('wl')) { const p = pageById(c.getAttribute('data-page')); const ti = p ? p.title : c.getAttribute('data-title') || c.textContent; return ti === c.textContent ? `[[${ti}]]` : `[[${ti}|${c.textContent}]]`; }
     if (t === 'A') return `[${inl(c)}](${c.getAttribute('href')})`; if (t === 'IMG') return `![${c.getAttribute('alt') || ''}](images/${c.getAttribute('data-img')}.jpg)`;
     if (t === 'SPAN' && c.classList.contains('mn')) return '@' + c.textContent;
+    if (t === 'SPAN' && c.classList.contains('secret')) return '%%' + inl(c) + '%%'; // (Obsidian's hidden text)
     return inl(c);
   }).join('');
   const blk = (n, pre) => [...n.childNodes].map(c => {
@@ -3350,7 +3396,7 @@ function treeHTML(pid, depth) {
 }
 function notesRailHTML() {
   const res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
-  return `<div class="dk-railhd"><span>Notes</span><div class="dk-menu"><button class="dk-btn sm gold" data-act="menu" aria-haspopup="menu">${ICON.plus} New</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>${esc(t.n)}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div>
+  return `<div class="dk-railhd"><span>Notes</span><div class="dk-menu"><button class="dk-btn sm gold" data-act="menu" aria-haspopup="menu">${ICON.plus} New</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>${esc(t.n)}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div><button class="dk-ix dk-nhideb" data-act="nhide" title="Hide the page list" aria-label="Hide the page list">${ICON.panel}</button><button class="dk-ix dk-railx" data-act="tree" aria-label="Close">${ICON.x}</button></div>
     <div class="dk-nsearch"><input class="dk-f" id="dk-nq" type="search" value="${esc(UI.nq || '')}" placeholder="${pagesList().length ? 'Search ' + plural(pagesList().length, 'page') : 'Search notes'}" aria-label="Search notes" autocomplete="off"></div>
     <div class="dk-nfilt">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-f" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>
     <div class="dk-tree dk-ntree" data-keep="ntree">${res ? (res.length ? res.map(p => `<button class="dk-nres${p.id === UI.np ? ' on' : ''}" data-act="nopen" data-id="${p.id}">${nIcon(p.type)}<span><b>${esc(p.title)}${dupName(p) ? ` <i class="dk-npath">in ${esc(pagePath(p))}</i>` : ''}</b><small>${q ? snippet(p, q) : relTime(p.edited)}</small></span></button>`).join('') : '<p class="dk-tnone">Nothing found.</p>')
@@ -3359,7 +3405,7 @@ function notesRailHTML() {
 }
 function notesHTML() {
   const p = pageById(UI.np);
-  return `<div class="dk-sess dk-notesv" style="--nrw:${nrW()}px"><div class="dk-scrim" data-act="tree"></div><nav class="dk-rail" aria-label="Notes">${notesRailHTML()}</nav><div class="dk-nsplit" role="separator" aria-orientation="vertical" aria-label="Page list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
+  return `<div class="dk-sess dk-notesv${UI.nhide ? ' dk-nhid' : ''}" style="--nrw:${nrW()}px"><button class="dk-nshowb" data-act="nhide" title="Show the page list" aria-label="Show the page list">${ICON.panel}</button><div class="dk-scrim" data-act="tree"></div><nav class="dk-rail" aria-label="Notes">${notesRailHTML()}</nav><div class="dk-nsplit" role="separator" aria-orientation="vertical" aria-label="Page list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="nmain-${UI.np || ''}"><div class="dk-pbar"><button class="dk-btn" data-act="tree">${ICON.menu}<span>${p ? esc(pathOf(p).map(x => x.title).join(' › ')) : 'All pages'}</span></button></div>
     ${p ? pageHTML(p) : notesHomeHTML()}</main></div>`;
 }
@@ -3401,6 +3447,11 @@ function pageHTML(p) {
     <div class="dk-pop" hidden></div>`;
 }
 // ----- after drawing: pictures, chips, map -----
+function edDecor() {
+  $$('.dk-ed img[data-img]').forEach(im => { if (!im.getAttribute('src') && IMGC[im.dataset.img]) im.src = IMGC[im.dataset.img]; else if (!im.getAttribute('src')) getImg(im.dataset.img).then(u => { if (u && im.isConnected) im.src = u; }); });
+  $$('.dk-ed span.mn').forEach(a => { const c = getC(a.dataset.cid); if (c) { const u = tokenURL(c); if (u) a.style.setProperty('--tok', `url("${u.replace(/"/g, '%22')}")`); } });
+  $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => a.setAttribute('contenteditable', 'false'));
+}
 function notesAfterPaint() {
   if (UI.tab !== 'notes') return;
   $$('.dk-page2 img[data-img], .dk-nhcard img[data-img]').forEach(im => { getImg(im.dataset.img).then(u => { if (u && im.isConnected) im.src = u; else if (!u) im.classList.add('missing'); }); });
@@ -3408,20 +3459,64 @@ function notesAfterPaint() {
   $$('.dk-ed a.wl, .dk-ed span.mn').forEach(a => { a.setAttribute('contenteditable', 'false'); if (a.classList.contains('wl')) { const p = pageById(a.dataset.page) || pageByTitle(a.dataset.title); a.classList.toggle('broken', !p); if (p) a.textContent = a.textContent || p.title; }
     else if (a.dataset.sid) a.classList.toggle('broken', !S.sessions.some(x => x.id === a.dataset.sid)); else if (a.dataset.lid && LOOT.list) a.classList.toggle('broken', !lootById(a.dataset.lid)); });
   if (AUTO && !AUTO.node.isConnected) { const ap = $('.dk-auto'); if (ap) ap.hidden = true; AUTO = null; }
-  edBlank(edEl()); const p = pageById(UI.np); if (p && p.type === 'map') mapInit(p);
+  $$('.dk-ed :is(div.secret, div.callout) > li').forEach(li => { if (!li.isConnected || li.parentNode.tagName === 'UL') return; const ul = document.createElement('ul'); li.before(ul); let n = li; while (n && n.tagName === 'LI') { const nx = n.nextElementSibling; ul.appendChild(n); n = nx; } });
+  edBlank(edEl()); edHistBase(edEl()); dHistButtons(); const p = pageById(UI.np); if (p && p.type === 'map') mapInit(p);
 }
 // ----- editor -----
 let EDT = 0;
 // the 'Write here…' hint shows while the page has no words, pictures or lists
 // the hint only shows on a page with nothing in it at all: no text, and nothing but one plain empty line
 function edBlank(ed) { if (ed) ed.classList.toggle('blank', !ed.textContent.replace(/\u200B/g, '').trim() && !ed.querySelector('img, hr, table, li, a, span.mn, blockquote, h1, h2, h3, pre, .callout, .secret, ul, ol') && ed.children.length <= 1); }
-const edFix = h => { h = String(h || '').replace(/<(p|li|h[123]|td|th)><\/\1>/g, '<$1><br></$1>'); return h.trim() ? h : '<p><br></p>'; };
+// (an empty <p></p> in a saved page is a leftover, from a list started inside a line: it isn't drawn as a blank line.
+// A blank line you typed is saved as <p><br></p>.)
+const edFix = h => { h = String(h || '').replace(/<p>\s*<\/p>/g, '').replace(/<(li|h[123]|td|th)><\/\1>/g, '<$1><br></$1>'); return h.trim() ? h : '<p><br></p>'; };
+// a list (or any block) the browser put inside a line is lifted out of it, so the page is drawn the same way later
+function edLift(ed) { ed.querySelectorAll('p').forEach(pp => { if (!pp.isConnected || !pp.querySelector(':scope > :is(ul, ol, h1, h2, h3, div, blockquote, table, hr, pre, p)')) return;
+  const frag = document.createDocumentFragment(); let run = null; [...pp.childNodes].forEach(n => { if (n.nodeType === 1 && /^(UL|OL|H1|H2|H3|DIV|BLOCKQUOTE|TABLE|HR|PRE|P)$/.test(n.tagName)) { run = null; frag.appendChild(n); } else { if (n.nodeType === 3 && !n.nodeValue.trim() && !run) return; if (!run) { run = document.createElement('p'); frag.appendChild(run); } run.appendChild(n); } });
+  pp.replaceWith(frag); }); }
 function edEl() { return $('.dk-ed'); }
+// New lines are paragraphs (<p>), the same as a saved page is drawn with. (Chrome's own default is a <div>, which has no
+// spacing: the gaps between lines then changed as soon as the page was drawn again, say after another tab.)
+function edPara() { try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {} }
 let ED_PENDING = false;
+// ----- a page's own undo and redo -----
+// Every change to the page is a step: typing (a pause of a second or more starts a new step), formatting, boxes,
+// secrets, dividers, pictures, links. Ctrl+Z / Ctrl+Y in the page, and the top bar's Undo and Redo while the page is
+// open, go through them. (Changes made by the page's own buttons aren't in the browser's undo, so it has its own.)
+const EHIST = new Map(); let EDKIND = '';
+const edPid = ed => ed.id.replace(/^dk-ed-/, '');
+const edNorm = h => h.replace(/ (src|style)="[^"]*"/g, '');
+function edPathOf(ed, node, off) { const path = []; let n = node; while (n && n !== ed) { const par = n.parentNode; if (!par) return null; path.unshift(Array.prototype.indexOf.call(par.childNodes, n)); n = par; } return n === ed ? { path, off } : null; }
+function edNodeAt(ed, pt) { let n = ed; for (const i of pt.path) { if (!n || !n.childNodes[i]) return null; n = n.childNodes[i]; } return n; }
+function edSelSnap(ed) { const r = selRange(); if (!r || !ed.contains(r.startContainer)) return null; return { a: edPathOf(ed, r.startContainer, r.startOffset), b: edPathOf(ed, r.endContainer, r.endOffset) }; }
+function edSelPut(ed, s) {
+  const len = n => n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length;
+  try { const na = s && s.a && edNodeAt(ed, s.a), nb = s && (s.b ? edNodeAt(ed, s.b) : na); if (!na || !nb) { placeCaret(ed, true); return; }
+    const r = document.createRange(); r.setStart(na, Math.min(s.a.off, len(na))); r.setEnd(nb, Math.min((s.b || s.a).off, len(nb))); const g = getSelection(); g.removeAllRanges(); g.addRange(r);
+    const el = (na.nodeType === 3 ? na.parentNode : na); if (el && el.scrollIntoView) { const b = el.getBoundingClientRect(); if (b.top < 80 || b.bottom > innerHeight - 20) el.scrollIntoView({ block: 'center' }); } }
+  catch (e) { placeCaret(ed, true); } }
+function edHist(ed) { const pid = edPid(ed); let h = EHIST.get(pid); if (!h) { h = { cur: null, undo: [], redo: [], t: 0, kind: '' }; EHIST.set(pid, h); } return h; }
+// (the page was just drawn: what's on screen now is where the next step starts from)
+function edHistBase(ed) { if (!ed) return; const h = edHist(ed); h.cur = { html: ed.innerHTML, n: edNorm(ed.innerHTML), sel: edSelSnap(ed) }; h.kind = ''; }
+function edHistRec(ed, kind) {
+  const h = edHist(ed), html = ed.innerHTML, n = edNorm(html); if (!h.cur) { h.cur = { html, n, sel: edSelSnap(ed) }; return; } if (n === h.cur.n) { h.cur.html = html; return; }
+  const now = Date.now(), merge = kind === 'type' && h.kind === 'type' && now - h.t < 1200 && h.undo.length;
+  if (!merge) { h.undo.push(h.cur); if (h.undo.length > 300) h.undo.shift(); }
+  h.cur = { html, n, sel: edSelSnap(ed) }; h.redo = []; h.t = now; h.kind = kind; dHistButtons(); }
+function edCanStep(back) { const ed = UI.tab === 'notes' && edEl(); if (!ed) return false; const h = EHIST.get(edPid(ed)); return !!h && (back ? h.undo : h.redo).length > 0; }
+function edStep(back) {
+  const ed = edEl(); if (!ed) return false; edHistRec(ed, 'op'); const h = edHist(ed), from = back ? h.undo : h.redo; if (!from.length) return false;
+  const st = from.pop(); (back ? h.redo : h.undo).push({ html: ed.innerHTML, n: edNorm(ed.innerHTML), sel: edSelSnap(ed) });
+  ed.innerHTML = st.html; h.cur = { html: st.html, n: st.n, sel: st.sel }; h.kind = ''; ed.focus({ preventScroll: true }); edSelPut(ed, st.sel);
+  try { edDecor(); } catch (e) {} const pop = $('.dk-auto'); if (pop) pop.hidden = true; AUTO = null;
+  edSave(); dHistButtons(); return true; }
+// selecting or moving the caret without changing anything: an undo puts the caret back where it was
+if (!window.__dkEdSel) { window.__dkEdSel = 1; document.addEventListener('selectionchange', () => { const ed = ROOT && UI.tab === 'notes' && edEl(); if (!ed) return; const r = selRange(); if (!r || !ed.contains(r.startContainer)) return; const h = EHIST.get(edPid(ed)); if (h && h.cur) h.cur.sel = edSelSnap(ed); }); }
 function edSave(now) {
   // the text goes to the page the editor is showing (its id), never to whichever page is open by now: after clicking a
   // link the open page has already changed while the old page's editor is still on screen
   const ed = edEl(), p = ed && pageById(ed.id.replace(/^dk-ed-/, '')); if (!ed || !p) return;
+  edHistRec(ed, EDKIND || 'op'); EDKIND = '';
   edBlank(ed); clearTimeout(EDT); const go = () => { ED_PENDING = false; edBlank(ed); const h = clean(ed.innerHTML).replace(/\u200B/g, ''); if (h !== p.html) { p.html = h; nSave(p); } };
   if (now) go(); else { ED_PENDING = true; EDT = setTimeout(go, 500); }
 }
@@ -3430,22 +3525,69 @@ function edFlush() { if (ED_PENDING) edSave(true); }
 const selRange = () => { const s = getSelection(); return s && s.rangeCount ? s.getRangeAt(0) : null; };
 function blockOf(node) { const ed = edEl(); let n = node && node.nodeType === 3 ? node.parentNode : node; while (n && n !== ed && !/^(P|H1|H2|H3|LI|BLOCKQUOTE|DIV|PRE|TD|TH|SUMMARY)$/.test(n.tagName)) n = n.parentNode; return n && n !== ed ? n : null; }
 function edCmd(k) {
-  const ed = edEl(); if (!ed) return; ed.focus();
+  const ed = edEl(); if (!ed) return; ed.focus(); edPara();
   const ex = (c, v) => document.execCommand(c, false, v);
   if (k === 'b') ex('bold'); else if (k === 'i') ex('italic'); else if (k === 'u') ex('underline'); else if (k === 's') ex('strikeThrough');
   else if (/^h[123]$/.test(k)) ex('formatBlock', k); else if (k === 'p') ex('formatBlock', 'p');
-  else if (k === 'ul') ex('insertUnorderedList'); else if (k === 'ol') ex('insertOrderedList');
-  else if (k === 'check') { ex('insertUnorderedList'); const r = selRange(); let n = r && r.startContainer; while (n && n !== ed && n.tagName !== 'UL') n = n.parentNode; if (n && n.tagName === 'UL') n.classList.add('checks'); }
-  else if (k === 'quote') ex('formatBlock', 'blockquote');
-  else if (k === 'callout' || k === 'secret') { const r = selRange(), b = r && blockOf(r.startContainer); const wrap = document.createElement('div'); wrap.className = k; if (k === 'callout') wrap.setAttribute('data-kind', 'note'); if (b && b.parentNode) { b.parentNode.insertBefore(wrap, b); wrap.appendChild(b.tagName === 'DIV' ? Object.assign(document.createElement('p'), { innerHTML: b.innerHTML }) : b); } else { wrap.innerHTML = '<p><br></p>'; ed.appendChild(wrap); } placeCaret(wrap.querySelector('p') || wrap); }
+  else if (k === 'ul') { ex('insertUnorderedList'); edLiftKeep(ed); } else if (k === 'ol') { ex('insertOrderedList'); edLiftKeep(ed); }
+  else if (k === 'check') { ex('insertUnorderedList'); edLiftKeep(ed); const r = selRange(); let n = r && r.startContainer; while (n && n !== ed && n.tagName !== 'UL') n = n.parentNode; if (n && n.tagName === 'UL') n.classList.add('checks'); }
+  else if (k === 'quote') { const r = selRange(), q = r && (r.startContainer.nodeType === 3 ? r.startContainer.parentNode : r.startContainer).closest('blockquote'); // (pressed inside a quote: the quote comes off)
+    if (q && ed.contains(q) && q.contains(r.endContainer)) { const sa = [r.startContainer, r.startOffset, r.endContainer, r.endOffset]; edUnbox(q); try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} } else ex('formatBlock', 'blockquote'); }
+  else if (k === 'callout' || k === 'secret') edWrap(k);
   else if (k === 'table') ex('insertHTML', '<table><thead><tr><th>Name</th><th>Notes</th><th></th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
-  else if (k === 'hr') ex('insertHTML', '<hr><p><br></p>');
+  else if (k === 'hr') edDivider();
   else if (k === 'img') { const f = $('.dk-nimgf'); f.onchange = () => { const file = f.files[0]; f.value = ''; if (file) edInsertImage(file); }; f.click(); return; }
   else if (k === 'link') { const r = selRange(); askText('Web link', 'https://', v => { if (!/^https?:\/\/\S+$/i.test(v)) return toastInfo('Links have to start with http:// or https://'); ed.focus(); if (r) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); } if (r && !r.collapsed) ex('createLink', v); else ex('insertHTML', `<a href="${esc(v)}">${esc(v)}</a>&nbsp;`); edSave(); }, { okLabel: 'Add link' }); return; }
   else if (k === 'wiki') ex('insertText', '[[');
   else if (k === 'mention') ex('insertText', '@');
   edSave(); setTimeout(edAuto, 0);
 }
+// ----- secrets and callouts -----
+// The button wraps every line the selection touches (all the selected bullets, say, still as one list), or, when only
+// some words inside one line are selected, just those words (an inline secret). Pressing it again inside one takes it off.
+function edLiftKeep(ed) { const r = selRange(), sa = r && [r.startContainer, r.startOffset, r.endContainer, r.endOffset]; edLift(ed); if (sa) try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} }
+// two lists of the same kind side by side (after a box is taken off them) become one again
+// a box (callout, secret, quote) is taken off and its lines stay where they were
+function edUnbox(box) { if (!box.querySelector(':scope > :is(p, ul, ol, h1, h2, h3, div, table, pre, blockquote, hr, img)')) { const p = document.createElement('p'); while (box.firstChild) p.appendChild(box.firstChild); if (!p.firstChild) p.innerHTML = '<br>'; box.appendChild(p); }
+  const pv = box.previousSibling, nx = box.nextSibling, first = box.firstChild, last = box.lastChild; const f = document.createDocumentFragment();
+  while (box.firstChild) { const n = box.firstChild; if (n.nodeType === 3 && n.nodeValue.trim()) { const p = document.createElement('p'); p.appendChild(n); f.appendChild(p); } else f.appendChild(n); }
+  box.replaceWith(f); edJoinLists(last, nx); edJoinLists(pv, first); }
+function edJoinLists(a, b) { if (a && b && a.nodeType === 1 && b.nodeType === 1 && /^(UL|OL)$/.test(a.tagName) && a.tagName === b.tagName && a.className === b.className) { while (b.firstChild) a.appendChild(b.firstChild); b.remove(); } }
+function edWrap(k) {
+  const ed = edEl(), r = selRange(); if (!ed) return;
+  if (!r || !ed.contains(r.startContainer)) { const w = document.createElement('div'); w.className = k; if (k === 'callout') w.setAttribute('data-kind', 'note'); w.innerHTML = '<p><br></p>'; ed.appendChild(w); placeCaret(w.querySelector('p')); return; }
+  const el = n => n.nodeType === 3 ? n.parentNode : n, sa = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], keep = () => { try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.setEnd(sa[2], sa[3]); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (e) {} };
+  // already inside one: take it off (an inline secret becomes plain words, a box gives its lines back)
+  const inl = k === 'secret' && el(r.startContainer).closest('span.secret'); if (inl && ed.contains(inl) && inl.contains(r.endContainer)) { const f = document.createDocumentFragment(); while (inl.firstChild) f.appendChild(inl.firstChild); inl.replaceWith(f); keep(); return; }
+  const box = el(r.startContainer).closest('div.' + k); if (box && ed.contains(box) && box.contains(r.endContainer)) { edUnbox(box); keep(); return; }
+  const sb = blockOf(r.startContainer), eb = blockOf(r.endContainer);
+  // some words inside one line: an inline secret around just them
+  if (k === 'secret' && !r.collapsed && sb && sb === eb && !/^(DIV)$/.test(sb.tagName)) { const whole = document.createRange(); whole.selectNodeContents(sb); const all = whole.toString().replace(/\s+/g, ' ').trim(), part = r.toString().replace(/\s+/g, ' ').trim();
+    if (part && part !== all) { const sp = document.createElement('span'); sp.className = 'secret'; sp.appendChild(r.extractContents()); sp.querySelectorAll('span.secret').forEach(x => x.replaceWith(...x.childNodes)); r.insertNode(sp); const g = getSelection(), rr = document.createRange(); rr.selectNodeContents(sp); g.removeAllRanges(); g.addRange(rr); return; } }
+  if (!sb) { const w = document.createElement('div'); w.className = k; if (k === 'callout') w.setAttribute('data-kind', 'note'); w.innerHTML = '<p><br></p>'; ed.appendChild(w); placeCaret(w.querySelector('p')); return; }
+  // the lines to wrap: climb from both ends to the same parent
+  let a = sb, b = eb || sb; const up = (n, top) => { while (n.parentNode && n.parentNode !== top) n = n.parentNode; return n; };
+  let par = a.parentNode; while (par && par !== ed && !par.contains(b)) par = par.parentNode; if (!par) return;
+  a = a === par ? a : up(a, par); b = b === par ? b : up(b, par);
+  if (/^(P|H1|H2|H3|PRE|BLOCKQUOTE)$/.test(par.tagName) || par.tagName === 'LI') { a = b = par; par = par.parentNode; }
+  if (/^(TR|TBODY|THEAD|TFOOT|TABLE|TD|TH)$/.test(par.tagName)) { const t = par.closest('table'); a = b = t; par = t.parentNode; }
+  const w = document.createElement('div'); w.className = k; if (k === 'callout') w.setAttribute('data-kind', 'note');
+  const list = [], push = () => { for (let n = a; n; n = n.nextSibling) { list.push(n); if (n === b) break; } };
+  if (/^(UL|OL)$/.test(par.tagName)) { // bullets: they stay one list inside the box, and the list is split around it
+    const rest = b.nextSibling; push(); const mk = () => { const L = document.createElement(par.tagName); if (par.className) L.className = par.className; return L; };
+    const L = mk(); list.forEach(n => L.appendChild(n)); w.appendChild(L);
+    const after = mk(); for (let n = rest; n;) { const nx = n.nextSibling; after.appendChild(n); n = nx; }
+    par.after(w); if (after.childNodes.length) w.after(after); if (!par.querySelector('li')) par.remove(); keep(); return; }
+  push(); par.insertBefore(w, a); list.forEach(n => { if (n.nodeType === 1 && n.tagName === 'DIV' && !n.className) { const p2 = document.createElement('p'); p2.innerHTML = n.innerHTML; n.remove(); w.appendChild(p2); } else w.appendChild(n); });
+  keep(); }
+// A divider goes under the line you're on (or in its place, on an empty line), and the caret moves to the line after it:
+// no empty line is left behind between the divider and what follows.
+function edDivider() {
+  const ed = edEl(), r = selRange(), b = r && blockOf(r.startContainer); const hr = document.createElement('hr');
+  if (!b || b.parentNode !== ed || !/^(P|H1|H2|H3|PRE|BLOCKQUOTE)$/.test(b.tagName)) { document.execCommand('insertHTML', false, '<hr><p><br></p>'); return; }
+  if (edEmpty(b) && b.tagName === 'P') b.replaceWith(hr); else b.after(hr);
+  let nx = hr.nextElementSibling; if (!nx || /^(HR|IMG|TABLE)$/.test(nx.tagName)) { nx = document.createElement('p'); nx.innerHTML = '<br>'; hr.after(nx); }
+  placeCaret(/^(UL|OL)$/.test(nx.tagName) ? nx.querySelector('li') || nx : nx.matches(ED_BOX) ? nx.querySelector('p, li, h1, h2, h3') || nx : nx); }
 function placeCaret(el, end) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(!end); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
 async function edInsertImage(file) {
   const ed = edEl(), r = selRange(), pid = ed ? ed.id.replace(/^dk-ed-/, '') : UI.np; toastInfo('Adding the picture…');
@@ -3504,10 +3646,27 @@ function edAutoPick(i) {
   el.setAttribute('contenteditable', 'false'); rr.insertNode(el); const sp = document.createTextNode(' '); el.after(sp); placeCaret(sp, true);
   $('.dk-auto').hidden = true; AUTO = null; ed.focus(); edSave(); setTimeout(() => { const b = $('.dk-back'); if (b && a.kind === 'wiki') { /* backlinks update on next open */ } }, 0);
 }
+// several pictures go in one after another, in order
+async function edImages(files) { for (const f of files) await edInsertImage(f); }
+// a picture copied from a web page (its address only): fetched when the site allows it, else shrunk from what was copied
+async function edFetchImage(src) {
+  if (/^data:image\//.test(src)) { const b = await (await fetch(src)).blob(); return new File([b], 'pasted', { type: b.type }); }
+  const r = await fetch(src, { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw new Error('fetch'); const b = await r.blob(); if (!/^image\//.test(b.type)) throw new Error('type'); return new File([b], 'pasted', { type: b.type }); }
 function edPaste(e) {
-  const cd = e.clipboardData; if (!cd) return; const files = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
-  if (files.length) { e.preventDefault(); files.forEach(edInsertImage); return; }
+  const cd = e.clipboardData; if (!cd) return;
+  let files = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
+  if (!files.length) files = [...(cd.items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); edImages(files); return; }
   const html = cd.getData('text/html'), text = cd.getData('text/plain'); e.preventDefault();
+  // copied from a web page with pictures in it: the words paste now and the pictures follow (sites that don't allow
+  // their pictures to be copied get a note on how to bring them in instead)
+  const srcs = html ? [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img[src]')].map(i => i.getAttribute('src')).filter(u => /^(https?:|data:image\/)/i.test(u)).slice(0, 8) : [];
+  if (srcs.length) { const r0 = selRange(); const onlyPics = !String(text || '').trim();
+    if (!onlyPics) { const h0 = clean(html); document.execCommand('insertHTML', false, resolveLinks(h0)); edSave(); }
+    (async () => { let bad = 0; const got = []; for (const u of srcs) { try { got.push(await edFetchImage(u)); } catch (x) { bad++; } }
+      if (onlyPics && r0) { const ed = edEl(); if (ed) { ed.focus(); const g = getSelection(); g.removeAllRanges(); g.addRange(r0); } }
+      await edImages(got); if (bad) toast({ title: bad === srcs.length ? 'That site doesn’t let its pictures be copied' : 'Some pictures couldn’t be copied', det: 'Right-click the picture and choose <b>Copy image</b>, then paste it here. Or save it and use the 🖼 Picture button, or drop the file onto the page.', cls: 'bad' }); })();
+    return; }
   let h = html ? clean(html) : /^(#{1,3}\s|[-*]\s|\d+\.\s|>\s)|\[\[|\*\*/m.test(text) ? clean(mdToHtml(text)) : esc(text).replace(/\n/g, '<br>');
   document.execCommand('insertHTML', false, resolveLinks(h)); edSave();
 }
@@ -3855,6 +4014,8 @@ async function runImport(files) {
   files = Array.from(files || []); if (!files.length) return;
   const label = files.length === 1 ? files[0].name : (files[0].webkitRelativePath || '').split('/')[0] || plural(files.length, 'file');
   if (files.length === 1 && /\.docx$/i.test(files[0].name)) return importDocx(files[0]);
+  // a desk backup or a creatures file picked here goes to the encounters import, which is where it belongs
+  if (files.length === 1 && /\.json$/i.test(files[0].name)) { try { const d = JSON.parse(await files[0].text()); if (d && typeof d === 'object' && d.app !== 'dm-desk-notes' && !Array.isArray(d.pages) && (d.app === 'dm-desk' || d.creatures || d.sessions)) return doImport(files[0]); } catch (e) {} }
   if (files.length === 1 && /\.(lk|json)$/i.test(files[0].name)) { try { const root = await readLkFile(files[0]); if (root) return importPreview(planLk(root, files[0].name), files[0].name); } catch (e) { if (/\.lk$/i.test(files[0].name)) return toast({ title: 'Couldn’t open that .lk file', det: esc(e.message || ''), cls: 'bad' }); } }
   toastInfo('Reading your files…', null, 'nimp');
   try { const entries = await collectEntries(files); if (!entries.some(e => e.text != null)) return toastInfo('No Markdown, HTML or backup files were found in that upload.'); const plan = await planImport(entries, label); if (!plan.pages.length) return toastInfo('Nothing to import there.'); importPreview(plan, label); }
@@ -4301,13 +4462,16 @@ let NQT = 0;
 function onNotesInput(e) {
   const el = e.target;
   if (el.id === 'dk-nq') { clearTimeout(NQT); NQT = setTimeout(() => { UI.nq = el.value; saveUI(); paint(); }, 150); return true; }
-  if (el.classList && el.classList.contains('dk-ed')) { if (!edShortcut(e)) { /* plain typing */ } edSave(); edAuto(); return true; }
+  // (joining two lines with Backspace or Delete makes the browser copy the old line's look into a styled span: it's dropped,
+  // so the joined words look like the line they joined)
+  if (el.classList && el.classList.contains('dk-ed') && /^delete/.test(e.inputType || '')) el.querySelectorAll('span[style]:not(.mn):not(.secret), font').forEach(x => { if (x.isConnected) x.replaceWith(...x.childNodes); });
+  if (el.classList && el.classList.contains('dk-ed')) { if (!edShortcut(e)) EDKIND = /^(insertText|insertCompositionText|deleteContentBackward|deleteContentForward|deleteWordBackward|deleteWordForward)$/.test(e.inputType || '') ? 'type' : 'op'; edSave(); edAuto(); return true; }
   return false;
 }
 // Boxes in a page (callout, secret, quote, table) can always be left: Enter on an empty last line steps out below,
 // the down arrow at the very end of a box opens a line after it, Backspace in an empty box removes it, and a click
 // under the last box gives a line to type on.
-const ED_BOX = '.callout, .secret, blockquote, table';
+const ED_BOX = 'div.callout, div.secret, blockquote, table';
 const edBoxOf = n => { const ed = edEl(); let x = n && n.nodeType === 3 ? n.parentNode : n; const b = x && x.closest && x.closest(ED_BOX); return b && ed && ed.contains(b) && b !== ed ? b : null; };
 const edLineAfter = box => { const p = document.createElement('p'); p.innerHTML = '<br>'; box.after(p); placeCaret(p); return p; };
 const edEmpty = el => !el.textContent.replace(/\u200b/g, '').trim() && !el.querySelector('img, hr, table, input');
@@ -4325,6 +4489,9 @@ function edBoxKey(e) {
   if ((e.key === 'ArrowDown' || e.key === 'ArrowRight') && !box.nextElementSibling && edAtEnd(r, box)) {
     if (e.key === 'ArrowDown' || edAtEnd(r, box)) { e.preventDefault(); edLineAfter(box); edSave(); return true; } }
   if (e.key === 'ArrowUp' && !box.previousElementSibling && r.collapsed) { const t = document.createRange(); t.selectNodeContents(box); t.setEnd(r.startContainer, r.startOffset); if (!t.toString().trim()) { e.preventDefault(); const p = document.createElement('p'); p.innerHTML = '<br>'; box.before(p); placeCaret(p); edSave(); return true; } }
+  // Backspace at the very start of a box with words in it takes the box off (one level at a time), keeping the words
+  if (e.key === 'Backspace' && r.collapsed && box.tagName !== 'TABLE' && !edEmpty(box)) { const t = document.createRange(); t.selectNodeContents(box); t.setEnd(r.startContainer, r.startOffset);
+    if (!t.toString().replace(/\u200b/g, '').trim() && !t.cloneContents().querySelector('img, hr, table')) { e.preventDefault(); const sa = [r.startContainer, r.startOffset]; edUnbox(box); try { const rr = document.createRange(); rr.setStart(sa[0], sa[1]); rr.collapse(true); const g = getSelection(); g.removeAllRanges(); g.addRange(rr); } catch (x) {} edSave(); return true; } }
   if (e.key === 'Backspace' && edEmpty(box) && box.tagName !== 'TABLE') { e.preventDefault(); const p = document.createElement('p'); p.innerHTML = '<br>'; box.replaceWith(p); placeCaret(p); edSave(); return true; }
   return false;
 }
@@ -4336,6 +4503,7 @@ function onNotesKey(e) {
   const el = e.target;
   if (el && el.classList && el.classList.contains('dk-tagin') && (e.key === 'Enter' || e.key === ',')) { e.preventDefault(); const p = pageById(UI.np); if (p) { const v = el.value; el.value = ''; addTags(p, v); } return true; }
   if (!el || !el.classList || !el.classList.contains('dk-ed')) return false;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) { e.preventDefault(); edStep(!(e.key.toLowerCase() === 'y' || e.shiftKey)); return true; }
   const pop = $('.dk-auto');
   if (AUTO && pop && !pop.hidden) {
     const items = $$('button', pop);
@@ -4345,6 +4513,12 @@ function onNotesKey(e) {
   }
   if (e.key === 'Enter' && !e.shiftKey) { const r = selRange(), b = r && blockOf(r.startContainer); if (b && /^(-{3,}|\*{3,})$/.test(b.textContent.trim())) { e.preventDefault(); b.innerHTML = '<br>'; placeCaret(b); document.execCommand('insertHTML', false, '<hr>'); edSave(); return true; } }
   if (edBoxKey(e)) return true;
+  if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.metaKey && !e.altKey) { const r = selRange(), b = r && r.collapsed && blockOf(r.startContainer);
+    if (b && b.tagName === 'P' && b.parentNode === el && edEmpty(b)) { const pv = b.previousElementSibling, nx = b.nextElementSibling;
+      // (an empty line next to a divider: Backspace / Delete takes away the empty line, never the divider)
+      if (e.key === 'Backspace' && pv && pv.tagName === 'HR' && nx) { e.preventDefault(); b.remove(); placeCaret(nx.matches('ul, ol') ? nx.querySelector('li') || nx : nx); edSave(); return true; }
+      if (e.key === 'Backspace' && pv && pv.tagName === 'HR' && !nx && pv.previousElementSibling) { e.preventDefault(); const up = pv.previousElementSibling; b.remove(); const t = up.matches('ul, ol') ? up.querySelector('li:last-child') || up : up; placeCaret(t, true); edSave(); return true; }
+      if (e.key === 'Delete' && nx && nx.tagName === 'HR' && nx.nextElementSibling) { e.preventDefault(); const t = pv || nx.nextElementSibling; b.remove(); placeCaret(t, !!pv); edSave(); return true; } } }
   if (e.key === 'Tab') { const r = selRange(), li = r && blockOf(r.startContainer); if (li && li.tagName === 'LI') { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); edSave(); return true; } }
   if ((e.ctrlKey || e.metaKey) && /^[biu]$/i.test(e.key)) { setTimeout(() => edSave(), 0); }
   return false;

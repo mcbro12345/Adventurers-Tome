@@ -927,7 +927,17 @@ function ctxOf(el) {
   if (host.dataset.iid) { const inst = findInst(host.dataset.iid); if (!inst) return null; const c = instC(inst); return c ? { inst, c, who: inst.name, whoBase: c.name } : null; }
   const c = getC(host.dataset.cid); return c ? { inst: null, c, who: c.name, whoBase: c.name } : null;
 }
-function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// The party's characters (from the party page, live) can be a creature's target too: attacks are checked against their AC,
+// and damage, saves and so on go to the player, who says yes on their sheet.
+let PCS = [];
+const pcTarget = id => { const c = PCS.find(x => x.id === id); return c ? { pc: true, id: c.id, iid: 'pc:' + c.id, name: c.name, ac: c.ac || '?', hp: c.hp, max: c.max } : null; };
+function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; if (/^pc:/.test(ctx.inst.tg)) return pcTarget(ctx.inst.tg.slice(3)); const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// damage to a party character: one ask per damage type, so their resistances work it out on their sheet
+function pcDamage(t, parts, why) { if (!CTX.lootGive) return toastInfo('Open the desk from your party to send damage to its characters.');
+  const by = {}; parts.forEach(p => { const k = p.type || ''; by[k] = (by[k] || 0) + N(p.total); });
+  Object.entries(by).forEach(([type, amt]) => { if (amt > 0) CTX.lootGive.give(t.id, 'damage', { amt, type, why }).catch(e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); });
+  toastInfo(`Sent ${Object.entries(by).map(([ty, a]) => a + (ty ? ' ' + ty : '')).join(' + ')} damage to <b>${esc(t.name)}</b>. It lands when they say yes.`); }
+function applyTo(t, parts, magical, why) { if (t && t.pc) pcDamage(t, parts, why); else applyParts(t, parts, magical); }
 function useEntry(ctx, ek, a) {
   if (!ctx.inst) return;
   const inst = ctx.inst; inst.used = inst.used || {}; inst.spent = inst.spent || {};
@@ -963,7 +973,8 @@ async function doAttack(ctx, ek, opt) {
 function saveFollow(ctx, a, name, tgt, ek) {
   {
     const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt ? tgt.iid : null, used: true });
-    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [{ label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
+    const ask = () => { if (!CTX.lootGive) return; CTX.lootGive.give(tgt.id, 'hit', { saveOnly: true, save: ABN[a.save.ab].slice(0, 3).toLowerCase(), dc: a.save.dc, why: `${ctx.who} · ${name}` }).then(() => toastInfo(`Asked <b>${esc(tgt.name)}</b> for a DC ${a.save.dc} ${ABN[a.save.ab]} save.`), e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); };
+    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: ask } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
   }
 }
 async function doDamage(ctx, ek, o) {
@@ -981,8 +992,8 @@ async function doDamage(ctx, ek, o) {
 const magicalAttacker = c => !!c && (c.traits || []).some(e => /magic(al)? weapons|weapon attacks are magical/i.test(e.n + ' ' + e.d));
 function dmgActs(ctx, name, parts) {
   const tgt = targetOf(ctx), magical = magicalAttacker(ctx.c), acts = [];
-  if (tgt) acts.push({ label: `Apply to ${tgt.name}`, fn: () => applyParts(tgt, parts, magical) });
-  if (sessionInsts().length > 1 || !ctx.inst) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name) });
+  if (tgt) acts.push({ label: tgt.pc ? `Send to ${tgt.name}` : `Apply to ${tgt.name}`, fn: () => applyTo(tgt, parts, magical, `${ctx.who} · ${name}`) });
+  if (sessionInsts().length > 1 || !ctx.inst || PCS.length) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name, `${ctx.who} · ${name}`) });
   return acts;
 }
 function damageToast(ctx, name, parts, crit) {
@@ -995,8 +1006,8 @@ async function doMulti(ctx) {
   const res = [];
   for (const x of ml) for (let k = 0; k < x.n; k++) { const r = await doAttack(ctx, 'actions:' + x.i, { noUse: true, collect: true }); if (!r) return; res.push(r); }
   const tgt = targetOf(ctx), all = [].concat(...res.map(r => r.parts)), total = all.reduce((t, p) => t + p.total, 0), magical = magicalAttacker(ctx.c), acts = [];
-  if (all.length && tgt) acts.push({ label: `Apply ${total} to ${tgt.name}`, fn: () => applyParts(tgt, all, magical) });
-  if (all.length && (sessionInsts().length > 1 || !ctx.inst)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack') });
+  if (all.length && tgt) acts.push({ label: `${tgt.pc ? 'Send' : 'Apply'} ${total} to ${tgt.name}`, fn: () => applyTo(tgt, all, magical, `${ctx.who} · Multiattack`) });
+  if (all.length && (sessionInsts().length > 1 || !ctx.inst || PCS.length)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack', `${ctx.who} · Multiattack`) });
   const lines = res.map(r => `<span class="dk-mline ${r.verdict}"><b>${esc(r.name)}</b> ${r.total}${r.verdict ? ' <em>' + (r.verdict === 'crit' ? 'CRIT' : r.verdict.toUpperCase()) + '</em>' : ''}${r.parts.length ? ' → ' + r.parts.map(p => p.total + ' ' + (p.type || '')).join(' + ') : ''}</span>`).join('');
   const nhit = res.filter(r => r.hits).length;
   toast({ big: all.length ? total : nhit, title: `${ctx.who} · Multiattack${tgt ? ' vs ' + tgt.name + ' (AC ' + tgt.ac + ')' : ''}`, det: `<span class="dk-mlines">${lines}</span>${all.length ? '' : tgt ? `${nhit} of ${res.length} hit` : ''}`, cls: res.some(r => r.crit) ? 'crit' : nhit ? '' : 'bad', actions: acts, ms: 20000 });
@@ -1043,14 +1054,15 @@ function heal(inst, amt) {
 }
 function setTemp(inst, amt) { amt = Math.max(0, Math.floor(N(amt))); if (amt < N(inst.temp)) { toastInfo(`Temporary HP don’t stack: ${esc(inst.name)} keeps ${inst.temp}.`); return; } inst.temp = amt; note(`${inst.name} gets ${amt} temporary HP`); save(); paint(); }
 function addCond(inst, n, rounds) { inst.conds = inst.conds || []; const had = inst.conds.find(x => x.n === n); if (had) { if (N(rounds)) had.r = N(rounds); return; } inst.conds.push({ id: uid(), n, r: N(rounds) || 0 }); }
-function pickTargets(parts, magical, name) {
+function pickTargets(parts, magical, name, why) {
   const list = sessionInsts(), total = parts.reduce((t, p) => t + p.total, 0);
-  if (!list.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
-  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature.</p>
+  if (!list.length && !PCS.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
+  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature${PCS.length ? '; a character’s player gets it on their sheet' : ''}.</p>
+    ${PCS.length ? `<span class="dk-lbl">Party</span><div class="dk-picks">${PCS.map(c => `<label class="dk-pick"><input type="checkbox" class="dk-pt" value="pc:${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.max ? c.hp + '/' + c.max : '—'}${c.ac ? ' · AC ' + c.ac : ''}</small></label>`).join('')}</div>${list.length ? '<span class="dk-lbl" style="margin-top:10px">Creatures</span>' : ''}` : ''}
     <div class="dk-picks">${list.map(x => `<label class="dk-pick${x.down ? ' down' : ''}"><input type="checkbox" class="dk-pt" value="${esc(x.iid)}"><span>${esc(x.name)}</span><small>${x.hp}/${x.max} · AC ${x.ac}</small></label>`).join('')}</div>
     <label class="dk-chk" style="margin-top:10px"><input type="checkbox" id="dk-ptHalf"> Half damage</label>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-ptGo">Apply</button></div>`, { focus: false });
-  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = findInst(cb.value); if (t) applyParts(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical); }); closeModal(true); };
+  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = /^pc:/.test(cb.value) ? pcTarget(cb.value.slice(3)) : findInst(cb.value); if (t) applyTo(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical, why || name); }); closeModal(true); };
 }
 // ---------- saving-throw effects (breath weapons, spells, auras) ----------
 let SV = null;
@@ -1506,7 +1518,7 @@ function detailHTML(x, s) {
       <div class="dk-move"><div><span>Movement</span><b>${left}</b><small>/ ${mm} ft</small></div><div class="dk-mvb">${[5, 10, 15, 30].map(f => `<button class="dk-btn sm" data-act="move" data-f="${f}" data-iid="${x.iid}">−${f}</button>`).join('')}<button class="dk-btn sm${t.dash ? ' on' : ''}" data-act="dash" data-iid="${x.iid}" title="Dash: double movement, uses the action">Dash</button></div></div>
       <button class="dk-btn gold wide" data-act="newturn" data-iid="${x.iid}" title="Ready action, bonus action, reaction and movement; regain legendary actions; roll recharges; count timed conditions down">${ICON.refresh} New turn</button></div>
     ${condPanel(x)}
-    ${others.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click.</small></div>` : ''}
+    ${others.length || PCS.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${PCS.length ? `<optgroup label="Party">${PCS.map(c => `<option value="pc:${esc(c.id)}"${'pc:' + c.id === x.tg ? ' selected' : ''}>${esc(c.name)}${c.ac || c.max ? ` (${[c.ac ? 'AC ' + c.ac : '', c.max ? c.hp + '/' + c.max + ' HP' : ''].filter(Boolean).join(', ')})` : ''}</option>`).join('')}</optgroup>` : ''}${others.length ? `<optgroup label="Creatures">${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</optgroup>` : ''}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click${PCS.length ? ' (a character’s player gets it on their sheet)' : ''}.</small></div>` : ''}
     <div class="dk-sec"><span class="dk-lbl">Notes</span><textarea class="dk-f" id="dk-nt-${x.iid}" data-ch="notes" data-iid="${x.iid}" rows="2" placeholder="Anything to remember about this one">${esc(x.notes || '')}</textarea></div>
   </section>`;
   return `<div class="dk-detail">${tracker}${c ? `<section class="dk-card dk-sbcard">${statBlock(c, x)}</section>` : ''}</div><datalist id="dk-spl">${DATA.spells.filter(sp => sp.conc).map(sp => `<option>${esc(sp.n)}</option>`).join('')}</datalist>`;
@@ -2103,6 +2115,8 @@ function mount(root, ctx) {
   if (ROOT) unmount();
   ROOT = root; CTX = Object.assign({ party: null, back: null }, ctx || {});
   root.classList.add('dk');
+  // (the party's characters, kept up to date: they're in each creature's Target list)
+  PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
   // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
   if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>
