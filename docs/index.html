@@ -4496,6 +4496,10 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 @media (hover: hover) and (prefers-color-scheme: light) { :where(html:not([data-pgtheme])) body:not(.adminbody) .pgt-evs .pgt-ev.pgt-chat:hover { background: rgba(60,40,10,.05); } }
 @media (hover: hover) { :where(html[data-pgtheme="light"]) body:not(.adminbody) .pgt-evs .pgt-ev.pgt-chat:hover { background: rgba(60,40,10,.05); } }
 .pgt-evs .pgt-ev.pgt-chat { transition: background .08s; }
+
+/* people-search boxes: a little room before the text so the typing cursor isn't drawn over the first letter */
+.pg-bug-l .pg-bfor-in input { padding: 6px 2px 6px 3px; caret-color: #e7bd5c; }
+.tq-rpk-in input { padding-left: 3px; caret-color: #e7bd5c; }
 </style>
 </head>
 <body>
@@ -5550,7 +5554,7 @@ function wireDie(root) {
     PG_DIE.over = true; rollDie(root); });
 }
 (async () => {
-  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208145651', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
+  const CFG = {"apiKey": "AIzaSyDqQXGnltXmqnJ0d42-B2jutq2QlZx3e3c", "authDomain": "dnd-character-sheets-b30c7.firebaseapp.com", "projectId": "dnd-character-sheets-b30c7", "storageBucket": "dnd-character-sheets-b30c7.firebasestorage.app", "messagingSenderId": "53643034070", "appId": "1:53643034070:web:67c075176f961e947af877", "inviteBase": "https://invite.adventurerstome.workers.dev"}, VER = '20261208150244', ASSETS = {"data": "a/data.5d0936f8d1cb.js", "app": "a/app.5123f390b1ff.js", "full": "a/full.4e9d590bd5b6.js", "blank": "a/blank.2afd55c11cf4.html", "desk": "a/desk.40f78c8be990.js", "deskcss": "a/deskcss.4e7392db2995.css"}; window.PG_ASSETS = ASSETS; window.PG_INVITE_BASE = CFG.inviteBase || '';
   // The test site says so on every page (and in the tab's title), so it's never mistaken for the real one.
   if (CFG.test) { window.PG_TEST = true; const mark = () => { if (!document.body || document.getElementById('pg-testmark')) return; const t = document.createElement('div'); t.id = 'pg-testmark'; t.textContent = 'Test site'; t.title = 'This is the test copy of Adventurer’s Tome. Changes here don’t touch the real site.'; document.body.appendChild(t);
       if (!/^\[Test\] /.test(document.title)) document.title = '[Test] ' + document.title; };
