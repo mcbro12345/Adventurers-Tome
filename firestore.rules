@@ -86,11 +86,14 @@ service cloud.firestore {
       allow list: if admin();
       allow create: if admin() || (signedIn() && em == me() && request.resource.data.email == me()
         && request.resource.data.keys().hasOnly(['email', 'name', 'nameLower', 'keys', 'createdAt', 'seenAt', 'gpic']));
-      allow update: if admin() || (signedIn() && em == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'seenFg', 'pic', 'picChar', 'picColor', 'picClear', 'picMode', 'gpic', 'name', 'nameLower', 'keys', 'msgSeen', 'noticeSeen', 'welcomeSeen', 'partyOrder', 'seenPc', 'seenPhone', 'ext', 'extAt', 'extInst', 'extNag', 'pwaPhone', 'pwaPc'])
+      allow update: if admin() || (signedIn() && em == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenAt', 'seenFg', 'pic', 'picChar', 'picColor', 'picClear', 'picMode', 'gpic', 'name', 'nameLower', 'keys', 'msgSeen', 'noticeSeen', 'welcomeSeen', 'partyOrder', 'seenPc', 'seenPhone', 'seenWhere', 'seenCh', 'seenUA', 'ext', 'extAt', 'extInst', 'extNag', 'pwaPhone', 'pwaPc'])
         && (!('pwaPhone' in request.resource.data) || request.resource.data.pwaPhone is number) && (!('pwaPc' in request.resource.data) || request.resource.data.pwaPc is number)
         && (!('extInst' in request.resource.data) || (request.resource.data.extInst is string && request.resource.data.extInst.size() <= 20))
         && (request.resource.data.get('extNag', 0) == 0 || request.resource.data.get('extNag', 0) == resource.data.get('extNag', 0))
         && (!('ext' in request.resource.data) || (request.resource.data.ext is string && request.resource.data.ext.size() <= 20))
+        && request.resource.data.get('seenWhere', '') is string && request.resource.data.get('seenWhere', '').size() <= 200
+        && request.resource.data.get('seenCh', '') is string && request.resource.data.get('seenCh', '').size() <= 80
+        && request.resource.data.get('seenUA', '') is string && request.resource.data.get('seenUA', '').size() <= 300
         && (!('partyOrder' in request.resource.data) || (request.resource.data.partyOrder is list && request.resource.data.partyOrder.size() <= 200))
         && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 60);
       allow delete: if admin();
@@ -367,7 +370,8 @@ service cloud.firestore {
         && d.get('ua', '') is string && d.get('ua', '').size() <= 300
         && d.get('byName', '') is string && d.get('byName', '').size() <= 60;
       }
-      allow create: if signedIn() && request.resource.data.by == me() && ticketOK(request.resource.data) && (
+      // (the site's creator can also send one as someone else: it's theirs, as if they'd sent it)
+      allow create: if signedIn() && (request.resource.data.by == me() || owner0()) && ticketOK(request.resource.data) && (
         // (the old shape, without a number)
         (request.resource.data.status == 'open' && request.resource.data.keys().hasOnly(['sum', 'desc', 'by', 'byName', 'at', 'where', 'ch', 'ua', 'status', 'files']))
         // (a numbered ticket: its id matches its number, which is the one config/bugseq just moved to)
@@ -384,7 +388,7 @@ service cloud.firestore {
       allow delete: if admin();
       // Its attachments (up to 4, one data URL each), added by whoever sent it, right after sending it.
       match /files/{f} {
-        allow create: if signedIn() && f in ['0', '1', '2', '3'] && get(/databases/$(db)/documents/bugs/$(b)).data.by == me()
+        allow create: if signedIn() && f in ['0', '1', '2', '3'] && (get(/databases/$(db)/documents/bugs/$(b)).data.by == me() || owner0())
           && int(f) < get(/databases/$(db)/documents/bugs/$(b)).data.get('files', 0)
           && request.resource.data.keys().hasOnly(['name', 'type', 'size', 'data', 'w', 'h'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 120
