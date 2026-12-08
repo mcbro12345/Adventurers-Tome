@@ -18,6 +18,79 @@ try { const q = new URLSearchParams(location.search); if (q.get('app') === 'home
   const off = () => { const c = document.documentElement.classList; if (c.contains('pg-grabbing')) c.remove('pg-grabbing'); }; // (only when it's there: rewriting the page's class on every release made iPhones treat taps as hovers)
   addEventListener('pointerdown', e => { if (e.button > 0) return; const g = e.target.closest && e.target.closest(GRIP); if (g) document.documentElement.classList.add('pg-grabbing'); }, true);
   addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); addEventListener('blur', off); })();
+// The HP ring answers its buttons: pressing Damage, Heal or Temp HP next to a ring (on a sheet, its creature and companion
+// cards, the party page and the DM's Desk) plays a short effect on that ring once the HP has actually changed — a red jolt
+// and shake for damage, a green sweep round the ring for healing, a blue shield closing in for temporary HP. It watches
+// the ring rather than each page's own code, so it works however the page redraws, and does nothing if nothing changed.
+(() => { if (window.__pgHpFx) return; window.__pgHpFx = 1;
+  const CALM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  const BTN = 'button.hpi, button.dk-hpi, button.pm-hb', RING = 'svg', isRing = sv => !!(sv && sv.tagName && sv.tagName.toLowerCase() === 'svg' && sv.querySelector('circle.rf'));
+  const kindOf = b => { const c = b.classList, q = (b.dataset.q || b.dataset.act || b.dataset.pa || '').toLowerCase();
+    if (c.contains('heal') || /heal/.test(q) || b.dataset.d === '1') return 'heal';
+    if (c.contains('tmp') || c.contains('tmpbtn') || /te?mp/.test(q) || b.dataset.d === '0') return 'temp';
+    if (c.contains('dmg') || c.contains('red') || /dmg/.test(q) || b.dataset.d === '-1') return 'dmg'; return ''; };
+  // the ring that goes with a button: the nearest one in the card it sits in
+  const ringFor = b => { for (let el = b.parentElement, k = 0; el && el !== document.body && k < 8; el = el.parentElement, k++) { const sv = [...el.querySelectorAll(RING)].find(isRing); if (sv) return sv; } return null; };
+  const sig = sv => { if (!sv) return ''; const box = sv.closest('.hp-wrap, .chp, .dk-chp2, .dk-hp, .pm-hp, .pty-ring, .pm-card, article') || sv.parentElement; return sv.innerHTML + '|' + (box ? box.textContent.replace(/\s+/g, ' ') : ''); };
+  const center = r => [r.left + r.width / 2, r.top + r.height / 2];
+  // the same button after a redraw: same kind of button, same data-*, nearest to where the old one was
+  const sel = b => 'button' + [...b.attributes].filter(a => /^data-/.test(a.name)).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('') + '.' + [...b.classList].filter(c => /^(hpi|dk-hpi|pm-hb)$/.test(c)).join('.');
+  const refind = (b, at) => { if (b.isConnected) return b; let best = null, bd = 1e9; document.querySelectorAll(sel(b)).forEach(x => { const r = x.getBoundingClientRect(); if (!r.width) return; const [cx, cy] = center(r), d = Math.hypot(cx - at[0], cy - at[1]); if (d < bd) { bd = d; best = x; } }); return best; };
+  let last = null; const RECENT = []; // (one effect per ring at a time, even when a page also flashes it itself)
+  const play = (sv, kind) => { const r = sv.getBoundingClientRect(); if (!r.width || !r.height) return; const [cx, cy] = center(r), t = Date.now();
+    if (RECENT.some(z => t - z.t < 500 && Math.hypot(z.x - cx, z.y - cy) < 6)) return; RECENT.push({ t, x: cx, y: cy }); while (RECENT.length > 12) RECENT.shift();
+    const C = (2 * Math.PI * 52).toFixed(1), o = document.createElement('div'); o.className = 'pg-hpfx ' + kind + (CALM ? ' calm' : ''); o.setAttribute('aria-hidden', 'true');
+    o.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    o.innerHTML = `<svg viewBox="0 0 120 120"><circle class="g" cx="60" cy="60" r="44"/><circle class="a" cx="60" cy="60" r="52" stroke-dasharray="${C}" stroke-dashoffset="${kind === 'heal' ? C : 0}" style="--c:${C}"/><circle class="b" cx="60" cy="60" r="52"/></svg>`;
+    document.body.appendChild(o); setTimeout(() => o.remove(), 1100);
+    if (kind === 'dmg' && !CALM) { const host = sv.parentElement; if (host) { host.classList.remove('pg-hpshake'); void host.offsetWidth; host.classList.add('pg-hpshake'); setTimeout(() => host.classList.remove('pg-hpshake'), 500); } } };
+  // (for a page's own hits, like an attack landing on a creature; a button press is judged by the watch below instead)
+  window.pgHpFx = (el, kind) => { if (last && Date.now() - last.t < 900) return; const sv = el && (isRing(el) ? el : [...(el.querySelectorAll ? el.querySelectorAll(RING) : [])].find(isRing)); if (sv && kind) play(sv, kind); };
+  // the button itself answers the press: it dips in, and a flash in its own colour spreads out from it (drawn over the page,
+  // so it plays out even when the card is redrawn under it)
+  const press = (b, kind) => { const r = b.getBoundingClientRect(); if (!r.width) return; const o = document.createElement('div'); o.className = 'pg-hpbtn ' + kind + (CALM ? ' calm' : ''); o.setAttribute('aria-hidden', 'true');
+    o.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${getComputedStyle(b).borderRadius || '8px'}`; document.body.appendChild(o); setTimeout(() => o.remove(), 700); };
+  const start = e => { const b = e.target && e.target.closest && e.target.closest(BTN); if (!b || b.disabled) return; const kind = kindOf(b), sv = ringFor(b); if (!kind || !sv) return;
+    if (last && last.b === b && Date.now() - last.t < 700) return; // (the press and the click that follows it are one press)
+    press(b, kind);
+    // (a party card sends the change to the player's sheet, so its ring answers the press itself when there's an amount to send)
+    if (b.classList.contains('pm-hb')) { const inp = document.getElementById('pmq-' + b.dataset.id), n = Math.abs(Number(String(inp && inp.value || '').trim().replace(/[−–]/g, '-').replace(/^\+/, ''))) || 0; last = { b, t: Date.now() }; if (n >= 1) play(sv, kind); return; }
+    const at = center(b.getBoundingClientRect()), before = sig(sv), w = { b, t: Date.now() }; last = w;
+    // look again as the page redraws (straight away, or after a box asking how much)
+    const look = () => { if (last !== w && Date.now() - w.t > 700) return; const nb = refind(b, at), ns = nb && ringFor(nb); if (ns && sig(ns) !== before) { play(ns, kind); return true; } };
+    let n = 0; const tick = () => { if (look() || ++n > 40) return; setTimeout(tick, n < 6 ? 60 : 250); }; requestAnimationFrame(() => setTimeout(tick, 0)); };
+  addEventListener('pointerdown', start, true); addEventListener('click', start, true);
+  const st = document.createElement('style'); st.id = 'pg-hpfx-css'; st.textContent = `
+.pg-hpfx { position: fixed; z-index: 2147483000; pointer-events: none; }
+.pg-hpfx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.pg-hpfx circle { fill: none; }
+.pg-hpfx .g { stroke: none; opacity: 0; }
+.pg-hpfx.dmg .g { fill: rgba(224,85,63,.28); animation: pgHpGlow .55s ease-out both; }
+.pg-hpfx.dmg .a { stroke: #ff6a4d; stroke-width: 10; opacity: 0; filter: drop-shadow(0 0 6px rgba(255,90,60,.8)); transform-origin: 60px 60px; animation: pgHpBurst .6s cubic-bezier(.2,.7,.3,1) both; }
+.pg-hpfx.dmg .b { stroke: #ff6a4d; stroke-width: 3; opacity: 0; transform-origin: 60px 60px; animation: pgHpRipple .75s .05s ease-out both; }
+.pg-hpfx.heal .g { fill: rgba(74,200,120,.22); animation: pgHpGlow .9s .15s ease-out both; }
+.pg-hpfx.heal .a { stroke: #5fe08f; stroke-width: 10; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(80,220,130,.75)); animation: pgHpSweep .85s cubic-bezier(.3,.6,.2,1) both; }
+.pg-hpfx.heal .b { stroke: #5fe08f; stroke-width: 3; opacity: 0; transform-origin: 60px 60px; animation: pgHpRipple .7s .55s ease-out both; }
+.pg-hpfx.temp .g { fill: rgba(92,200,255,.2); animation: pgHpGlow .8s .2s ease-out both; }
+.pg-hpfx.temp .a { stroke: #6fd3ff; stroke-width: 6; opacity: 0; filter: drop-shadow(0 0 7px rgba(92,200,255,.85)); transform-origin: 60px 60px; animation: pgHpShield .8s cubic-bezier(.2,.8,.25,1) both; }
+.pg-hpfx.temp .b { stroke: #bfeaff; stroke-width: 2; stroke-dasharray: 6 10; opacity: 0; transform-origin: 60px 60px; animation: pgHpSpin .9s .1s ease-out both; }
+.pg-hpfx.calm .a, .pg-hpfx.calm .b { animation: none; opacity: 0; } .pg-hpfx.calm .g { animation-duration: .6s; animation-delay: 0s; }
+@keyframes pgHpGlow { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pgHpBurst { 0% { opacity: 1; transform: scale(.96); } 100% { opacity: 0; transform: scale(1.14); } }
+@keyframes pgHpRipple { 0% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.3); } }
+@keyframes pgHpSweep { 0% { stroke-dashoffset: var(--c); opacity: 1; } 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes pgHpShield { 0% { opacity: 0; transform: scale(1.3); } 45% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+@keyframes pgHpSpin { 0% { opacity: 0; transform: scale(1.12) rotate(-40deg); } 40% { opacity: .9; } 100% { opacity: 0; transform: scale(1.12) rotate(60deg); } }
+button.hpi:active, button.dk-hpi:active, button.pm-hb:active { transform: scale(.92); transition: transform .06s; }
+button.hpi, button.dk-hpi, button.pm-hb { transition: transform .18s cubic-bezier(.3,1.6,.5,1); }
+.pg-hpbtn { position: fixed; z-index: 2147483000; pointer-events: none; --k: 255,106,77; box-shadow: 0 0 0 0 rgba(var(--k),.7), inset 0 0 0 2px rgba(var(--k),.9); background: rgba(var(--k),.28); animation: pgHpBtn .6s cubic-bezier(.2,.7,.3,1) both; }
+.pg-hpbtn.heal { --k: 95,224,143; } .pg-hpbtn.temp { --k: 111,211,255; }
+.pg-hpbtn.calm { animation: pgHpBtnCalm .45s ease-out both; }
+@keyframes pgHpBtn { 0% { opacity: 1; transform: scale(.94); } 35% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 4px rgba(var(--k),.35), inset 0 0 0 2px rgba(var(--k),.9); } 100% { opacity: 0; transform: scale(1.06); box-shadow: 0 0 0 12px rgba(var(--k),0), inset 0 0 0 2px rgba(var(--k),0); } }
+@keyframes pgHpBtnCalm { 0% { opacity: 1; } 100% { opacity: 0; } }
+.pg-hpshake { animation: pgHpShake .42s ease both; }
+@keyframes pgHpShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-3px) rotate(-1deg); } 40% { transform: translateX(3px) rotate(1deg); } 60% { transform: translateX(-2px); } 80% { transform: translateX(1px); } }`;
+  (document.head || document.documentElement).appendChild(st); })();
 // Buttons act on the press (registered first so the release that follows is dropped before anything else sees it)
 (() => { if (window.__pgPress) return; window.__pgPress = 1;
   const SEL = 'button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, input[type="button"], input[type="submit"], input[type="reset"]';
@@ -1290,7 +1363,7 @@ function wireDie(root) {
     catch (x) { const o = Object.assign({}, d, { status: 'open' }); delete o.type; return bugsCol.add(o); } };
   // Your tickets: kept live. Each shows its status and history; a note comes when its status changes, someone replies,
   // or a possible fix asks whether it works now.
-  let MYBUGS = [], BW = null; // (BW: the open Bugs window's controls)
+  let MYBUGS = [], BW = null; const MYF = { q: '', st: 'open' }; // (BW: the open Bugs window's controls; MYF: the list's search and filter)
   const seenKey = id => 'pg-bugview-' + id, tGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, tSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const bugUnread = b => (Number(b.upd) || 0) > (Number(tGet(seenKey(b.id))) || 0) && (Number(b.upd) || 0) > (Number(b.at) || 0);
   const bugAns = b => { const l = tGet('pg-bugcheck-' + b.id); return b.check && b.checkAt >= (b.maybeAt || 0) ? b.check : (l.split('|')[1] >= String(b.maybeAt || 0) ? l.split('|')[0] : ''); };
@@ -1307,15 +1380,41 @@ function wireDie(root) {
   const wireAsk = el => el.querySelectorAll('[data-bugv]').forEach(btn => btn.onclick = e => { e.stopPropagation(); const q = btn.closest('[data-bugq]'); q.querySelectorAll('button').forEach(x => x.disabled = true); window.pgBugCheck(q.dataset.bugq, btn.dataset.bugv).then(() => { const n = btn.closest('.pg-ctoast'); if (n) n.remove(); }); });
   const tyChip = b => `<span class="pgt-ty" data-ty="${PGT.ty(b)}">${PGT.ICON[PGT.ty(b)]}${PGT.TY[PGT.ty(b)]}</span>`, stChip = b => `<span class="pgt-st" data-st="${PGT.st(b)}">${PGT.ST[PGT.st(b)]}</span>`;
   // the list of your tickets, and the button that opens it (with how many have news or wait for your answer)
+  // The bug button (on a sheet and the DM's Desk; in the account menu, and on its button, elsewhere) shows how many of
+  // your tickets have news you haven't opened, or a fix waiting for your answer.
+  let BUGNEWS = 0;
+  const BUGBTN = '[data-act="bugreport"], [data-ha="bugs"]';
+  const bugBadges = () => { const n = BUGNEWS, lbl = n ? String(Math.min(n, 99)) : null, own = [...document.querySelectorAll(BUGBTN)].some(x => x.offsetParent && x.matches('[data-act="bugreport"]'));
+    document.querySelectorAll(BUGBTN + ', .hub-acct').forEach(x => { const v = x.matches('.hub-acct') && own ? null : lbl; if ((x.getAttribute('data-pgbn') || null) !== v) { if (v) x.setAttribute('data-pgbn', v); else x.removeAttribute('data-pgbn'); }
+      const al = x.getAttribute('aria-label'); if (x.matches('[data-act="bugreport"]') && al) { const base = al.replace(/ \(\d+ new\)$/, ''); x.setAttribute('aria-label', v ? `${base} (${v} new)` : base); } }); };
+  { let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; if (BUGNEWS || document.querySelector('[data-pgbn]')) bugBadges(); }); }).observe(document.documentElement, { childList: true, subtree: true }); }
   function paintMyBugs() {
     const L = MYBUGS.slice().sort((a, b) => (Number(b.upd || b.rAt || b.at) || 0) - (Number(a.upd || a.rAt || a.at) || 0)), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length;
+    BUGNEWS = ask + news; bugBadges();
     document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'); bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); });
     const box = document.querySelector('.pg-myl'); if (!box) return;
-    box.innerHTML = L.length ? `<ul>${L.map(b => `<li><button type="button" class="pg-myt${bugUnread(b) || toCheck(b) ? ' new' : ''}" data-tid="${escH(b.id)}">
-        <span class="pg-myt-h"><span class="pgt-key">${escH(PGT.key(b) || 'New')}</span>${tyChip(b)}${stChip(b)}${bugUnread(b) || toCheck(b) ? `<i class="pg-myt-dot">${toCheck(b) ? 'Check the fix' : 'New'}</i>` : ''}</span>
-        <b class="pg-myt-s">${escH(b.sum || '')}</b><small>Sent ${PGT.day(b.at)}${b.upd && b.upd > b.at ? ' · updated ' + PGT.day(b.upd) : ''}</small></button></li>`).join('')}</ul>`
-      : '<p class="pg-myb-none">You haven’t sent any tickets yet. When you do, they show up here with their status and any replies.</p>';
-    box.querySelectorAll('[data-tid]').forEach(b => b.onclick = () => BW && BW.show('ticket', b.dataset.tid));
+    // (laid out like a help desk's request list: type, reference, summary, status, last update)
+    const q = MYF.q.trim().toLowerCase(), R = L.filter(b => (MYF.st === 'all' || !PGT.closed(b)) && (!q || [PGT.key(b), b.sum, b.desc].some(v => String(v || '').toLowerCase().includes(q))));
+    const tools = box.querySelector('.pg-myf');
+    if (!tools) box.innerHTML = `<div class="pg-myf"><label class="pg-myq"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Ticket contains…" aria-label="Search your tickets" autocomplete="off"></label><select class="pg-mys" aria-label="Show"><option value="open">Status: Open tickets</option><option value="all">Status: All tickets</option></select></div><div class="pg-myrows"></div>`;
+    const qi = box.querySelector('.pg-myq input'), si = box.querySelector('.pg-mys'); if (document.activeElement !== qi) qi.value = MYF.q; si.value = MYF.st;
+    qi.oninput = () => { MYF.q = qi.value; paintMyBugs(); }; si.onchange = () => { MYF.st = si.value; paintMyBugs(); };
+    const rowsEl = box.querySelector('.pg-myrows'), rowsH = !L.length ? '<p class="pg-myb-none">You haven’t sent any tickets yet. When you do, they show up here with their status and any replies.</p>'
+      : !R.length ? `<p class="pg-myb-none">${MYF.st === 'open' && !q ? 'No open tickets. <button type="button" class="pg-myb-chg" data-all="1">Show all your tickets</button>' : 'Nothing matches.'}</p>`
+      : `<table class="pg-myt-t"><thead><tr><th>Type</th><th>Reference</th><th>Summary</th><th>Status</th><th>Updated</th></tr></thead><tbody>${R.map(b => { const nw = bugUnread(b) || toCheck(b);
+          return `<tr class="${nw ? 'new' : ''}"><td class="pg-mt-ty"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span></td><td class="pg-mt-k">${escH(PGT.key(b) || '—')}</td>
+            <td class="pg-mt-s"><button type="button" class="pg-mt-open" data-tid="${escH(b.id)}">${escH(b.sum || '')}</button>${nw ? `<i class="pg-myt-dot">${toCheck(b) ? 'Check the fix' : 'New'}</i>` : ''}</td><td>${stChip(b)}</td><td class="pg-mt-d">${PGT.day(b.upd || b.rAt || b.at)}</td></tr>`; }).join('')}</tbody></table>`;
+    // (only redrawn when something in it changed, so a click on a row is never lost to a redraw in the middle of it)
+    if (rowsEl._h !== rowsH) { rowsEl._h = rowsH; rowsEl.innerHTML = rowsH; }
+    const all = box.querySelector('[data-all]'); if (all) all.onclick = () => { MYF.st = 'all'; paintMyBugs(); };
+    // (a press that starts and ends on the same row opens it; the window coming to the front as it's pressed can keep the
+    // browser from counting it as a click)
+    const openT = id => { if (BW && !(BW.view === 'ticket' && BW.tid === id)) BW.show('ticket', id); };
+    box.querySelectorAll('[data-tid]').forEach(b => { b.onclick = () => openT(b.dataset.tid); });
+    // (a press or tap that didn't move: lifting a finger after scrolling the list never opens a row)
+    let down = null; rowsEl.onpointerdown = e => { down = e.button === 0 && e.target.closest ? { tr: e.target.closest('tr'), x: e.clientX, y: e.clientY, st: rowsEl.scrollTop } : null; };
+    rowsEl.onpointercancel = () => { down = null; }; rowsEl.onscroll = () => { if (down && Math.abs(rowsEl.scrollTop - down.st) > 2) down = null; };
+    rowsEl.onpointerup = e => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 6 : 10) || Math.abs(rowsEl.scrollTop - d.st) > 2) return; const tr = e.target.closest && e.target.closest('tr'), bt = tr && tr.querySelector('[data-tid]'); if (tr && tr === d.tr && bt) openT(bt.dataset.tid); };
     if (BW && BW.view === 'ticket') BW.paintTicket(); }
   window.pgBugReport = (view, tid) => { if (document.querySelector('.pg-out')) { if (BW && view) BW.show(view, tid); return; } const m = document.createElement('div'); m.className = 'pg-out'; m.dataset.k = 'bug'; pgOutFade(m);
     const arrow = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -1323,9 +1422,10 @@ function wireDie(root) {
       <button type="button" class="pg-bug-mine"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="pg-bmt">Your tickets</span><b class="pg-mybn" hidden></b><svg class="pg-bmc" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       <div class="pg-myview" hidden><button type="button" class="pg-bug-back" data-go="form">${arrow('m15 6-6 6 6 6')}New ticket</button><div class="pg-myl"></div></div>
       <div class="pg-tview" hidden><button type="button" class="pg-bug-back" data-go="list">${arrow('m15 6-6 6 6 6')}All your tickets</button><div class="pg-tbody"></div></div>
-      <div class="pg-bug-form"><div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
+      <div class="pg-bug-form">
       <p class="pg-bintro">Something not working right? Want a new feature? Or anything else you want to say about the site, good or bad? Tell us here. You’ll get a note when we get to it, and you can follow it under Your tickets.</p>
       <label class="pg-bug-l">Summary<input class="pg-bug-s" maxlength="120" placeholder="e.g. Spell slots don’t come back" autocomplete="off"></label>
+      <div class="pg-btype" role="radiogroup" aria-label="What is it?">${Object.entries({ bug: 'Bug', feature: 'Feature', feedback: 'Feedback', help: 'Help' }).map(([k, n], i) => `<button type="button" role="radio" data-ty="${k}" aria-checked="${!i}" title="${PGT.TY[k]}">${PGT.ICON[k]}${n}</button>`).join('')}</div>
       <label class="pg-bug-l">Details<textarea class="pg-bug-d" rows="6" placeholder="What you did, what you expected, and what happened instead."></textarea></label>
       <div class="pg-bug-l pg-bug-att">Attachments <span class="pg-bug-opt">optional</span>
         <div class="pg-bug-fl"></div>
@@ -1360,18 +1460,24 @@ function wireDie(root) {
     const evHTML = e => { const who = e.admin ? `${escH(e.name || 'Adventurer’s Tome')}<i class="pgt-team">Team</i>` : 'You', at = PGT.day(e.at, true);
       if (e.kind === 'status') return `<li class="pgt-ev sys">${who === 'You' ? 'You' : escH(e.name || 'The team')} moved it to ${`<span class="pgt-st" data-st="${escH(e.to)}">${PGT.ST[e.to] || escH(e.to)}</span>`}<small>${at}</small>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}</li>`;
       if (e.kind === 'type') return `<li class="pgt-ev sys">${escH(e.name || 'The team')} changed it to ${PGT.TY[e.to] || escH(e.to)}${e.text ? ` (${escH(e.text)})` : ''}<small>${at}</small></li>`;
+      if (e.kind === 'reporter') return '';
       if (e.kind === 'check') return `<li class="pgt-ev sys">You said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
       return `<li class="pgt-ev${e.admin ? ' team' : ' me'}"><div class="pgt-who">${who}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${escH(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${escH(e.id)}" data-i="${i}"><img src="${escH(p.data)}" alt="${escH(p.name || 'picture')}"></button>`).join('')}</div>` : ''}</li>`; };
     const paintTicket = () => { const b = MYBUGS.find(x => x.id === TID); if (!b) { tview.innerHTML = '<p class="pg-myb-none">This ticket isn’t here any more.</p>'; return; }
       const box = tview.querySelector('.pgt-reply textarea'); if (box) draft = box.value;
       const st = PGT.st(b), a = st === 'maybe' ? bugAns(b) : '';
-      tview.innerHTML = `<div class="pgt-head"><span class="pgt-key">${escH(PGT.key(b) || 'New ticket')}</span>${tyChip(b)}${stChip(b)}</div><h3 class="pgt-sum">${escH(b.sum || '')}</h3><small class="pgt-sent">Sent ${PGT.day(b.at, true)}${b.files ? ' · ' + (b.files === 1 ? '1 attachment' : b.files + ' attachments') : ''}</small>
-        ${b.desc ? `<p class="pgt-desc">${escH(b.desc)}</p>` : ''}<div class="pgt-atts"></div>
+      const me = String(NAME || EMAIL || 'You'), ini = me.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
+      tview.innerHTML = `<h3 class="pgt-sum">${escH(b.sum || '')}</h3><div class="pgp-cols"><div class="pgp-main"><div class="pgp-box"><div class="pgp-raised"><span class="pgp-ava">${escH(ini)}</span><span><b>You</b> raised this on ${PGT.day(b.at, true)}</span></div>
+        <div class="pgp-lbl">What is it?</div><p class="pgp-txt">${PGT.TY[PGT.ty(b)]}</p>
+        <div class="pgp-lbl">Details</div>${b.desc ? `<p class="pgp-txt pgt-desc">${escH(b.desc)}</p>` : '<p class="pgp-txt pgp-dim">No details.</p>'}
+        ${b.files ? '<div class="pgp-lbl">Attachments</div>' : ''}<div class="pgt-atts"></div></div>
         ${st === 'maybe' ? (a ? `<div class="pgt-check">A possible fix went in ${PGT.day(b.maybeAt)}. You said <b>${a === 'works' ? 'it works now' : 'it’s still broken'}</b>. <button type="button" class="pg-myb-chg">Change answer</button></div>` : `<div class="pgt-check ask">A possible fix went in ${PGT.day(b.maybeAt)}, but it hasn’t been tested yet. Does it work for you now?${bugAsk(b.id)}</div>`) : st === 'wont' && b.reason ? `<div class="pgt-check">${escH(b.reason)}</div>` : ''}
-        <h4 class="pgt-h4">History</h4><ul class="pgt-evs"><li class="pgt-ev sys">You sent it<small>${PGT.day(b.at, true)}</small></li>${EVS.map(evHTML).join('')}</ul>
-        <div class="pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Write a reply…"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="pgt-send" disabled>Reply</button></div></div>`;
+        <h4 class="pgp-h">Activity</h4><ul class="pgt-evs">${EVS.map(evHTML).join('') || '<li class="pgt-ev sys pgp-dim">Nothing yet. Replies and changes show up here.</li>'}</ul>
+        <div class="pgt-reply pgp-reply"><span class="pgp-ava">${escH(ini)}</span><div class="pgp-rbox"><textarea rows="1" maxlength="10000" placeholder="Add a comment"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="pgt-send" disabled>Send</button></div></div></div></div>
+        <aside class="pgp-side"><div class="pgp-f"><small>Status</small>${stChip(b)}</div><div class="pgp-f"><small>Type</small><span class="pgp-ty">${tyChip(b)}</span></div>${PGT.key(b) ? `<div class="pgp-f"><small>Reference</small><span class="pgt-key">${escH(PGT.key(b))}</span></div>` : ''}
+          <div class="pgp-f"><small>Updated</small><span>${PGT.day(b.upd || b.rAt || b.at, true)}</span></div></aside></div>`;
       const ta = tview.querySelector('.pgt-reply textarea'), send = tview.querySelector('.pgt-send'), pin = tview.querySelector('.pgt-reply input[type=file]');
-      ta.value = draft; const can = () => { send.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); }; ta.oninput = () => { draft = ta.value; can(); }; can();
+      ta.value = draft; const can = () => { send.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); }, grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + 'px'; }; ta.oninput = () => { draft = ta.value; can(); grow(); }; can(); if (draft) grow();
       tview.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { addPics([...pin.files]); pin.value = ''; };
       drawPics(); wireAsk(tview); const chg = tview.querySelector('.pg-myb-chg'); if (chg) chg.onclick = () => { chg.insertAdjacentHTML('afterend', bugAsk(b.id)); wireAsk(chg.parentNode); chg.remove(); };
       tview.querySelectorAll('.pgt-pic').forEach(p => p.onclick = () => { const e = EVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) pgBugView(f.data, f.name); });
@@ -1391,13 +1497,13 @@ function wireDie(root) {
       w.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { PICS1.splice(Number(x.dataset.i), 1); drawPics(); }); const s = tview.querySelector('.pgt-send'), ta = tview.querySelector('.pgt-reply textarea'); if (s) s.disabled = pbusy > 0 || (!ta.value.trim() && !PICS1.length); const pb = tview.querySelector('.pgt-rpic'); if (pb) pb.hidden = PICS1.length + pbusy >= 3; };
     const addPics = async list => { const fs0 = [...list].filter(f => f && /^image\//.test(f.type)).slice(0, Math.max(0, 3 - PICS1.length - pbusy)); if (!fs0.length) return; pbusy += fs0.length; drawPics();
       for (const f of fs0) { try { PICS1.push(Object.assign({ name: String(f.name || 'picture').slice(0, 120) }, await bugShrink(f, 280 * 1024))); } catch (x) { pgCorner('<b>Couldn’t add that picture.</b>'); } pbusy--; drawPics(); } };
-    const paintBadgeOnly = () => { const L = MYBUGS; document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length; bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); }); };
+    const paintBadgeOnly = () => { const L = MYBUGS; BUGNEWS = L.filter(toCheck).length + L.filter(b => bugUnread(b) && !toCheck(b)).length; bugBadges(); document.querySelectorAll('.pg-bug-mine').forEach(btn => { const bd = btn.querySelector('.pg-mybn'), ask = L.filter(toCheck).length, news = L.filter(b => bugUnread(b) && !toCheck(b)).length; bd.hidden = !L.length; bd.textContent = ask ? ask + ' to check' : news ? news + ' new' : L.length; bd.classList.toggle('ask', !!(ask || news)); }); };
     // the three views: the form, the list of your tickets, and one ticket
     const card = m.querySelector('.pg-bug-card');
     const show = (v, id) => { if (evOff) { evOff(); evOff = null; } BW.view = v; card.dataset.view = v;
       m.querySelector('.pg-bug-form').hidden = v !== 'form'; m.querySelector('.pg-myview').hidden = v !== 'list'; m.querySelector('.pg-tview').hidden = v !== 'ticket'; m.querySelector('.pg-bug-mine').hidden = v !== 'form';
-      if (v === 'ticket') { if (TID !== id) { draft = ''; PICS1 = []; } TID = id; EVS = []; paintTicket(); evOff = bugsCol.doc(id).collection('events').orderBy('at').onSnapshot(qs => { EVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (BW && BW.view === 'ticket' && TID === id) paintTicket(); }, () => {}); }
-      else paintMyBugs();
+      if (v === 'ticket') { if (TID !== id) { draft = ''; PICS1 = []; } TID = id; BW.tid = id; EVS = []; paintTicket(); evOff = bugsCol.doc(id).collection('events').orderBy('at').onSnapshot(qs => { EVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (BW && BW.view === 'ticket' && TID === id) paintTicket(); }, () => {}); }
+      else { BW.tid = ''; paintMyBugs(); }
       if (v === 'form') sm.focus({ preventScroll: true }); card.scrollTop = 0; const body = card.closest('.pg-out'); if (body) body.scrollTop = 0; };
     BW = { view: 'form', show, paintTicket, addPics };
     m.querySelector('.pg-bug-mine').onclick = () => show('list'); m.querySelectorAll('.pg-bug-back').forEach(b => b.onclick = () => show(b.dataset.go));
@@ -1470,7 +1576,9 @@ function wireDie(root) {
           watch: (b, cb) => { const ref = SC().doc(b); let meta = null, items = [], g1 = false, g2 = false; const go = () => { if (g1 && g2) cb(meta, items); }; /* (only once both the split and its things have loaded) */ const u1 = ref.onSnapshot(d => { meta = d.exists ? d.data() : null; g1 = true; go(); }, () => {}), u2 = ref.collection('items').onSnapshot(qs => { items = qs.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, c) => a.ord - c.ord); g2 = true; go(); }, () => {}); return () => { u1(); u2(); }; },
           applied: (b, id) => SC().doc(b).collection('items').doc(id).update({ applied: true }) }; })(),
       give: (to, kind, data) => ptySend(fs, EMAIL, pid, to, kind, Object.assign({}, data, { ask: true }), '', ((ME && ME.name) || EMAIL.split('@')[0]) + (party.owner && party.owner !== EMAIL ? ' (co-DM)' : ' (DM)')).then(r => { pgLog('party_send', { target: pid, tName: party.name, detail: kind + ' → ' + to }); return r; }) } : null;
-    return Object.assign({ fs, EMAIL, party, back: { href: URLS.parties(G), label: 'Parties' },
+    // The party's characters as they stand (name, AC, HP), live, so a creature on the desk can target one of them.
+    const partyPCs = party && party.mgr ? { watch: cb => fs.collection('parties').doc(pid).collection('cards').onSnapshot(qs => cb(qs.docs.map(d => { const c = d.data() || {}; return { id: d.id, name: c.name || 'A character', ac: Number(c.ac) || 0, hp: Number(c.hp) || 0, max: Number(c.maxhp) || 0, temp: Number(c.temp) || 0, owner: c.owner || '' }; })), () => cb([])) } : null;
+    return Object.assign({ fs, EMAIL, party, partyPCs, back: { href: URLS.parties(G), label: 'Parties' },
       acct: { html: () => { const a = avaOf(ME); return avaHTML((ME && ME.name) || EMAIL.split('@')[0], EMAIL, a.pic, '', '', a); }, open: b => { if (window.pgAcctMenu) window.pgAcctMenu(b, !TOUCH && innerWidth > 900); else pgGo(URLS.hub(G)); } },
       logo: (() => { let first = true; return { html: () => logoHTML(), wire: el => { wireDie(el); if (!first && !PG_DIE.rolled && !PG_DIE.rolling) { PG_DIE.rolling = false; rollDie(el); } if (first) { first = false; const go = () => { const d = document.querySelector('.dk-logo'); if (!d) return; PG_DIE.rolling = false; rollDie(d); }; setTimeout(go, 300); /* (the party page's own hidden logo may be mid-roll; the desk's starts straight away anyway) */ } } }; })() /* the desk's die rolls once when it opens, like the lobby's */, bugReport: () => window.pgBugReport && window.pgBugReport(), partyHB, lootGive, makeNpc: party ? () => { try { sessionStorage.setItem('pg-join', JSON.stringify({ p: pid, t: '', name: party.name, at: Date.now(), npc: true })); } catch (e) {} pgGo(URLS.newChar(G)); } : null }, extra || {}); };
   if (DESKQ && G) { lsSet(LAST_G, G);
@@ -1807,11 +1915,16 @@ function wireDie(root) {
     try { await PCOL.doc(PTY.id).collection('cards').doc(C).set(Object.assign({ at: Date.now() }, c)); } catch (e) { PTY_CK = ''; } };
   // Things sent to this character wait in its inbox; the first open copy of the sheet claims each one and applies it.
   const ptyDeliver = () => { if (!window.sheetIncoming) return setTimeout(ptyDeliver, 600); while (PTY_Q.length) { const m = PTY_Q.shift(); try { window.sheetIncoming(m); } catch (e) { console.warn('party message', e); } } };
-  function inboxStart() { if (inboxOn || role() === 'view') return; inboxOn = true;
+  // Only the character's own player picks up what's sent to it. Others can have it open too - the party's DM and
+  // co-DMs (it's shared with them to edit), an admin, anyone it's shared with - and their copy must not take the
+  // player's requests: it would swallow them and the player would never be asked. (A character the DM owns, like an
+  // NPC, is theirs, so it does. What nobody picks up waits for the player; the DM's own changes still go in after 5s.)
+  const inboxMine = () => !!OWNER && OWNER === EMAIL;
+  function inboxStart() { if (inboxOn || role() === 'view' || !inboxMine()) return; inboxOn = true;
     col.doc(C).collection('inbox').orderBy('at').onSnapshot(qs => qs.docChanges().forEach(async ch => { if (ch.type !== 'added') return;
       let d = null; try { d = await fs.runTransaction(async tx => { const cur = await tx.get(ch.doc.ref); if (!cur.exists) return null; tx.delete(ch.doc.ref); return cur.data(); }); } catch (e) { return; }
       if (!d) return; let data = {}; try { data = JSON.parse(d.data || '{}'); } catch (e) {}
-      PTY_Q.push({ kind: d.kind, data, from: d.from || '', fromName: d.fromName || '', by: d.by || '', at: d.at || Date.now(), p: d.p, ref: d.ref || ch.doc.id }); ptyDeliver(); }), () => { inboxOn = false; }); }
+      PTY_Q.push({ kind: d.kind, data, from: d.from || '', fromName: d.fromName || '', by: d.by || '', at: d.at || Date.now(), p: d.p, ref: d.ref || ch.doc.id }); ptyDeliver(); }), e => { console.warn('party inbox', e && e.code); inboxOn = false; setTimeout(inboxStart, 5000); }); }
   // ----- the players' chat (the DM can't see it; never logged; cleared after 12 hours) -----
   // Chat messages are put in order by when they were sent, so each device's clock is set against the server's (from
   // the web server's Date header): a computer whose clock runs a minute fast no longer jumps its messages ahead.
@@ -1898,7 +2011,7 @@ function wireDie(root) {
         if (!toEm) return Promise.reject(new Error('Couldn’t find that character’s player.'));
         return PCOL.doc(chatPid).collection('whisper').add(Object.assign(base, { to, toEm, toN: String(card.player || card.name || live.name || 'them').slice(0, 120) })); } },
     on: () => !!PTY, self: C, email: EMAIL, owner: () => OWNER, canAct: () => role() !== 'view',
-    info: () => PTY ? { loading: !!PTY.loading, id: PTY.id, name: PTY.name || 'Party', dm: PTY.dm, dmName: PTY.dmName || PTY.dm, mgrs: PTY.mgrs || [], pic: /^(data:image\/|https:\/\/)/.test(String(PTY.pic || '')) ? PTY.pic : '', mgr: PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL), url: URLS.party(PTY.id, PTY.name) } : null,
+    info: () => PTY ? { loading: !!PTY.loading, id: PTY.id, name: PTY.name || 'Party', dm: PTY.dm, dmName: PTY.dmName || PTY.dm, mgrs: PTY.mgrs || [], pic: /^(data:image\/|https:\/\/)/.test(String(PTY.pic || '')) ? PTY.pic : '', mgr: PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL), url: URLS.party(PTY.id, PTY.name), inbox: inboxMine() } : null,
     members: () => PTY ? (PTY.chars || []).filter(id => id !== C).map(id => { const c = PTY_CARDS[id] || {}, l = PTY_LIVE[id]; return Object.assign({ id, name: 'A character' }, !l ? c : Number(l.at) >= Number(c.at || 0) ? Object.assign({}, c, l) : Object.assign({}, l, c)); }) : [],
     me: () => PTY_CARDS[C] || null, hb: () => PTY_HB,
     send: (to, kind, data, ref) => { if (!PTY) return Promise.reject(new Error('Not in a party')); let nm = ''; try { nm = window.sheetSummary().name; } catch (e) {} return ptySend(fs, EMAIL, PTY.id, to, kind, data, C, nm, ref); },
@@ -3836,10 +3949,10 @@ function hub(fs, auth, G, ctx) {
     async function numberOld() { if (BNUMMING || !BROWS) return; const L = BROWS.filter(b => !b.num).sort((a, b) => (a.at || 0) - (b.at || 0)); if (!L.length) return; BNUMMING = true;
       try { for (const b of L) await fs.runTransaction(async tx => { const s = await tx.get(bugSeqA), d = await tx.get(bugsAdm.doc(b.id)); if (!d.exists || d.data().num) return; const ty = PGT.ty(d.data()), n = (s.exists ? Number(s.data()[ty]) || 0 : 0) + 1;
           tx.set(bugSeqA, { [ty]: n }, { merge: true }); tx.update(bugsAdm.doc(b.id), { num: n, status: PGT.st(b), type: ty }); }); BNUMFAIL = null; }
-      catch (x) { BNUMFAIL = x; if (TAB === 'bugs') paintBugs(); } BNUMMING = false; }
+      catch (x) { console.warn('ticket numbers', x); BNUMFAIL = x; if (TAB === 'bugs') paintBugs(); } BNUMMING = false; }
+    setInterval(() => { if (BNUMFAIL && !document.hidden) numberOld(); }, 60000); // (the rules may have been published since)
     const browserOf = ua => { ua = String(ua || ''); const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''; return [b, /iPhone|iPad|Android/.test(ua) ? 'phone' : ''].filter(Boolean).join(' · '); };
-    function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive();
-      if (BTID) { el.innerHTML = `<div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`; if (BROWS) paintBugs(); return; }
+    function tabBugs() { const el = B(); HA().innerHTML = ''; bugsLive(); if (BNUMFAIL) numberOld();
       el.innerHTML = `<div class="adm-filters">${toolbar('bg-q', 'Search tickets: BUG-12, words, a name or an email', BF.q)}<div class="adm-fsels">
           ${fsel('bg-st', 'Status', [['', 'Open (not done)'], ['todo', PGT.ST.todo], ['progress', PGT.ST.progress], ['maybe', PGT.ST.maybe], ['done', PGT.ST.done], ['wont', PGT.ST.wont], ['all', 'Any status']], BF.st === 'open' ? '' : BF.st)}
           ${fsel('bg-ty', 'Type', [['', 'Any type'], ['bug', PGT.TY.bug], ['feature', PGT.TY.feature], ['feedback', PGT.TY.feedback], ['help', PGT.TY.help]], BF.ty)}</div></div><div id="bg-l"><div class="sk-auto" data-k="adm-bugs-t"></div></div>`;
@@ -3882,9 +3995,8 @@ function hub(fs, auth, G, ctx) {
         toast(`Downloaded ${rows.length} open ticket${rows.length === 1 ? '' : 's'}${files.length > 1 ? ` with ${files.length - 1} attachment${files.length === 2 ? '' : 's'}` : ''} — attach the zip to Claude.`);
       } catch (x) { toast('Couldn\'t make the zip: ' + (x && x.message || x)); }
       btn.disabled = false; btn.textContent = t0; }
-    const rulesMsg = '<div class="tq-warn"><b>Publish the new database rules</b> (<code>firestore.rules</code> in the repo) to give tickets their numbers and turn on replies and history. Until then, tickets work as before.</div>';
-    function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return;
-      if (BTID) return paintTicketA(l);
+    const rulesMsg = () => `<div class="tq-warn"><b>Tickets couldn’t be given numbers yet.</b> ${BNUMFAIL && BNUMFAIL.code === 'permission-denied' ? 'Publish the new database rules (<code>firestore.rules</code> in the repo), then reload this page.' : 'It’ll try again in a minute.'} <small class="adm-dim">(${esc((BNUMFAIL && (BNUMFAIL.code || BNUMFAIL.message)) || '')})</small></div>`;
+    function paintBugs() { const l = B() && B().querySelector('#bg-l'); if (!l || !BROWS) return; if (TAB === 'bugs' && BTID) paintTicketA(); else if (BTID) tqClose();
       if (TAB === 'bugs') { const nOpen = BROWS.filter(b => !PGT.closed(b)).length;
         HA().innerHTML = (nOpen ? `<button class="adm-btn" id="bg-copy" title="Download every open ticket with its details, thread and attachments as one zip, to attach to Claude">Download ${nOpen} open for Claude</button>` : '') + (BUGN ? '<button class="adm-btn primary" id="bg-seen">Mark all as read</button>' : '');
         const cb = HA().querySelector('#bg-copy'); if (cb) cb.onclick = () => bugZip(cb); const sb = HA().querySelector('#bg-seen');
@@ -3892,12 +4004,12 @@ function hub(fs, auth, G, ctx) {
       const q = BF.q.trim().toLowerCase(), rows = BROWS.filter(b => { const s = PGT.st(b); if (BF.st === 'open' ? PGT.closed(b) : BF.st !== 'all' && s !== BF.st) return false; if (BF.ty && PGT.ty(b) !== BF.ty) return false;
         return !q || [PGT.key(b), b.sum, b.desc, b.byName, b.by].some(v => String(v || '').toLowerCase().includes(q)); }).sort((a, b) => tUpd(b) - tUpd(a));
       const cnt = B().querySelector('#bg-q-n'); if (cnt) cnt.textContent = rows.length + (rows.length === 1 ? ' ticket' : ' tickets');
-      l.innerHTML = (BNUMFAIL ? rulesMsg : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
           return `<tr class="tq-row${tNew(b) ? ' new' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
           <td class="bg-txt">${tNew(b) ? `<span class="adm-tag bg-new">${(Number(b.rAt) || 0) > (Number(b.at) || 0) ? 'New reply' : 'New'}</span> ` : ''}<b>${esc(b.sum)}</b>${chk ? `<div class="bg-check ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say it works now' : 'They say it’s still broken'}</div>` : ''}</td>
           <td><span class="adm-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small class="adm-mail">${esc(b.by)}</small></span></span></td><td>${stChipA(s)}</td><td>${when(tUpd(b))}</td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="adm-empty">${BROWS.length ? 'No tickets match.' : 'No tickets yet.'}</p>`);
-      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; tabBugs(); B().scrollTop = 0; scrollTo(0, 0); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
+      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
     // ---- one ticket's page ----
     const FLOW = { todo: [['progress', 'Start progress', 'primary'], ['maybe', 'Possibly fixed'], ['done', 'Done'], ['wont', 'Won’t do']], progress: [['maybe', 'Possibly fixed', 'primary'], ['done', 'Done'], ['todo', 'Back to To do'], ['wont', 'Won’t do']],
       maybe: [['done', 'Done', 'primary'], ['progress', 'Back to In progress'], ['wont', 'Won’t do']], done: [['todo', 'Reopen']], wont: [['todo', 'Reopen']] };
@@ -3910,63 +4022,117 @@ function hub(fs, auth, G, ctx) {
       try { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {});
         toast(`${PGT.key(b) || 'Ticket'} is now ${PGT.ST[to]}. ${b.byName || b.by || 'They'} will get a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
       catch (y) { toast('Couldn’t do that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); } }
-    function paintTicketA(l) { const b = BROWS.find(x => x.id === BTID); if (!b) { l.innerHTML = '<p class="adm-empty">That ticket was deleted. <button class="adm-btn sm" id="tq-back0">All tickets</button></p>'; l.querySelector('#tq-back0').onclick = () => { BTID = ''; tabBugs(); }; return; }
-      HA().innerHTML = '';
-      if (!BEVOFF || BEVOFF.id !== b.id) { if (BEVOFF) BEVOFF(); BEVS = []; BPICS = []; const off = bugsAdm.doc(b.id).collection('events').orderBy('at').onSnapshot(qs => { BEVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (TAB === 'bugs' && BTID === b.id) paintBugs(); }, () => {}); BEVOFF = () => off(); BEVOFF.id = b.id;
+    // A ticket opens in a window over the list, laid out like a Jira issue: its key at the top, the title, "Key details"
+    // (who raised it, from where, the description and attachments), then Activity (history and replies, with a reply
+    // box); on the right, the status button and a Details panel, with when it was created and updated underneath.
+    const tqClose = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } const w = document.querySelector('.tq-win'); if (w) { w.classList.add('out'); setTimeout(() => w.remove(), 160); } document.removeEventListener('keydown', tqKey, true); };
+    // the reporter picker's state while it's open (it survives the window redrawing as the ticket updates)
+    let RPK = null;
+    const tqKey = e => { if (e.key === 'Escape' && RPK) { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); return; }
+      if (e.key === 'Escape' && !document.querySelector('.hub-modal.on, .bg-view')) { const m = document.querySelector('.tq-stmenu:not([hidden])'); if (m) { m.hidden = true; e.stopPropagation(); return; } e.stopPropagation(); tqClose(); } };
+    const IC = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    function rpkRows(b) { if (!RPK.rows) return '<p class="tq-rpk-m">Searching…</p>'; if (!RPK.rows.length) return '<p class="tq-rpk-m">No one matches.</p>';
+      return RPK.rows.map(([em, nm], k) => `<button type="button" role="option" tabindex="-1" class="tq-rpk-o${k === RPK.hi ? ' hi' : ''}" data-em="${esc(em)}" data-nm="${esc(nm || '')}" aria-selected="${k === RPK.hi}">${ava(nm, em)}<span><b>${esc(nm || em.split('@')[0])}</b><small>${esc(em)}</small></span>${em === b.by ? '<svg class="tq-rpk-ok" viewBox="0 0 24 24" aria-label="Current reporter"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button>`).join(''); }
+    async function rpkFind(q) { const me = RPK; if (!me) return; const v = String(q || '').trim().toLowerCase(); let rows = [];
+      try { const r = await findUsers(v); rows = r.docs.map(d => [d.id, String(d.data().name || '')]); } catch (e) { rows = []; }
+      if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && !rows.some(x => x[0] === v)) rows.push([v, '']);
+      const b = BROWS.find(x => x.id === me.tid); if (b && !v && b.by) { const cur = rows.find(x => x[0] === b.by) || [b.by, b.byName || '']; rows = [cur].concat(rows.filter(x => x[0] !== b.by)); } // (the current one first when nothing's typed)
+      if (RPK !== me || me.q.trim().toLowerCase() !== v) return; me.rows = rows.slice(0, 25); me.hi = Math.max(0, Math.min(me.hi, me.rows.length - 1)); paintTicketA(); }
+    async function rpkPick(b, em, nm) { em = String(em || '').trim().toLowerCase(); RPK = null; if (!em || em === b.by) return paintTicketA();
+      nm = String(nm || nameOf(em) || em.split('@')[0]).slice(0, 60); const t = Date.now(), old = { by: b.by, byName: b.byName }; Object.assign(b, { by: em, byName: nm }); paintTicketA();
+      try { await bugsAdm.doc(b.id).update({ by: em, byName: nm, upd: t, aSeen: t });
+        bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'reporter', from: old.by || '', to: em, text: `${old.byName || old.by || 'someone'} → ${nm}` }).catch(() => {}); }
+      catch (y) { Object.assign(b, old); paintTicketA(); toast('Couldn’t change the reporter: ' + (y.message || y)); } }
+    function paintTicketA() {
+      const b = BROWS.find(x => x.id === BTID); let w = document.querySelector('.tq-win');
+      if (!b) { if (w) tqClose(); return; }
+      if (!w) { w = document.createElement('div'); w.className = 'tq-win'; w.innerHTML = '<div class="tq-card" role="dialog" aria-modal="true" aria-label="Ticket"></div>'; document.body.appendChild(w);
+        w.addEventListener('mousedown', e => { if (e.target === w) tqClose(); }); document.addEventListener('keydown', tqKey, true); }
+      const card = w.querySelector('.tq-card');
+      if (!BEVOFF || BEVOFF.id !== b.id) { if (BEVOFF) BEVOFF(); BEVS = []; BPICS = []; const off = bugsAdm.doc(b.id).collection('events').orderBy('at').onSnapshot(qs => { BEVS = qs.docs.map(d => Object.assign({ id: d.id }, d.data())); if (TAB === 'bugs' && BTID === b.id) paintTicketA(); }, () => {}); BEVOFF = () => off(); BEVOFF.id = b.id;
         if (tNew(b)) bugsAdm.doc(b.id).update({ aSeen: Date.now() }).catch(() => {}); }
-      const s = PGT.st(b), ta0 = l.querySelector('.tq-reply textarea'), foc = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null; if (ta0) BDRAFT[b.id] = ta0.value;
-      const chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      const s = PGT.st(b), ta0 = card.querySelector('.tq-reply textarea'), foc = ta0 && document.activeElement === ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null; if (ta0) BDRAFT[b.id] = ta0.value;
+      const sc = card.querySelector('.tq-left'), y = sc ? sc.scrollTop : 0, chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+      const long = t => t ? new Date(Number(t)).toLocaleString(undefined, { month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
       const ev = e => { const at = PGT.day(e.at, true);
         if (e.kind === 'status') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} moved it ${e.from ? `from ${stChipA(e.from)} ` : ''}to ${stChipA(e.to)}<small>${at}</small>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}</li>`;
         if (e.kind === 'type') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed it to ${PGT.TY[e.to] || esc(e.to)}${e.text ? ` (${esc(e.text)})` : ''}<small>${at}</small></li>`;
+        if (e.kind === 'reporter') return `<li class="pgt-ev sys">${esc(e.name || 'An admin')} changed the reporter (${esc(e.text || e.to || '')})<small>${at}</small></li>`;
         if (e.kind === 'check') return `<li class="pgt-ev sys ${e.text === 'works' ? 'ok' : 'bad'}">${esc(e.name || b.byName || 'The sender')} said ${e.text === 'works' ? 'the fix works' : 'it’s still broken'}<small>${at}</small></li>`;
-        return `<li class="pgt-ev${e.admin ? ' team me' : ''}"><div class="pgt-who">${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
-      l.innerHTML = `${BNUMFAIL ? rulesMsg : ''}<div class="tq"><button class="adm-btn sm tq-back"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All tickets</button>
-        <div class="tq-top"><div class="pgt-head"><span class="pgt-key">${esc(PGT.key(b) || 'No number yet')}</span>
-          <label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${stChipA(s)}</div>
-          <h2 class="tq-sum">${esc(b.sum || '')}</h2>
-          <div class="tq-flow">${FLOW[s].map(([to, n, k]) => `<button class="adm-btn sm${k ? ' ' + k : ''}" data-to="${to}">${n}</button>`).join('')}</div></div>
-        <div class="tq-grid"><div class="tq-main">
-          ${chk ? `<div class="bg-check tq-chk ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say the fix works.' : 'They say it’s still broken.'} <small>${PGT.day(b.checkAt, true)}</small></div>` : s === 'maybe' ? '<div class="tq-chk wait">Waiting for them to say whether the fix works.</div>' : ''}
-          ${s === 'wont' && b.reason ? `<div class="tq-chk">Reason given: ${esc(b.reason)}</div>` : ''}
-          <h4 class="pgt-h4">Details</h4>${b.desc ? `<p class="pgt-desc">${esc(b.desc)}</p>` : '<p class="adm-dim">No details.</p>'}<div class="pgt-atts" data-bgatt="${esc(b.id)}">${b.files ? '<small class="adm-dim">Loading attachments…</small>' : ''}</div>
-          <h4 class="pgt-h4">History</h4><ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${BEVS.map(ev).join('')}</ul>
-          <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div>
-        </div><aside class="tq-side">
-          <div class="tq-f"><small>Sent by</small><span class="tq-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><a href="mailto:${esc(b.by)}">${esc(b.by)}</a></span></span></div>
-          <div class="tq-f"><small>Sent</small>${when(b.at)}</div><div class="tq-f"><small>Updated</small>${when(tUpd(b))}</div>
-          <div class="tq-f"><small>Where</small><span>${b.ch ? `<b>${esc(b.ch)}</b><br>` : ''}${/^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where)}</span></div>
-          ${browserOf(b.ua) ? `<div class="tq-f"><small>Browser</small><span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span></div>` : ''}
-          <button class="adm-btn sm tq-del">Delete ticket</button></aside></div></div>`;
-      l.querySelector('.tq-back').onclick = () => { BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } tabBugs(); };
-      l.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { x.disabled = true; tkStatus(b, x.dataset.to).then(() => { x.disabled = false; }); });
+        return `<li class="pgt-ev${e.admin ? ' team' : ''}"><div class="pgt-who">${ava(e.name, e.by)}${esc(e.name || e.by || '')}${e.admin ? '<i class="pgt-team">Team</i>' : ''}<small>${at}</small></div>${e.text ? `<div class="pgt-msg">${esc(e.text)}</div>` : ''}${(e.pics || []).length ? `<div class="pgt-pics">${e.pics.map((p, i) => `<button type="button" class="pgt-pic" data-ev="${esc(e.id)}" data-i="${i}"><img src="${esc(p.data)}" alt=""></button>`).join('')}</div>` : ''}</li>`; };
+      const where = /^\/(?![\/\\])/.test(b.where || '/') ? `<a href="${esc(b.where || '/')}" target="_blank" rel="noopener">${esc(b.where || '/')}</a>` : esc(b.where || '—');
+      card.innerHTML = `${BNUMFAIL ? rulesMsg() : ''}<header class="tq-bar"><span class="tq-key"><span class="pgt-ty" data-ty="${PGT.ty(b)}" title="${PGT.TY[PGT.ty(b)]}">${PGT.ICON[PGT.ty(b)]}</span>${esc(PGT.key(b) || 'No number yet')}</span>
+          <span class="tq-acts"><button type="button" class="tq-ib tq-copy" title="Copy the ticket's number and summary" aria-label="Copy">${IC('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>')}</button><button type="button" class="tq-ib tq-del" title="Delete ticket" aria-label="Delete ticket">${IC('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button><button type="button" class="tq-ib tq-x" title="Close (Esc)" aria-label="Close">${IC('<path d="M6 6l12 12M18 6 6 18"/>')}</button></span></header>
+        <div class="tq-cols"><div class="tq-left">
+          <h2 class="tq-title">${esc(b.sum || '')}</h2>
+          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Key details</h3><div class="tq-box">
+            <div class="tq-raised">${ava(b.byName, b.by)}<div><b>${esc(b.byName || b.by || 'Someone')}</b> raised this ${esc(PGT.TY[PGT.ty(b)].toLowerCase())}${b.ch ? ` from <b>${esc(b.ch)}</b>` : ''}<div class="tq-sub">${esc(b.by || '')} · ${where}${browserOf(b.ua) ? ' · ' + esc(browserOf(b.ua)) : ''}</div></div></div>
+            ${chk ? `<div class="tq-chk ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say the fix works.' : 'They say it’s still broken.'} <small>${PGT.day(b.checkAt, true)}</small></div>` : s === 'maybe' ? '<div class="tq-chk wait">Waiting for them to say whether the fix works.</div>' : ''}
+            ${s === 'wont' && b.reason ? `<div class="tq-chk">Reason given: ${esc(b.reason)}</div>` : ''}
+            <div class="tq-lbl">Description</div>${b.desc ? `<p class="tq-desc">${esc(b.desc)}</p>` : '<p class="tq-desc adm-dim">No description.</p>'}
+            ${b.files ? `<div class="tq-lbl">Attachments</div><div class="pgt-atts" data-bgatt="${esc(b.id)}"><small class="adm-dim">Loading…</small></div>` : ''}</div></section>
+          <section class="tq-sec"><h3 class="tq-sh">${IC('<path d="m6 9 6 6 6-6"/>')}Activity</h3>
+            <ul class="pgt-evs"><li class="pgt-ev sys">${esc(b.byName || b.by || 'Someone')} sent it<small>${PGT.day(b.at, true)}</small></li>${BEVS.map(ev).join('')}</ul>
+            <div class="tq-reply pgt-reply"><textarea rows="3" maxlength="10000" placeholder="Reply to ${esc(b.byName || b.by || 'them')}… (they get a note)"></textarea><div class="pgt-rpics"></div><div class="pgt-rrow"><button type="button" class="pgt-rpic">${IC('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}Picture</button><input type="file" accept="image/*" multiple hidden><button type="button" class="adm-btn primary pgt-send" disabled>Reply</button></div></div></section>
+        </div><aside class="tq-right">
+          <div class="tq-strow"><div class="tq-stwrap"><button type="button" class="tq-stbtn" data-st="${s}" aria-haspopup="menu">${PGT.ST[s]}${IC('<path d="m6 9 6 6 6-6"/>')}</button>
+            <div class="tq-stmenu" role="menu" hidden>${FLOW[s].map(([to, n]) => `<button type="button" role="menuitem" data-to="${to}"><span class="pgt-st" data-st="${to}">${PGT.ST[to]}</span></button>`).join('')}</div></div></div>
+          <div class="tq-panel"><h3 class="tq-ph">${IC('<path d="m6 9 6 6 6-6"/>')}Details</h3>
+            <div class="tq-f tq-repf"><small id="tq-repl">Reporter</small>${RPK && RPK.tid === b.id
+              ? `<div class="tq-rpk"><label class="tq-rpk-in">${ava(b.byName, b.by)}<input type="text" role="combobox" aria-expanded="true" aria-controls="tq-rpk-l" aria-labelledby="tq-repl" autocomplete="off" spellcheck="false" placeholder="Search people" value="${esc(RPK.q)}"></label><div class="tq-rpk-l" id="tq-rpk-l" role="listbox">${rpkRows(b)}</div></div>`
+              : `<button type="button" class="tq-repv" aria-label="Reporter: ${esc(b.byName || b.by)}. Change">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small>${esc(b.by)}</small></span><svg class="tq-pen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg></button>`}</div>
+            <div class="tq-f"><small>Type</small><label class="tq-tysel">${PGT.ICON[PGT.ty(b)]}<select aria-label="Type">${Object.entries(PGT.TY).map(([k, n]) => `<option value="${k}"${k === PGT.ty(b) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+            <div class="tq-f"><small>Status</small><span>${stChipA(s)}</span></div>
+            <div class="tq-f"><small>Sent from</small><span>${b.ch ? esc(b.ch) + '<br>' : ''}${where}</span></div>
+            ${browserOf(b.ua) ? `<div class="tq-f"><small>Browser</small><span title="${esc(b.ua)}">${esc(browserOf(b.ua))}</span></div>` : ''}</div>
+          <div class="tq-dates">Created ${esc(long(b.at))}<br>Updated ${esc(long(tUpd(b)))}</div></aside></div>`;
+      const l2 = card.querySelector('.tq-left'); if (l2) l2.scrollTop = y;
+      card.querySelector('.tq-x').onclick = tqClose;
+      card.querySelector('.tq-copy').onclick = () => { const t = `${PGT.key(b) ? PGT.key(b) + ': ' : ''}${b.sum || ''}`; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copied: ' + t), () => toast(t)); };
+      const sb = card.querySelector('.tq-stbtn'), sm = card.querySelector('.tq-stmenu'); sb.onclick = e => { e.stopPropagation(); sm.hidden = !sm.hidden; }; card.onclick = e => { if (!e.target.closest('.tq-stwrap')) sm.hidden = true; if (RPK && !e.target.closest('.tq-rpk, .tq-repv')) { RPK = null; paintTicketA(); } };
+      sm.querySelectorAll('[data-to]').forEach(x => x.onclick = () => { sm.hidden = true; sb.disabled = true; tkStatus(b, x.dataset.to).then(() => { sb.disabled = false; }); });
       // (changing the type moves it to that type's numbers: BUG-7 becomes FEAT-3, say; the history keeps the old number)
-      l.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
+      card.querySelector('.tq-tysel select').onchange = async e => { const to = e.target.value, from = PGT.ty(b), k0 = PGT.key(b); if (to === from) return; let k1 = '';
         try { const t = Date.now(); await fs.runTransaction(async tx => { const s1 = await tx.get(bugSeqA), up = { type: to, upd: t };
             if (b.num) { const n = (s1.exists ? Number(s1.data()[to]) || 0 : 0) + 1; tx.set(bugSeqA, { [to]: n }, { merge: true }); up.num = n; k1 = PGT.PFX[to] + '-' + n; } tx.update(bugsAdm.doc(b.id), up); });
           bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'type', from, to, text: k0 && k1 ? k0 + ' → ' + k1 : '' }).catch(() => {});
           toast(`It’s a ${PGT.TY[to]} now${k1 ? ', ' + k1 : ''}.`); } catch (y) { toast('Couldn’t change it: ' + (y.message || y)); e.target.value = from; } };
-      l.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
+      // The reporter field, like Jira's: click it and it turns into a search box with a list of people under it; pick one and
+      // it's saved (the ticket moves to their list of tickets, and its notes go to them from now on).
+      { const rv = card.querySelector('.tq-repv'); if (rv) rv.onclick = e => { e.stopPropagation(); RPK = { tid: b.id, q: '', rows: null, hi: 0 }; paintTicketA(); rpkFind(''); }; }
+      { const box = card.querySelector('.tq-rpk'); if (box) { const inp = box.querySelector('input'), list = box.querySelector('.tq-rpk-l');
+        if (document.activeElement !== inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        const opts = () => [...list.querySelectorAll('[data-em]')], mark = () => opts().forEach((o, k) => { o.classList.toggle('hi', k === RPK.hi); o.setAttribute('aria-selected', k === RPK.hi); if (k === RPK.hi) o.scrollIntoView({ block: 'nearest' }); });
+        mark(); let t = null;
+        inp.oninput = () => { RPK.q = inp.value; RPK.hi = 0; clearTimeout(t); t = setTimeout(() => rpkFind(inp.value), 200); };
+        inp.onkeydown = e => { const n = opts().length;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { RPK.hi = (RPK.hi + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; mark(); } }
+          else if (e.key === 'Enter') { e.preventDefault(); const o = opts()[RPK.hi]; if (o) rpkPick(b, o.dataset.em, o.dataset.nm); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); RPK = null; paintTicketA(); }
+          else if (e.key === 'Tab') { RPK = null; setTimeout(paintTicketA); } };
+        list.onmousedown = e => e.preventDefault(); // (keeps the search box focused while picking)
+        opts().forEach((o, k) => { o.onclick = () => rpkPick(b, o.dataset.em, o.dataset.nm); o.onmousemove = () => { if (RPK.hi !== k) { RPK.hi = k; mark(); } }; }); } }
+      card.querySelector('.tq-del').onclick = async () => { if (!await ask('Delete this ticket?', esc((PGT.key(b) ? PGT.key(b) + ': ' : '') + (b.sum || '')), 'Delete', true)) return;
         for (const sub of ['files', 'events']) { const q = await bugsAdm.doc(b.id).collection(sub).get().catch(() => null); if (q) for (const d of q.docs) await d.ref.delete().catch(() => {}); }
-        await bugsAdm.doc(b.id).delete(); BTID = ''; if (BEVOFF) { BEVOFF(); BEVOFF = null; } toast('Ticket deleted.'); tabBugs(); };
-      l.querySelectorAll('.pgt-pic[data-ev]').forEach(p => p.onclick = () => { const e = BEVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) window.pgBugView(f.data, f.name || 'picture'); });
-      const at = l.querySelector('[data-bgatt]'); if (b.files) bugAtt(b.id).then(fs1 => { if (!at.isConnected) return; at.innerHTML = fs1.length ? fs1.map((f, i) => f.img ? `<button type="button" class="pgt-pic" data-f="${i}"><img src="${f.url}" alt="${esc(f.name)}"></button>` : `<button type="button" class="pgt-file" data-f="${i}">📎 ${esc(f.name)} <small>${esc(f.kb)}</small></button>`).join('') : '<small class="adm-dim">The attachments didn’t come through.</small>';
+        await bugsAdm.doc(b.id).delete(); tqClose(); toast('Ticket deleted.'); };
+      card.querySelectorAll('.pgt-pic[data-ev]').forEach(p => p.onclick = () => { const e = BEVS.find(x => x.id === p.dataset.ev), f = e && e.pics[Number(p.dataset.i)]; if (f) window.pgBugView(f.data, f.name || 'picture'); });
+      const at = card.querySelector('[data-bgatt]'); if (at) bugAtt(b.id).then(fs1 => { if (!at.isConnected) return; at.innerHTML = fs1.length ? fs1.map((f, i) => f.img ? `<button type="button" class="pgt-pic" data-f="${i}"><img src="${f.url}" alt="${esc(f.name)}"></button>` : `<button type="button" class="pgt-file" data-f="${i}">📎 ${esc(f.name)} <small>${esc(f.kb)}</small></button>`).join('') : '<small class="adm-dim">The attachments didn’t come through.</small>';
         at.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { const f = fs1[Number(x.dataset.f)]; if (f.img) window.pgBugView(f.url, f.name); else { const a = document.createElement('a'); a.href = f.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); } }); });
       // replying (with up to 3 pictures, pasted, dropped or picked)
-      const ta = l.querySelector('.tq-reply textarea'), send = l.querySelector('.pgt-send'), pin = l.querySelector('.tq-reply input[type=file]'), pw = l.querySelector('.pgt-rpics');
+      const ta = card.querySelector('.tq-reply textarea'), send = card.querySelector('.pgt-send'), pin = card.querySelector('.tq-reply input[type=file]'), pw = card.querySelector('.pgt-rpics');
       ta.value = BDRAFT[b.id] || ''; const can = () => { send.disabled = BPBUSY > 0 || (!ta.value.trim() && !BPICS.length); }; ta.oninput = () => { BDRAFT[b.id] = ta.value; can(); };
-      const draw = () => { pw.innerHTML = BPICS.map((p, i) => `<span class="pgt-rp"><img src="${p.data}" alt=""><button type="button" data-i="${i}" aria-label="Remove picture">✕</button></span>`).join('') + (BPBUSY ? '<span class="pgt-rp wait">…</span>' : ''); pw.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { BPICS.splice(Number(x.dataset.i), 1); draw(); }); l.querySelector('.pgt-rpic').hidden = BPICS.length + BPBUSY >= 3; can(); };
+      const draw = () => { pw.innerHTML = BPICS.map((p, i) => `<span class="pgt-rp"><img src="${p.data}" alt=""><button type="button" data-i="${i}" aria-label="Remove picture">✕</button></span>`).join('') + (BPBUSY ? '<span class="pgt-rp wait">…</span>' : ''); pw.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { BPICS.splice(Number(x.dataset.i), 1); draw(); }); card.querySelector('.pgt-rpic').hidden = BPICS.length + BPBUSY >= 3; can(); };
       const add = async list => { const fs0 = [...list].filter(f => f && /^image\//.test(f.type)).slice(0, Math.max(0, 3 - BPICS.length - BPBUSY)); if (!fs0.length) return; BPBUSY += fs0.length; draw();
         for (const f of fs0) { try { BPICS.push(Object.assign({ name: String(f.name || 'picture').slice(0, 120) }, await window.pgShrinkPic(f))); } catch (x) { toast('Couldn’t add that picture.'); } BPBUSY--; if (BTID === b.id && pw.isConnected) draw(); } };
-      l.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { add(pin.files); pin.value = ''; };
+      card.querySelector('.pgt-rpic').onclick = () => pin.click(); pin.onchange = () => { add(pin.files); pin.value = ''; };
       ta.addEventListener('paste', e => { const fs1 = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (fs1.length) { e.preventDefault(); add(fs1); } });
-      const rp = l.querySelector('.tq-reply'); rp.addEventListener('dragover', e => { e.preventDefault(); }); rp.addEventListener('drop', e => { e.preventDefault(); add((e.dataTransfer && e.dataTransfer.files) || []); });
+      const rp = card.querySelector('.tq-reply'); rp.addEventListener('dragover', e => { e.preventDefault(); }); rp.addEventListener('drop', e => { e.preventDefault(); add((e.dataTransfer && e.dataTransfer.files) || []); });
       draw(); if (foc) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(foc[0], foc[1]); } catch (e) {} }
       send.onclick = async () => { const text = ta.value.trim().slice(0, 10000), pics = BPICS.slice(); if (!text && !pics.length) return; send.disabled = true; send.textContent = 'Sending…'; const t = Date.now(), keep = ta.value; BDRAFT[b.id] = ''; ta.value = ''; BPICS = [];
         try { await bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'comment', text, pics: pics.map(p => ({ name: p.name, data: p.data, w: p.w, h: p.h })) });
-          await bugsAdm.doc(b.id).update({ upd: t, aSeen: t, seen: false, note: { k: 'comment', text: text.slice(0, 140) || 'Sent a picture' } }); BDRAFT[b.id] = ''; ta.value = ''; BPICS = []; toast(`Replied. ${b.byName || b.by || 'They'} will get a note.`); }
+          await bugsAdm.doc(b.id).update({ upd: t, aSeen: t, seen: false, note: { k: 'comment', text: text.slice(0, 140) || 'Sent a picture' } }); toast(`Replied. ${b.byName || b.by || 'They'} will get a note.`); }
         catch (y) { BDRAFT[b.id] = keep; BPICS = pics; toast('Couldn’t send that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); }
-        send.textContent = 'Reply'; paintBugs(); }; }
+        send.textContent = 'Reply'; paintTicketA(); }; }
     setTimeout(bugsLive, 1200); // the new count shows on the tab from any admin page
     // --- Welcome: the message every new account sees the first time it signs in (then the current notice, with Next) ---
     async function tabWelcome() {

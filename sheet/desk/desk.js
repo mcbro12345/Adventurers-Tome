@@ -927,7 +927,17 @@ function ctxOf(el) {
   if (host.dataset.iid) { const inst = findInst(host.dataset.iid); if (!inst) return null; const c = instC(inst); return c ? { inst, c, who: inst.name, whoBase: c.name } : null; }
   const c = getC(host.dataset.cid); return c ? { inst: null, c, who: c.name, whoBase: c.name } : null;
 }
-function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// The party's characters (from the party page, live) can be a creature's target too: attacks are checked against their AC,
+// and damage, saves and so on go to the player, who says yes on their sheet.
+let PCS = [];
+const pcTarget = id => { const c = PCS.find(x => x.id === id); return c ? { pc: true, id: c.id, iid: 'pc:' + c.id, name: c.name, ac: c.ac || '?', hp: c.hp, max: c.max } : null; };
+function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; if (/^pc:/.test(ctx.inst.tg)) return pcTarget(ctx.inst.tg.slice(3)); const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// damage to a party character: one ask per damage type, so their resistances work it out on their sheet
+function pcDamage(t, parts, why) { if (!CTX.lootGive) return toastInfo('Open the desk from your party to send damage to its characters.');
+  const by = {}; parts.forEach(p => { const k = p.type || ''; by[k] = (by[k] || 0) + N(p.total); });
+  Object.entries(by).forEach(([type, amt]) => { if (amt > 0) CTX.lootGive.give(t.id, 'damage', { amt, type, why }).catch(e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); });
+  toastInfo(`Sent ${Object.entries(by).map(([ty, a]) => a + (ty ? ' ' + ty : '')).join(' + ')} damage to <b>${esc(t.name)}</b>. It lands when they say yes.`); }
+function applyTo(t, parts, magical, why) { if (t && t.pc) pcDamage(t, parts, why); else applyParts(t, parts, magical); }
 function useEntry(ctx, ek, a) {
   if (!ctx.inst) return;
   const inst = ctx.inst; inst.used = inst.used || {}; inst.spent = inst.spent || {};
@@ -962,8 +972,8 @@ async function doAttack(ctx, ek, opt) {
 }
 function saveFollow(ctx, a, name, tgt, ek) {
   {
-    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt ? tgt.iid : null, used: true });
-    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [{ label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
+    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt && !tgt.pc ? tgt.iid : null, onlyPc: tgt && tgt.pc ? tgt.id : null, used: true });
+    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: go } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
   }
 }
 async function doDamage(ctx, ek, o) {
@@ -981,8 +991,8 @@ async function doDamage(ctx, ek, o) {
 const magicalAttacker = c => !!c && (c.traits || []).some(e => /magic(al)? weapons|weapon attacks are magical/i.test(e.n + ' ' + e.d));
 function dmgActs(ctx, name, parts) {
   const tgt = targetOf(ctx), magical = magicalAttacker(ctx.c), acts = [];
-  if (tgt) acts.push({ label: `Apply to ${tgt.name}`, fn: () => applyParts(tgt, parts, magical) });
-  if (sessionInsts().length > 1 || !ctx.inst) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name) });
+  if (tgt) acts.push({ label: tgt.pc ? `Send to ${tgt.name}` : `Apply to ${tgt.name}`, fn: () => applyTo(tgt, parts, magical, `${ctx.who} · ${name}`) });
+  if (sessionInsts().length > 1 || !ctx.inst || PCS.length) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name, `${ctx.who} · ${name}`) });
   return acts;
 }
 function damageToast(ctx, name, parts, crit) {
@@ -995,8 +1005,8 @@ async function doMulti(ctx) {
   const res = [];
   for (const x of ml) for (let k = 0; k < x.n; k++) { const r = await doAttack(ctx, 'actions:' + x.i, { noUse: true, collect: true }); if (!r) return; res.push(r); }
   const tgt = targetOf(ctx), all = [].concat(...res.map(r => r.parts)), total = all.reduce((t, p) => t + p.total, 0), magical = magicalAttacker(ctx.c), acts = [];
-  if (all.length && tgt) acts.push({ label: `Apply ${total} to ${tgt.name}`, fn: () => applyParts(tgt, all, magical) });
-  if (all.length && (sessionInsts().length > 1 || !ctx.inst)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack') });
+  if (all.length && tgt) acts.push({ label: `${tgt.pc ? 'Send' : 'Apply'} ${total} to ${tgt.name}`, fn: () => applyTo(tgt, all, magical, `${ctx.who} · Multiattack`) });
+  if (all.length && (sessionInsts().length > 1 || !ctx.inst || PCS.length)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack', `${ctx.who} · Multiattack`) });
   const lines = res.map(r => `<span class="dk-mline ${r.verdict}"><b>${esc(r.name)}</b> ${r.total}${r.verdict ? ' <em>' + (r.verdict === 'crit' ? 'CRIT' : r.verdict.toUpperCase()) + '</em>' : ''}${r.parts.length ? ' → ' + r.parts.map(p => p.total + ' ' + (p.type || '')).join(' + ') : ''}</span>`).join('');
   const nhit = res.filter(r => r.hits).length;
   toast({ big: all.length ? total : nhit, title: `${ctx.who} · Multiattack${tgt ? ' vs ' + tgt.name + ' (AC ' + tgt.ac + ')' : ''}`, det: `<span class="dk-mlines">${lines}</span>${all.length ? '' : tgt ? `${nhit} of ${res.length} hit` : ''}`, cls: res.some(r => r.crit) ? 'crit' : nhit ? '' : 'bad', actions: acts, ms: 20000 });
@@ -1043,14 +1053,15 @@ function heal(inst, amt) {
 }
 function setTemp(inst, amt) { amt = Math.max(0, Math.floor(N(amt))); if (amt < N(inst.temp)) { toastInfo(`Temporary HP don’t stack: ${esc(inst.name)} keeps ${inst.temp}.`); return; } inst.temp = amt; note(`${inst.name} gets ${amt} temporary HP`); save(); paint(); }
 function addCond(inst, n, rounds) { inst.conds = inst.conds || []; const had = inst.conds.find(x => x.n === n); if (had) { if (N(rounds)) had.r = N(rounds); return; } inst.conds.push({ id: uid(), n, r: N(rounds) || 0 }); }
-function pickTargets(parts, magical, name) {
+function pickTargets(parts, magical, name, why) {
   const list = sessionInsts(), total = parts.reduce((t, p) => t + p.total, 0);
-  if (!list.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
-  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature.</p>
+  if (!list.length && !PCS.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
+  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature${PCS.length ? '; a character’s player gets it on their sheet' : ''}.</p>
+    ${PCS.length ? `<span class="dk-lbl">Party</span><div class="dk-picks">${PCS.map(c => `<label class="dk-pick"><input type="checkbox" class="dk-pt" value="pc:${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.max ? c.hp + '/' + c.max : '—'}${c.ac ? ' · AC ' + c.ac : ''}</small></label>`).join('')}</div>${list.length ? '<span class="dk-lbl" style="margin-top:10px">Creatures</span>' : ''}` : ''}
     <div class="dk-picks">${list.map(x => `<label class="dk-pick${x.down ? ' down' : ''}"><input type="checkbox" class="dk-pt" value="${esc(x.iid)}"><span>${esc(x.name)}</span><small>${x.hp}/${x.max} · AC ${x.ac}</small></label>`).join('')}</div>
     <label class="dk-chk" style="margin-top:10px"><input type="checkbox" id="dk-ptHalf"> Half damage</label>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-ptGo">Apply</button></div>`, { focus: false });
-  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = findInst(cb.value); if (t) applyParts(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical); }); closeModal(true); };
+  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = /^pc:/.test(cb.value) ? pcTarget(cb.value.slice(3)) : findInst(cb.value); if (t) applyTo(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical, why || name); }); closeModal(true); };
 }
 // ---------- saving-throw effects (breath weapons, spells, auras) ----------
 let SV = null;
@@ -1059,7 +1070,9 @@ function lrKey(c) { const i = (c && c.traits || []).findIndex(e => /^legendary r
 function lrLeft(x) { const c = instC(x), k = lrKey(c); if (!k) return 0; const a = analyze(entOf(c, k)); return Math.max(0, (a.uses || 3) - N((x.used || {})[k])); }
 function openSaveDialog(o) {
   const src = o.src && o.src.inst, list = sessionInsts().filter(x => !src || x.iid !== src.iid);
-  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false }, o);
+  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false,
+    // the party's characters: their players roll the save on their own sheets, where the damage and condition land
+    pcs: CTX.lootGive ? PCS.map(c => ({ id: c.id, on: !!(o.onlyPc && o.onlyPc === c.id) })) : [] }, o);
   if (!SV.parts || !SV.parts.length) SV.parts = [{ expr: '', type: '' }];
   paintSave();
 }
@@ -1096,9 +1109,12 @@ function paintSave() {
     <div class="dk-row" style="margin:10px 0 4px"><span class="dk-lbl" style="margin:0">On a failed save, also</span><select class="dk-f" id="dk-svCond" style="width:auto"><option value="">no condition</option>${COND.map(n => `<option${n === o.cond ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <input class="dk-f dk-num" id="dk-svRounds" type="number" min="0" placeholder="rounds" value="${o.rounds || ''}" style="width:90px" title="Empty = until removed"></div>
     <div class="dk-row" style="justify-content:space-between;margin:14px 0 6px"><span class="dk-lbl" style="margin:0">Targets · ${esc(abN)} save</span><span class="dk-row"><button class="dk-btn sm" data-sv="all">All</button><button class="dk-btn sm" data-sv="none">None</button><button class="dk-btn sm gold" data-sv="rollall">${ICON.dice} Roll their saves</button></span></div>
-    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
-    <p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>
-    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">Apply to marked targets</button></div>`, { wide: true, focus: false });
+    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : o.pcs.length ? '' : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
+    ${o.pcs.length ? `<span class="dk-lbl" style="margin:12px 0 6px">Party</span><div class="dk-svlist">${o.pcs.map((r, i) => { const c = PCS.find(z => z.id === r.id); if (!c) return '';
+      return `<label class="dk-svr dk-svpc${r.on ? ' on' : ''}"><input type="checkbox" data-sv="pcon" data-i="${i}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(c.name)}"><div class="dk-svn"><b>${esc(c.name)}</b><small>${c.hp}/${c.max} HP${c.ac ? ' · AC ' + c.ac : ''}</small></div><span class="dk-hint">Rolls it on their sheet</span></label>`; }).join('')}</div>
+      <p class="dk-hint" style="margin-top:8px">Ticked characters are asked to roll the save on their own sheet; the damage${o.cond ? ' and condition' : ''} lands there by how they do.</p>`
+    : '<p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>'}
+    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">${o.pcs.some(r => r.on) ? 'Apply and send' : 'Apply to marked targets'}</button></div>`, { wide: true, focus: false });
 }
 function svSync() { if (!SV || !$('#dk-svDC')) return; SV.dc = N($('#dk-svDC').value); SV.ab = N($('#dk-svAb').value); SV.half = $('#dk-svHalf').checked; SV.cond = $('#dk-svCond').value; SV.rounds = $('#dk-svRounds').value; $$('[data-svp]').forEach(el => { SV.parts[N(el.dataset.i)][el.dataset.svp] = el.value; }); }
 function svMarkUsed() { if (SV && !SV.used && SV.src && SV.ek) { SV.used = true; useEntry(SV.src, SV.ek, analyze(entOf(SV.src.c, SV.ek))); } }
@@ -1112,8 +1128,9 @@ async function svRollOne(i) {
 async function onSaveClick(b) {
   svSync(); const k = b.dataset.sv, i = N(b.dataset.i);
   if (k === 'on') { SV.rows[i].on = b.checked; return paintSave(); }
+  if (k === 'pcon') { SV.pcs[i].on = b.checked; return paintSave(); }
   if (k === 'ok' || k === 'fail') { SV.rows[i].ok = k === 'ok'; SV.rows[i].on = true; return paintSave(); }
-  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); return paintSave(); }
+  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); SV.pcs.forEach(r => r.on = k === 'all'); return paintSave(); }
   if (k === 'lr') { const r = SV.rows[i], x = findInst(r.iid), key = lrKey(instC(x)); if (x && key) { x.used = x.used || {}; x.used[key] = N(x.used[key]) + 1; r.ok = true; r.lr = true; note(`${x.name} uses Legendary Resistance`); save(); } return paintSave(); }
   if (k === 'roll') { svMarkUsed(); await svRollOne(i); return SV && paintSave(); }
   if (k === 'rollall') { svMarkUsed(); for (let j = 0; SV && j < SV.rows.length; j++) { const r = SV.rows[j], x = findInst(r.iid); if (r.on && x && instC(x) && r.roll == null) await svRollOne(j); } return SV && paintSave(); }
@@ -1132,8 +1149,18 @@ async function onSaveClick(b) {
       n++;
     });
     const skipped = SV.rows.filter(r => r.on && r.ok == null).length;
+    // the party: the damage is rolled once (here, if it hasn't been) and each ticked character makes the save on their sheet
+    const pcs = SV.pcs.filter(r => r.on).map(r => PCS.find(c => c.id === r.id)).filter(Boolean); let sent = 0;
+    if (pcs.length) { const ps = SV.parts.filter(p => /d|\d/.test(p.expr));
+      if (!SV.dmg && ps.length) { const who = SV.src ? SV.src.who : 'DM', wb = SV.src ? SV.src.whoBase : '', out = [];
+        for (const p of ps) { const r = await roll({ who, whoBase: wb, label: (SV.name || SV.title || 'Effect') + ' damage' + (p.type ? ' (' + p.type + ')' : ''), expr: p.expr }, { quiet: true }); if (!r || !SV) return; out.push({ total: r.total, type: p.type }); } SV.dmg = out; }
+      const dmg = (SV.dmg || []).reduce((t, p) => t + N(p.total), 0), types = [...new Set((SV.dmg || []).map(p => p.type).filter(Boolean))];
+      const pay = { save: ABN[SV.ab || 0].slice(0, 3).toLowerCase(), dc: N(SV.dc), why: SV.title || SV.name || 'The DM' };
+      if (dmg) Object.assign(pay, { dmg, type: types.length === 1 ? types[0] : '', half: !!SV.half }); else if (!SV.cond) pay.saveOnly = true;
+      if (SV.cond) Object.assign(pay, { cond: [SV.cond] }, N(SV.rounds) ? { rounds: N(SV.rounds) } : {});
+      for (const c of pcs) { try { await CTX.lootGive.give(c.id, 'hit', pay); sent++; } catch (e) { toast({ title: `Couldn’t send it to ${esc(c.name)}`, det: esc(e.message || e), cls: 'bad' }); } } }
     save(); closeModal(true); paint();
-    toastInfo(`Applied to ${plural(n, 'target')}.${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`);
+    toastInfo(`${n || !sent ? `Applied to ${plural(n, 'target')}.` : ''}${sent ? ` Asked ${plural(sent, 'character')} to make the save on their sheet.` : ''}${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`.trim());
   }
 }
 // ---------- spells ----------
@@ -1167,7 +1194,7 @@ async function castSpell(s, ctx, ci, lvl) {
   r20Post([`**${clean20(ctx.who)}** casts **${clean20(s.n)}**${lvl ? ' (' + ordinal(lvl) + ' level)' : ''}`]);
   const dmg = spellDmg(s, lvl, ci), type = (s.dt || '').toLowerCase();
   if (s.heal) return roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' healing', expr: String(dmg).replace(/\s*\+\s*MOD/i, '+' + Math.max(0, mod(ctx.c.ab[4]))) });
-  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx });
+  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx, onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
   if (s.atk) {
     const tgt = targetOf(ctx);
     const r = await roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' spell attack', expr: '1d20' + sgE(ci && ci.hit != null ? ci.hit : 0) }, { quiet: true });
@@ -1401,7 +1428,7 @@ function paint0(pg) {
   try { pills(); animView(pg); } catch (e) {}
   try { requestAnimationFrame(shadeAll); } catch (e) {}
 }
-function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); })); }
+function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); if (window.pgHpFx) window.pgHpFx(el, k === 'hurt' ? 'dmg' : 'heal'); })); }
 
 // ----- Sessions -----
 function sessionsHTML() {
@@ -1506,7 +1533,7 @@ function detailHTML(x, s) {
       <div class="dk-move"><div><span>Movement</span><b>${left}</b><small>/ ${mm} ft</small></div><div class="dk-mvb">${[5, 10, 15, 30].map(f => `<button class="dk-btn sm" data-act="move" data-f="${f}" data-iid="${x.iid}">−${f}</button>`).join('')}<button class="dk-btn sm${t.dash ? ' on' : ''}" data-act="dash" data-iid="${x.iid}" title="Dash: double movement, uses the action">Dash</button></div></div>
       <button class="dk-btn gold wide" data-act="newturn" data-iid="${x.iid}" title="Ready action, bonus action, reaction and movement; regain legendary actions; roll recharges; count timed conditions down">${ICON.refresh} New turn</button></div>
     ${condPanel(x)}
-    ${others.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click.</small></div>` : ''}
+    ${others.length || PCS.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${PCS.length ? `<optgroup label="Party">${PCS.map(c => `<option value="pc:${esc(c.id)}"${'pc:' + c.id === x.tg ? ' selected' : ''}>${esc(c.name)}${c.ac || c.max ? ` (${[c.ac ? 'AC ' + c.ac : '', c.max ? c.hp + '/' + c.max + ' HP' : ''].filter(Boolean).join(', ')})` : ''}</option>`).join('')}</optgroup>` : ''}${others.length ? `<optgroup label="Creatures">${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</optgroup>` : ''}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click${PCS.length ? ' (a character’s player gets it on their sheet)' : ''}.</small></div>` : ''}
     <div class="dk-sec"><span class="dk-lbl">Notes</span><textarea class="dk-f" id="dk-nt-${x.iid}" data-ch="notes" data-iid="${x.iid}" rows="2" placeholder="Anything to remember about this one">${esc(x.notes || '')}</textarea></div>
   </section>`;
   return `<div class="dk-detail">${tracker}${c ? `<section class="dk-card dk-sbcard">${statBlock(c, x)}</section>` : ''}</div><datalist id="dk-spl">${DATA.spells.filter(sp => sp.conc).map(sp => `<option>${esc(sp.n)}</option>`).join('')}</datalist>`;
@@ -2004,7 +2031,7 @@ async function onClick(e) {
     case 'save': {
       if (ek === 'spell:0') return; const ent = entOf(ctx.c, ek), a = analyze(ent);
       if (!a.save) return toastInfo('Couldn’t read a saving throw there.');
-      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n) });
+      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n), onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
     }
     case 'use': { useEntry(ctx, ek, analyze(entOf(ctx.c, ek))); return toastInfo(`${esc(ctx.who)} uses ${esc(baseName(entOf(ctx.c, ek).n))}.`); }
     case 'rch': if (!inst) return; inst.spent = inst.spent || {}; if (inst.spent[ek]) delete inst.spent[ek]; else inst.spent[ek] = true; save(); return paint();
@@ -2103,6 +2130,8 @@ function mount(root, ctx) {
   if (ROOT) unmount();
   ROOT = root; CTX = Object.assign({ party: null, back: null }, ctx || {});
   root.classList.add('dk');
+  // (the party's characters, kept up to date: they're in each creature's Target list)
+  PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
   // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
   if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>

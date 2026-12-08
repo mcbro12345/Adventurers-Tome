@@ -2026,3 +2026,8 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 }
 @media (min-width: 901px) and (hover: hover) { .dk[data-tab=notes] .dk-notesv.dk-nhid > .dk-nshowb:hover { color: var(--ink); border-color: var(--gold); } }
 
+
+/* a party character in the saving-throw list: just a tick (their player rolls it on their sheet) */
+.dk-svr.dk-svpc { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
+.dk-svr.dk-svpc .dk-hint { margin: 0; white-space: nowrap; }
+@media (max-width: 520px) { .dk-svr.dk-svpc .dk-hint { display: none; } }
