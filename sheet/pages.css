@@ -4271,3 +4271,8 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .tq-panel.shut { padding-bottom: 2px; } .tq-panel.shut > .tq-ph { margin-bottom: 12px; }
 @media (hover: hover) { .tq-sh[data-fold]:hover, .tq-ph[data-fold]:hover { background: rgba(255,255,255,.05); } }
 .tq-sh[data-fold]:focus-visible, .tq-ph[data-fold]:focus-visible { outline: 2px solid #c9962b; outline-offset: 2px; }
+
+/* hovering a message highlights its row (like Slack / Discord) */
+@media (hover: hover) { .pgt-evs .pgt-ev.pgt-chat:hover, .tq-left .pgt-evs .pgt-ev.pgt-chat:hover, .tq-left .pgt-evs .pgt-ev.pgt-chat.team:hover { background: rgba(255,255,255,.045); } }
+@media (hover: hover) and (prefers-color-scheme: light) { body:not(.adminbody) .pgt-evs .pgt-ev.pgt-chat:hover { background: rgba(60,40,10,.05); } }
+.pgt-evs .pgt-ev.pgt-chat { transition: background .08s; }
