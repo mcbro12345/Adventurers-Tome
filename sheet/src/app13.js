@@ -662,7 +662,14 @@ function ptyAnswer(ref, ok) {
   save(); render(); ptyAskShow();
 }
 // anything still waiting when the sheet opens
-setTimeout(() => { if ((S.ptyAsk || []).length && S.created) ptyAskShow(); }, 3500);
+// (only on the copy that answers for this character: not a DM looking at a player's sheet)
+const ptyAskHere = () => { const I = PTYX() && PTYX().info(); return !I || I.inbox !== false; };
+setTimeout(() => { if ((S.ptyAsk || []).length && S.created && ptyAskHere()) ptyAskShow(); }, 3500);
+// A request that reaches this character on another of the player's devices (or one an older copy put away) arrives
+// with the synced sheet: ask about it here too, once, as soon as it shows up.
+const PTY_ASKED = new Set();
+setInterval(() => { const A = S.ptyAsk || []; if (!A.length || !S.created || !ptyAskHere()) return; const fresh = A.filter(a => !PTY_ASKED.has(a.ref));
+  A.forEach(a => PTY_ASKED.add(a.ref)); if (fresh.length && !$('#ptyask-ov')) ptyAskShow(); }, 2000);
 function ptyGot(m, before, text) { if (!m.ref || m.kind === 'undo') return; const rev = PTYX().diff(before, S); if (!Object.keys(rev).length) return;
   S.ptyGot = (S.ptyGot || []).filter(x => x.ref !== m.ref).concat([{ ref: m.ref, rev, text: text || (S.ptyLog && S.ptyLog[0] && S.ptyLog[0].text) || m.kind }]).slice(-80); }
 const PTY_CANCEL = new Set();

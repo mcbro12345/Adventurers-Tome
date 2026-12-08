@@ -1915,7 +1915,11 @@ function wireDie(root) {
     try { await PCOL.doc(PTY.id).collection('cards').doc(C).set(Object.assign({ at: Date.now() }, c)); } catch (e) { PTY_CK = ''; } };
   // Things sent to this character wait in its inbox; the first open copy of the sheet claims each one and applies it.
   const ptyDeliver = () => { if (!window.sheetIncoming) return setTimeout(ptyDeliver, 600); while (PTY_Q.length) { const m = PTY_Q.shift(); try { window.sheetIncoming(m); } catch (e) { console.warn('party message', e); } } };
-  function inboxStart() { if (inboxOn || role() === 'view') return; inboxOn = true;
+  // Only the character's own player picks up what's sent to it. The party's DM and co-DMs can open their players'
+  // characters (shared with them to edit), and their copy must not take the player's requests - it would swallow them
+  // and the player would never be asked. (A character the DM owns, like an NPC, is theirs, so it does.)
+  const inboxMine = () => OWNER === EMAIL || !(PTY && (PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL)));
+  function inboxStart() { if (inboxOn || role() === 'view' || !inboxMine()) return; inboxOn = true;
     col.doc(C).collection('inbox').orderBy('at').onSnapshot(qs => qs.docChanges().forEach(async ch => { if (ch.type !== 'added') return;
       let d = null; try { d = await fs.runTransaction(async tx => { const cur = await tx.get(ch.doc.ref); if (!cur.exists) return null; tx.delete(ch.doc.ref); return cur.data(); }); } catch (e) { return; }
       if (!d) return; let data = {}; try { data = JSON.parse(d.data || '{}'); } catch (e) {}
@@ -2006,7 +2010,7 @@ function wireDie(root) {
         if (!toEm) return Promise.reject(new Error('Couldn’t find that character’s player.'));
         return PCOL.doc(chatPid).collection('whisper').add(Object.assign(base, { to, toEm, toN: String(card.player || card.name || live.name || 'them').slice(0, 120) })); } },
     on: () => !!PTY, self: C, email: EMAIL, owner: () => OWNER, canAct: () => role() !== 'view',
-    info: () => PTY ? { loading: !!PTY.loading, id: PTY.id, name: PTY.name || 'Party', dm: PTY.dm, dmName: PTY.dmName || PTY.dm, mgrs: PTY.mgrs || [], pic: /^(data:image\/|https:\/\/)/.test(String(PTY.pic || '')) ? PTY.pic : '', mgr: PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL), url: URLS.party(PTY.id, PTY.name) } : null,
+    info: () => PTY ? { loading: !!PTY.loading, id: PTY.id, name: PTY.name || 'Party', dm: PTY.dm, dmName: PTY.dmName || PTY.dm, mgrs: PTY.mgrs || [], pic: /^(data:image\/|https:\/\/)/.test(String(PTY.pic || '')) ? PTY.pic : '', mgr: PTY.dm === EMAIL || (PTY.mgrs || []).includes(EMAIL), url: URLS.party(PTY.id, PTY.name), inbox: inboxMine() } : null,
     members: () => PTY ? (PTY.chars || []).filter(id => id !== C).map(id => { const c = PTY_CARDS[id] || {}, l = PTY_LIVE[id]; return Object.assign({ id, name: 'A character' }, !l ? c : Number(l.at) >= Number(c.at || 0) ? Object.assign({}, c, l) : Object.assign({}, l, c)); }) : [],
     me: () => PTY_CARDS[C] || null, hb: () => PTY_HB,
     send: (to, kind, data, ref) => { if (!PTY) return Promise.reject(new Error('Not in a party')); let nm = ''; try { nm = window.sheetSummary().name; } catch (e) {} return ptySend(fs, EMAIL, PTY.id, to, kind, data, C, nm, ref); },
