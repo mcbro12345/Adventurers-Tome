@@ -4982,9 +4982,13 @@ function partyModule(H) {
     left: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
     right: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>' };
   window.pgTurnOrder = show => turnOrder(show == null ? !document.getElementById('towin') : !!show);
+  // (the Desk's dice roller folds the turn order down to its title bar on a phone, one sheet at a time)
+  window.pgTurnFold = () => { if (document.getElementById('towin') && TO && !TO.min) { TO.min = true; toSave(); toPaint(); } };
   function turnOrder(show) {
     if (!actor()) return; if (!TO) TO = toLoad(); toSync();
     let w = document.getElementById('towin'); if (w) { if (!show) { w.id = ''; w.classList.add('closing'); setTimeout(() => w.remove(), PG_CALM ? 0 : 240); TO.open = false; toSave(); } return; }
+    // (a phone shows one sheet at a time: opening the turn order puts the dice roller away)
+    const drAway = () => { if (innerWidth <= 640) { const x = document.querySelector('.drwin:not(.closing) .dr-x'); if (x) x.click(); } }; drAway();
     w = document.createElement('div'); w.id = 'towin'; w.className = 'towin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Turn order');
     w.innerHTML = `<div class="to-hd"><span class="to-tt">Turn Order</span><button class="to-min" data-to="min">—</button><button class="to-c" title="Close" aria-label="Close">✕</button></div>
       <div class="to-body"><div class="to-sub"><span class="to-cnt">Count: <b>0</b></span><span class="to-rnd">Round <b>1</b></span><button class="to-ib" data-to="sort" title="Sort highest first" aria-label="Sort highest first">${TO_ICON.sort}</button></div>
@@ -5014,7 +5018,7 @@ function partyModule(H) {
     w.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const a = b.dataset.to; document.activeElement && document.activeElement.blur && document.activeElement.blur();
       if (a === 'menu') return menuOpen(menu.hidden);
       menuOpen(false);
-      if (a === 'min') { TO.min = !TO.min; if (!TO.min && TO.h && innerWidth > 884) w.style.height = TO.h + 'px'; else if (TO.min) w.style.height = ''; toSave(); return toPaint(); }
+      if (a === 'min') { TO.min = !TO.min; if (!TO.min && innerWidth <= 640) { const x = document.querySelector('.drwin:not(.closing) .dr-x'); if (x) x.click(); } if (!TO.min && TO.h && innerWidth > 884) w.style.height = TO.h + 'px'; else if (TO.min) w.style.height = ''; toSave(); return toPaint(); }
       // the round goes up each time the turn comes back round to whoever was on top after sorting
       const num = r => r.v === '' || isNaN(Number(r.v)) ? -Infinity : Number(r.v);
       if (a === 'sort') { TO.rows.sort((x, y) => num(y) - num(x)); TO.rows.forEach((r, i) => r.first = i === 0); }
