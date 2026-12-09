@@ -340,6 +340,8 @@ const ICON = {
   notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/></svg>',
   importIc: '<svg class="dk-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>',
   exportIc: '<svg class="dk-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>',
+  // crossed swords: an encounter (a fight)
+  encounter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="m5 14 4 4M7 17l-3 3M3 19l2 2"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
@@ -558,7 +560,7 @@ const dSince = ms => { const t0 = Date.now() - ms; let n = 0; for (let i = DHIST
 function dOpenHistory() {
   const lb = s => esc(String(s).replace(/^Edit: /, ''));
   const list = DHIST.slice().reverse().map((e, j) => `<li><span class="dk-htm" title="${esc(new Date(e.t).toLocaleString())}">${dTime(e.t)}</span><span class="dk-hl">${lb(e.label)} <small>· ${dAgo(e.t)}</small></span><button class="dk-btn sm" data-act="drewind" data-n="${j + 1}" title="Undo this change and everything after it">Rewind here</button></li>`).join('');
-  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. Undo and Redo also work with Ctrl+Z and Ctrl+Y. Notes keep their own undo while you type in a page.</p>
+  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. ${ROOT && ROOT.classList.contains('dk-touch') ? '' : 'Undo and Redo also work with Ctrl+Z and Ctrl+Y.'} Notes keep their own undo while you type in a page.</p>
     <div class="dk-hrb"><b>Roll back the last</b>${[['1 min', 60000], ['5 min', 300000], ['15 min', 900000], ['1 hour', 3600000], ['Today', Date.now() - new Date().setHours(0, 0, 0, 0)]].map(([t, ms]) => `<button class="dk-chip" data-act="drbquick" data-ms="${ms}">${t} <small>${dSince(ms)}</small></button>`).join('')}</div>
     ${DHIST.length ? `<ol class="dk-hist">${list}</ol>` : '<p class="dk-hint">No changes recorded yet.</p>'}
     ${DREDO.length ? `<p class="dk-hint">${DREDO.length} undone change${DREDO.length === 1 ? '' : 's'} can be redone. <button class="dk-btn sm" data-act="dredoall">Redo all</button></p>` : ''}
@@ -1206,7 +1208,17 @@ function ctxOf(el) {
   if (host.dataset.iid) { const inst = findInst(host.dataset.iid); if (!inst) return null; const c = instC(inst); return c ? { inst, c, who: inst.name, whoBase: c.name } : null; }
   const c = getC(host.dataset.cid); return c ? { inst: null, c, who: c.name, whoBase: c.name } : null;
 }
-function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// The party's characters (from the party page, live) can be a creature's target too: attacks are checked against their AC,
+// and damage, saves and so on go to the player, who says yes on their sheet.
+let PCS = [];
+const pcTarget = id => { const c = PCS.find(x => x.id === id); return c ? { pc: true, id: c.id, iid: 'pc:' + c.id, name: c.name, ac: c.ac || '?', hp: c.hp, max: c.max } : null; };
+function targetOf(ctx) { if (!ctx || !ctx.inst || !ctx.inst.tg) return null; if (/^pc:/.test(ctx.inst.tg)) return pcTarget(ctx.inst.tg.slice(3)); const t = findInst(ctx.inst.tg); return t && t.iid !== ctx.inst.iid ? t : null; }
+// damage to a party character: one ask per damage type, so their resistances work it out on their sheet
+function pcDamage(t, parts, why) { if (!CTX.lootGive) return toastInfo('Open the desk from your party to send damage to its characters.');
+  const by = {}; parts.forEach(p => { const k = p.type || ''; by[k] = (by[k] || 0) + N(p.total); });
+  Object.entries(by).forEach(([type, amt]) => { if (amt > 0) CTX.lootGive.give(t.id, 'damage', { amt, type, why }).catch(e => toast({ title: 'Couldn’t send that', det: esc(e.message || e), cls: 'bad' })); });
+  toastInfo(`Sent ${Object.entries(by).map(([ty, a]) => a + (ty ? ' ' + ty : '')).join(' + ')} damage to <b>${esc(t.name)}</b>. It lands when they say yes.`); }
+function applyTo(t, parts, magical, why) { if (t && t.pc) pcDamage(t, parts, why); else applyParts(t, parts, magical); }
 function useEntry(ctx, ek, a) {
   if (!ctx.inst) return;
   const inst = ctx.inst; inst.used = inst.used || {}; inst.spent = inst.spent || {};
@@ -1241,8 +1253,8 @@ async function doAttack(ctx, ek, opt) {
 }
 function saveFollow(ctx, a, name, tgt, ek) {
   {
-    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt ? tgt.iid : null, used: true });
-    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [{ label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
+    const go = () => openSaveDialog({ title: `${ctx.who} · ${name}`, name, dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, only: tgt && !tgt.pc ? tgt.iid : null, onlyPc: tgt && tgt.pc ? tgt.id : null, used: true });
+    toast({ title: `${name} also forces a DC ${a.save.dc} ${ABN[a.save.ab]} save`, det: a.sdmg.length ? esc(a.sdmg.map(p => p.expr + ' ' + p.type).join(' + ')) + (a.half ? ', half on a pass' : '') : esc(a.cond ? 'or ' + a.cond.toLowerCase() : ''), actions: [tgt && tgt.pc ? { label: `Ask ${tgt.name} for the save`, fn: go } : { label: tgt ? `Roll ${tgt.name}’s save` : 'Open the save', fn: go }] });
   }
 }
 async function doDamage(ctx, ek, o) {
@@ -1260,8 +1272,8 @@ async function doDamage(ctx, ek, o) {
 const magicalAttacker = c => !!c && (c.traits || []).some(e => /magic(al)? weapons|weapon attacks are magical/i.test(e.n + ' ' + e.d));
 function dmgActs(ctx, name, parts) {
   const tgt = targetOf(ctx), magical = magicalAttacker(ctx.c), acts = [];
-  if (tgt) acts.push({ label: `Apply to ${tgt.name}`, fn: () => applyParts(tgt, parts, magical) });
-  if (sessionInsts().length > 1 || !ctx.inst) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name) });
+  if (tgt) acts.push({ label: tgt.pc ? `Send to ${tgt.name}` : `Apply to ${tgt.name}`, fn: () => applyTo(tgt, parts, magical, `${ctx.who} · ${name}`) });
+  if (sessionInsts().length > 1 || !ctx.inst || PCS.length) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(parts, magical, name, `${ctx.who} · ${name}`) });
   return acts;
 }
 function damageToast(ctx, name, parts, crit) {
@@ -1274,8 +1286,8 @@ async function doMulti(ctx) {
   const res = [];
   for (const x of ml) for (let k = 0; k < x.n; k++) { const r = await doAttack(ctx, 'actions:' + x.i, { noUse: true, collect: true }); if (!r) return; res.push(r); }
   const tgt = targetOf(ctx), all = [].concat(...res.map(r => r.parts)), total = all.reduce((t, p) => t + p.total, 0), magical = magicalAttacker(ctx.c), acts = [];
-  if (all.length && tgt) acts.push({ label: `Apply ${total} to ${tgt.name}`, fn: () => applyParts(tgt, all, magical) });
-  if (all.length && (sessionInsts().length > 1 || !ctx.inst)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack') });
+  if (all.length && tgt) acts.push({ label: `${tgt.pc ? 'Send' : 'Apply'} ${total} to ${tgt.name}`, fn: () => applyTo(tgt, all, magical, `${ctx.who} · Multiattack`) });
+  if (all.length && (sessionInsts().length > 1 || !ctx.inst || PCS.length)) acts.push({ label: tgt ? 'Someone else…' : 'Apply to…', fn: () => pickTargets(all, magical, 'Multiattack', `${ctx.who} · Multiattack`) });
   const lines = res.map(r => `<span class="dk-mline ${r.verdict}"><b>${esc(r.name)}</b> ${r.total}${r.verdict ? ' <em>' + (r.verdict === 'crit' ? 'CRIT' : r.verdict.toUpperCase()) + '</em>' : ''}${r.parts.length ? ' → ' + r.parts.map(p => p.total + ' ' + (p.type || '')).join(' + ') : ''}</span>`).join('');
   const nhit = res.filter(r => r.hits).length;
   toast({ big: all.length ? total : nhit, title: `${ctx.who} · Multiattack${tgt ? ' vs ' + tgt.name + ' (AC ' + tgt.ac + ')' : ''}`, det: `<span class="dk-mlines">${lines}</span>${all.length ? '' : tgt ? `${nhit} of ${res.length} hit` : ''}`, cls: res.some(r => r.crit) ? 'crit' : nhit ? '' : 'bad', actions: acts, ms: 20000 });
@@ -1322,14 +1334,15 @@ function heal(inst, amt) {
 }
 function setTemp(inst, amt) { amt = Math.max(0, Math.floor(N(amt))); if (amt < N(inst.temp)) { toastInfo(`Temporary HP don’t stack: ${esc(inst.name)} keeps ${inst.temp}.`); return; } inst.temp = amt; note(`${inst.name} gets ${amt} temporary HP`); save(); paint(); }
 function addCond(inst, n, rounds) { inst.conds = inst.conds || []; const had = inst.conds.find(x => x.n === n); if (had) { if (N(rounds)) had.r = N(rounds); return; } inst.conds.push({ id: uid(), n, r: N(rounds) || 0 }); }
-function pickTargets(parts, magical, name) {
+function pickTargets(parts, magical, name, why) {
   const list = sessionInsts(), total = parts.reduce((t, p) => t + p.total, 0);
-  if (!list.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
-  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature.</p>
+  if (!list.length && !PCS.length) { toastInfo('There are no creatures in this encounter to apply it to.'); return; }
+  openModal(`<h2>Apply ${esc(name || 'damage')}: ${total}</h2><p class="dk-hint">${esc(parts.map(p => p.total + ' ' + (p.type || '')).join(' + '))}. Resistances, immunities and vulnerabilities are worked out for each creature${PCS.length ? '; a character’s player gets it on their sheet' : ''}.</p>
+    ${PCS.length ? `<span class="dk-lbl">Party</span><div class="dk-picks">${PCS.map(c => `<label class="dk-pick"><input type="checkbox" class="dk-pt" value="pc:${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.max ? c.hp + '/' + c.max : '—'}${c.ac ? ' · AC ' + c.ac : ''}</small></label>`).join('')}</div>${list.length ? '<span class="dk-lbl" style="margin-top:10px">Creatures</span>' : ''}` : ''}
     <div class="dk-picks">${list.map(x => `<label class="dk-pick${x.down ? ' down' : ''}"><input type="checkbox" class="dk-pt" value="${esc(x.iid)}"><span>${esc(x.name)}</span><small>${x.hp}/${x.max} · AC ${x.ac}</small></label>`).join('')}</div>
     <label class="dk-chk" style="margin-top:10px"><input type="checkbox" id="dk-ptHalf"> Half damage</label>
     <div class="dk-acts"><button class="dk-btn" data-act="close">Cancel</button><button class="dk-btn gold" id="dk-ptGo">Apply</button></div>`, { focus: false });
-  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = findInst(cb.value); if (t) applyParts(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical); }); closeModal(true); };
+  $('#dk-ptGo').onclick = () => { const half = $('#dk-ptHalf').checked; $$('.dk-pt:checked').forEach(cb => { const t = /^pc:/.test(cb.value) ? pcTarget(cb.value.slice(3)) : findInst(cb.value); if (t) applyTo(t, parts.map(p => Object.assign({}, p, { total: half ? Math.floor(p.total / 2) : p.total })), magical, why || name); }); closeModal(true); };
 }
 // ---------- saving-throw effects (breath weapons, spells, auras) ----------
 let SV = null;
@@ -1338,7 +1351,9 @@ function lrKey(c) { const i = (c && c.traits || []).findIndex(e => /^legendary r
 function lrLeft(x) { const c = instC(x), k = lrKey(c); if (!k) return 0; const a = analyze(entOf(c, k)); return Math.max(0, (a.uses || 3) - N((x.used || {})[k])); }
 function openSaveDialog(o) {
   const src = o.src && o.src.inst, list = sessionInsts().filter(x => !src || x.iid !== src.iid);
-  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false }, o);
+  SV = Object.assign({ rows: list.map(x => ({ iid: x.iid, on: o.only ? x.iid === o.only : !src && !x.down, roll: null, ok: null })), dmg: null, used: false,
+    // the party's characters: their players roll the save on their own sheets, where the damage and condition land
+    pcs: CTX.lootGive ? PCS.map(c => ({ id: c.id, on: !!(o.onlyPc && o.onlyPc === c.id) })) : [] }, o);
   if (!SV.parts || !SV.parts.length) SV.parts = [{ expr: '', type: '' }];
   paintSave();
 }
@@ -1375,9 +1390,12 @@ function paintSave() {
     <div class="dk-row" style="margin:10px 0 4px"><span class="dk-lbl" style="margin:0">On a failed save, also</span><select class="dk-f" id="dk-svCond" style="width:auto"><option value="">no condition</option>${COND.map(n => `<option${n === o.cond ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <input class="dk-f dk-num" id="dk-svRounds" type="number" min="0" placeholder="rounds" value="${o.rounds || ''}" style="width:90px" title="Empty = until removed"></div>
     <div class="dk-row" style="justify-content:space-between;margin:14px 0 6px"><span class="dk-lbl" style="margin:0">Targets · ${esc(abN)} save</span><span class="dk-row"><button class="dk-btn sm" data-sv="all">All</button><button class="dk-btn sm" data-sv="none">None</button><button class="dk-btn sm gold" data-sv="rollall">${ICON.dice} Roll their saves</button></span></div>
-    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
-    <p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>
-    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">Apply to marked targets</button></div>`, { wide: true, focus: false });
+    ${o.rows.length ? `<div class="dk-svlist">${rows}</div>` : o.pcs.length ? '' : '<p class="dk-hint">No other creatures in this encounter. Roll the damage here and tell your players.</p>'}
+    ${o.pcs.length ? `<span class="dk-lbl" style="margin:12px 0 6px">Party</span><div class="dk-svlist">${o.pcs.map((r, i) => { const c = PCS.find(z => z.id === r.id); if (!c) return '';
+      return `<label class="dk-svr dk-svpc${r.on ? ' on' : ''}"><input type="checkbox" data-sv="pcon" data-i="${i}" ${r.on ? 'checked' : ''} aria-label="Include ${esc(c.name)}"><div class="dk-svn"><b>${esc(c.name)}</b><small>${c.hp}/${c.max} HP${c.ac ? ' · AC ' + c.ac : ''}</small></div><span class="dk-hint">Rolls it on their sheet</span></label>`; }).join('')}</div>
+      <p class="dk-hint" style="margin-top:8px">Ticked characters are asked to roll the save on their own sheet; the damage${o.cond ? ' and condition' : ''} lands there by how they do.</p>`
+    : '<p class="dk-hint" style="margin-top:8px">Players roll their own saves: mark each one Pass or Fail.</p>'}
+    <div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-sv="apply">${o.pcs.some(r => r.on) ? 'Apply and send' : 'Apply to marked targets'}</button></div>`, { wide: true, focus: false });
 }
 function svSync() { if (!SV || !$('#dk-svDC')) return; SV.dc = N($('#dk-svDC').value); SV.ab = N($('#dk-svAb').value); SV.half = $('#dk-svHalf').checked; SV.cond = $('#dk-svCond').value; SV.rounds = $('#dk-svRounds').value; $$('[data-svp]').forEach(el => { SV.parts[N(el.dataset.i)][el.dataset.svp] = el.value; }); }
 function svMarkUsed() { if (SV && !SV.used && SV.src && SV.ek) { SV.used = true; useEntry(SV.src, SV.ek, analyze(entOf(SV.src.c, SV.ek))); } }
@@ -1391,8 +1409,9 @@ async function svRollOne(i) {
 async function onSaveClick(b) {
   svSync(); const k = b.dataset.sv, i = N(b.dataset.i);
   if (k === 'on') { SV.rows[i].on = b.checked; return paintSave(); }
+  if (k === 'pcon') { SV.pcs[i].on = b.checked; return paintSave(); }
   if (k === 'ok' || k === 'fail') { SV.rows[i].ok = k === 'ok'; SV.rows[i].on = true; return paintSave(); }
-  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); return paintSave(); }
+  if (k === 'all' || k === 'none') { SV.rows.forEach(r => r.on = k === 'all'); SV.pcs.forEach(r => r.on = k === 'all'); return paintSave(); }
   if (k === 'lr') { const r = SV.rows[i], x = findInst(r.iid), key = lrKey(instC(x)); if (x && key) { x.used = x.used || {}; x.used[key] = N(x.used[key]) + 1; r.ok = true; r.lr = true; note(`${x.name} uses Legendary Resistance`); save(); } return paintSave(); }
   if (k === 'roll') { svMarkUsed(); await svRollOne(i); return SV && paintSave(); }
   if (k === 'rollall') { svMarkUsed(); for (let j = 0; SV && j < SV.rows.length; j++) { const r = SV.rows[j], x = findInst(r.iid); if (r.on && x && instC(x) && r.roll == null) await svRollOne(j); } return SV && paintSave(); }
@@ -1411,8 +1430,18 @@ async function onSaveClick(b) {
       n++;
     });
     const skipped = SV.rows.filter(r => r.on && r.ok == null).length;
+    // the party: the damage is rolled once (here, if it hasn't been) and each ticked character makes the save on their sheet
+    const pcs = SV.pcs.filter(r => r.on).map(r => PCS.find(c => c.id === r.id)).filter(Boolean); let sent = 0;
+    if (pcs.length) { const ps = SV.parts.filter(p => /d|\d/.test(p.expr));
+      if (!SV.dmg && ps.length) { const who = SV.src ? SV.src.who : 'DM', wb = SV.src ? SV.src.whoBase : '', out = [];
+        for (const p of ps) { const r = await roll({ who, whoBase: wb, label: (SV.name || SV.title || 'Effect') + ' damage' + (p.type ? ' (' + p.type + ')' : ''), expr: p.expr }, { quiet: true }); if (!r || !SV) return; out.push({ total: r.total, type: p.type }); } SV.dmg = out; }
+      const dmg = (SV.dmg || []).reduce((t, p) => t + N(p.total), 0), types = [...new Set((SV.dmg || []).map(p => p.type).filter(Boolean))];
+      const pay = { save: ABN[SV.ab || 0].slice(0, 3).toLowerCase(), dc: N(SV.dc), why: SV.title || SV.name || 'The DM' };
+      if (dmg) Object.assign(pay, { dmg, type: types.length === 1 ? types[0] : '', half: !!SV.half }); else if (!SV.cond) pay.saveOnly = true;
+      if (SV.cond) Object.assign(pay, { cond: [SV.cond] }, N(SV.rounds) ? { rounds: N(SV.rounds) } : {});
+      for (const c of pcs) { try { await CTX.lootGive.give(c.id, 'hit', pay); sent++; } catch (e) { toast({ title: `Couldn’t send it to ${esc(c.name)}`, det: esc(e.message || e), cls: 'bad' }); } } }
     save(); closeModal(true); paint();
-    toastInfo(`Applied to ${plural(n, 'target')}.${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`);
+    toastInfo(`${n || !sent ? `Applied to ${plural(n, 'target')}.` : ''}${sent ? ` Asked ${plural(sent, 'character')} to make the save on their sheet.` : ''}${skipped ? ` ${plural(skipped, 'marked target')} had no pass or fail yet and ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`.trim());
   }
 }
 // ---------- spells ----------
@@ -1446,7 +1475,7 @@ async function castSpell(s, ctx, ci, lvl) {
   r20Post([`**${clean20(ctx.who)}** casts **${clean20(s.n)}**${lvl ? ' (' + ordinal(lvl) + ' level)' : ''}`]);
   const dmg = spellDmg(s, lvl, ci), type = (s.dt || '').toLowerCase();
   if (s.heal) return roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' healing', expr: String(dmg).replace(/\s*\+\s*MOD/i, '+' + Math.max(0, mod(ctx.c.ab[4]))) });
-  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx });
+  if (s.save) return openSaveDialog({ spell: true, title: `${ctx.who} · ${s.n}`, name: s.n, dc: ci && ci.dc, ab: ABI[s.save.toLowerCase()], parts: dmg ? [{ expr: normExpr(dmg), type }] : [], half: s.succ === 'half', src: ctx, onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
   if (s.atk) {
     const tgt = targetOf(ctx);
     const r = await roll({ who: ctx.who, whoBase: ctx.whoBase, label: s.n + ' spell attack', expr: '1d20' + sgE(ci && ci.hit != null ? ci.hit : 0) }, { quiet: true });
@@ -1628,7 +1657,7 @@ function topHTML() {
   const b = CTX.back, p = CTX.party;
   return `
     <div class="dk-bcol"><div class="dk-brand">${CTX.logo && typeof CTX.logo.html === 'function' ? `<span class="dk-logo">${CTX.logo.html()}</span>` : '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 2v36M4 11l32 18M36 11 4 29" stroke="currentColor" stroke-width="1.2" opacity=".55"/></svg>'}<div><small>${p ? esc(p.name || 'Your party') : 'Adventurer’s Tome'}</small><h1>DM’s Desk</h1></div></div></div>
-    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.folder}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button><button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button></nav>
+    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.encounter}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button>${mobileDev() ? '' : `<button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button>`}</nav>
     <div class="dk-tools"><span class="dk-sync${/couldn|offline|retry/i.test(syncMsg) ? ' bad' : ''}${/…/.test(syncMsg) ? ' busy' : ''}" title="${esc(syncMsg)}">${esc(syncMsg)}</span>
       <span class="dk-histb"><button class="dk-tb" data-act="dundo" aria-label="Undo">${ICON.undo}</button><button class="dk-tb" data-act="dredo" aria-label="Redo">${ICON.redo}</button><button class="dk-tb" data-act="dhistory" title="Change history" aria-label="Change history">${ICON.hist}</button></span>
       ${p && typeof CTX.turnOrder === 'function' ? `<button class="dk-tb dk-tobtn" data-act="turnorder" title="Turn order" aria-label="Turn order">${ICON.init}</button>` : ''}<button class="dk-tb" data-act="diceroller" title="Dice roller" aria-pressed="${!!$('.drwin:not(.closing)')}">${ICON.dice}<span class="dk-tl">Roll</span></button>
@@ -1646,16 +1675,29 @@ let PAINTING = false, PAINT_AGAIN = false;
 // while a row is being carried (Encounters, Notes) the page isn't redrawn under it; it catches up when it's let go
 let DRAG_LOCK = false, DRAG_MISSED = false;
 const dragLock = on => { DRAG_LOCK = on; if (!on && DRAG_MISSED) { DRAG_MISSED = false; setTimeout(paint, 0); } };
+// (a page's name on a phone wraps onto more lines rather than being cut off)
+function ttlGrow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function paint() {
   if (DRAG_LOCK) { DRAG_MISSED = true; return; }
   try { edFlush(); } catch (e) {}
   if (!ROOT) return; const pg = $('.dk-page'); if (!pg) return;
+  // (a creature open on a phone has its own bar at the bottom: the site's tab button steps aside for it)
+  document.documentElement.classList.toggle('dk-phsub', PH() && UI.tab === 'bestiary' && !!UI.bopen && !!getC(UI.best));
   if (PAINTING) { if (!PAINT_AGAIN) { PAINT_AGAIN = true; setTimeout(() => { PAINT_AGAIN = false; paint(); }, 0); } return; }
   PAINTING = true; try { paint0(pg); } finally { PAINTING = false; }
 }
 // Where each scrolling area was is remembered for the visit, not just across one redraw: going to another tab and back
 // (or another page and back) returns to the same place.
 const KEEPM = {};
+// a page's floating buttons (Notes, Back) stay put while screens change: one that appears fades in, one that goes fades out
+function navFadeBefore() { const m = {}; $$('.dk-page .dk-phnav > [data-act]').forEach(b => { m[b.dataset.act + '|' + b.textContent] = b; }); return m; }
+function navFadeAfter(was) {
+  if (calm() || !ROOT) return; const now = {}; $$('.dk-page .dk-phnav > [data-act]').forEach(b => { now[b.dataset.act + '|' + b.textContent] = b; });
+  Object.keys(now).forEach(k => { if (!was[k]) now[k].animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); });
+  Object.keys(was).forEach(k => { if (now[k]) return; const o = was[k], r = o.getBoundingClientRect(); if (!r.width || +getComputedStyle(o.parentElement).opacity < .1) return; const g = o.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.classList.add('dk-navghost');
+    [['position', 'fixed'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['margin', '0'], ['z-index', '41'], ['pointer-events', 'none']].forEach(([a, v]) => g.style.setProperty(a, v, 'important'));
+    ROOT.appendChild(g); g.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.94)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove(); });
+}
 function paint0(pg) {
   $$('[data-keep]').forEach(el => { KEEPM[el.dataset.keep] = el.scrollTop; }); const keep = KEEPM; window.DK_KEEP = keep;
   const a = document.activeElement, fid = a && ROOT.contains(a) && a.id, sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null, y = scrollY;
@@ -1666,9 +1708,12 @@ function paint0(pg) {
   const slot = ROOT.querySelector('.dk-partyslot'), inParty = UI.tab === 'party' && !!slot;
   if (slot) slot.hidden = !inParty; pg.hidden = inParty; ROOT.classList.toggle('dk-onparty', inParty);
   if (inParty) { pg.innerHTML = ''; try { animView(pg); } catch (e) {} return; }
+  const navWas = navFadeBefore();
   pg.innerHTML = UI.tab === 'bestiary' ? bestiaryHTML() : UI.tab === 'gen' ? genHTML() : UI.tab === 'loot' ? lootHTML() : UI.tab === 'tokens' ? tokensHTML() : UI.tab === 'notes' ? notesHTML() : sessionsHTML();
+  navFadeAfter(navWas);
   if (edA) { const ed = document.getElementById(edA.id); if (ed) { ed.focus({ preventScroll: true }); if (edA.off >= 0) setCaretOffset(ed, edA.off); } }
   try { notesAfterPaint(); } catch (e) { console.warn(e); }
+  $$('.dk-ttl2').forEach(ttlGrow);
   if (UI.tab === 'tokens') try { tkMount(); } catch (e) { console.warn(e); }
   if (UI.tab === 'loot') try { lootWire(); } catch (e) { console.warn(e); }
   $$('[data-keep]').forEach(el => { const want = keep[el.dataset.keep]; if (!want) return; el.scrollTop = want;
@@ -1680,7 +1725,7 @@ function paint0(pg) {
   try { pills(); animView(pg); } catch (e) {}
   try { requestAnimationFrame(shadeAll); } catch (e) {}
 }
-function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); })); }
+function flashHP(iid, k) { requestAnimationFrame(() => $$(`[data-hpflash="${iid}"]`).forEach(el => { el.classList.remove('hurt', 'heal'); void el.offsetWidth; el.classList.add(k); if (window.pgHpFx) window.pgHpFx(el, k === 'hurt' ? 'dmg' : 'heal'); })); }
 
 // ----- Sessions -----
 function sessionsHTML() {
@@ -1693,7 +1738,7 @@ function sessionsHTML() {
     <main class="dk-main" data-keep="smain-${s ? s.id : ''}-${UI.sel || ''}-${UI.sv || ''}">${s ? `${phoneBar(s, sel)}${sel ? detailHTML(sel, s) : overviewHTML(s)}` : emptyHTML()}</main></div>`;
 }
 function emptyHTML() {
-  return `<div class="dk-empty"><div class="dk-emblem">${ICON.folder}</div><h2>Your first encounter</h2><p>An encounter holds the creatures you’ll run: tracked HP, conditions and turns, with every attack, save and spell one click away.</p><button class="dk-btn gold big" data-act="newsess">${ICON.plus} New encounter</button></div>`;
+  return `<div class="dk-empty"><div class="dk-emblem">${ICON.encounter}</div><h2>Your first encounter</h2><p>An encounter holds the creatures you’ll run: tracked HP, conditions and turns, with every attack, save and spell one click away.</p><button class="dk-btn gold big" data-act="newsess">${ICON.plus} New encounter</button></div>`;
 }
 function railHTML(cur) {
   const tree = S.sessions.map(s => {
@@ -1785,7 +1830,7 @@ function detailHTML(x, s) {
       <div class="dk-move"><div><span>Movement</span><b>${left}</b><small>/ ${mm} ft</small></div><div class="dk-mvb">${[5, 10, 15, 30].map(f => `<button class="dk-btn sm" data-act="move" data-f="${f}" data-iid="${x.iid}">−${f}</button>`).join('')}<button class="dk-btn sm${t.dash ? ' on' : ''}" data-act="dash" data-iid="${x.iid}" title="Dash: double movement, uses the action">Dash</button></div></div>
       <button class="dk-btn gold wide" data-act="newturn" data-iid="${x.iid}" title="Ready action, bonus action, reaction and movement; regain legendary actions; roll recharges; count timed conditions down">${ICON.refresh} New turn</button></div>
     ${condPanel(x)}
-    ${others.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click.</small></div>` : ''}
+    ${others.length || PCS.length ? `<div class="dk-sec"><span class="dk-lbl">Target</span><select class="dk-f" data-ch="tg" data-iid="${x.iid}" aria-label="Target"><option value="">No target — just roll</option>${PCS.length ? `<optgroup label="Party">${PCS.map(c => `<option value="pc:${esc(c.id)}"${'pc:' + c.id === x.tg ? ' selected' : ''}>${esc(c.name)}${c.ac || c.max ? ` (${[c.ac ? 'AC ' + c.ac : '', c.max ? c.hp + '/' + c.max + ' HP' : ''].filter(Boolean).join(', ')})` : ''}</option>`).join('')}</optgroup>` : ''}${others.length ? `<optgroup label="Creatures">${others.map(y => `<option value="${y.iid}"${y.iid === x.tg ? ' selected' : ''}>${esc(y.name)} (AC ${y.ac}, ${y.hp}/${y.max} HP)</option>`).join('')}</optgroup>` : ''}</select><small class="dk-hint">Attacks are checked against its AC, and damage applies to it in one click${PCS.length ? ' (a character’s player gets it on their sheet)' : ''}.</small></div>` : ''}
     <div class="dk-sec"><span class="dk-lbl">Notes</span><textarea class="dk-f" id="dk-nt-${x.iid}" data-ch="notes" data-iid="${x.iid}" rows="2" placeholder="Anything to remember about this one">${esc(x.notes || '')}</textarea></div>
   </section>`;
   return `<div class="dk-detail">${tracker}${c ? `<section class="dk-card dk-sbcard">${statBlock(c, x)}</section>` : ''}</div><datalist id="dk-spl">${DATA.spells.filter(sp => sp.conc).map(sp => `<option>${esc(sp.n)}</option>`).join('')}</datalist>`;
@@ -1856,7 +1901,45 @@ function bestRows(L, c) {
     box.insertAdjacentHTML('beforeend', rest.splice(0, 120).map(x => bestRow(x, c)).join('')); if (rest.length) requestAnimationFrame(() => setTimeout(more, 0)); }, 0);
   return L.slice(0, 60).map(x => bestRow(x, c)).join('');
 }
-function bestiaryHTML() {
+// ===== Phones: Notes and the Bestiary get their own screens, built for a phone (a touch screen 640px wide or less).
+// Same features, same buttons underneath (the same actions and fields as on a computer), laid out like a phone app:
+// one thing on screen at a time, a back button, lists you scroll with the page, and the main action at your thumb.
+const PH = () => !!(ROOT && ROOT.classList.contains('dk-touch') && innerWidth <= 640);
+const PH_CHEV = '<svg class="dk-phchev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const PH_SEARCH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+const PH_FILT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const phBar = (backAct, backLabel, right, extra = '') => `<div class="dk-phbar">${backAct ? `<button class="dk-phback" ${backAct}>${ICON.back}<span>${esc(backLabel)}</span></button>` : ''}<span class="dk-grow"></span>${right || ''}</div>${extra}`;
+// ----- the Bestiary on a phone -----
+function bestiaryPhoneHTML() {
+  const c = getC(UI.best);
+  if (UI.bopen && c) {
+    const grps = []; S.sessions.forEach(s => s.groups.forEach(g => grps.push({ s, g }))); const cur = curSession(), defG = cur ? cur.id + '|' + cur.groups[0].id : '';
+    const menu = `<div class="dk-menu"><button class="dk-phic" data-act="menu" aria-label="More for ${esc(c.name)}" aria-haspopup="menu">${ICON.dots}</button><div class="dk-mlist" role="menu"><button data-act="copyc" data-cid="${esc(c.id)}">Copy &amp; edit</button>${c.src !== 'SRD' ? `<button data-act="editc" data-cid="${esc(c.id)}">Edit</button><button class="red" data-act="delc" data-cid="${esc(c.id)}">Delete</button>` : ''}</div></div>`;
+    return `<div class="dk-bph dk-bphv" data-keep="bview-${esc(c.id)}">${phBar('data-act="bback"', 'Bestiary', menu)}
+      <div class="dk-sbcard dk-phsb">${statBlock(c)}</div><p class="dk-credit">${esc(TOK_CREDIT)}.</p>
+      <div class="dk-phadd" role="group" aria-label="Add ${esc(c.name)} to an encounter"><input class="dk-f dk-num" id="dk-bCount" type="number" inputmode="numeric" min="1" max="30" value="1" aria-label="How many"><select class="dk-f" id="dk-bEnc" aria-label="Add to"><option value="__new">A new encounter</option>${grps.map(({ s, g }) => `<option value="${esc(s.id)}|${esc(g.id)}"${s.id + '|' + g.id === defG ? ' selected' : ''}>${esc(s.title)}${s.groups.length > 1 ? ' › ' + esc(g.name) : ''}</option>`).join('')}</select><button class="dk-btn gold" data-act="badd" data-cid="${esc(c.id)}">${ICON.plus} Add</button></div></div>`;
+  }
+  const L = filteredCreatures(), nf = [UI.crMin !== '' && UI.crMin != null, UI.crMax !== '' && UI.crMax != null, !!UI.type, !!UI.size, !!UI.src].filter(Boolean).length;
+  const chip = (k, t) => `<button class="dk-phchip on" data-act="bclr1" data-k="${k}" aria-label="Remove filter: ${esc(t)}">${esc(t)}${ICON.x}</button>`;
+  const chips = [(UI.crMin !== '' && UI.crMin != null) || (UI.crMax !== '' && UI.crMax != null) ? chip('cr', `CR ${UI.crMin !== '' && UI.crMin != null ? crLabel(UI.crMin) : '0'}–${UI.crMax !== '' && UI.crMax != null ? crLabel(UI.crMax) : '30'}`) : '', UI.type ? chip('type', UI.type) : '', UI.size ? chip('size', UI.size) : '', UI.src ? chip('src', UI.src === 'srd' ? 'SRD' : 'My creatures') : ''].join('');
+  return `<div class="dk-bph">
+    <div class="dk-phtop"><label class="dk-phsearch">${PH_SEARCH}<input class="dk-f" id="dk-bq" type="search" enterkeyhint="search" value="${esc(UI.q)}" placeholder="Search" aria-label="Search creatures" autocomplete="off"></label>
+      <button class="dk-phic dk-phfbtn${nf ? ' on' : ''}" data-act="bfilters" aria-label="Filters${nf ? ' (' + nf + ' on)' : ''}">${PH_FILT}${nf ? `<i>${nf}</i>` : ''}</button>
+      <div class="dk-menu"><button class="dk-phic" data-act="menu" aria-label="New creature, paste or backup" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu"><button data-act="newc">New creature</button><button data-act="paste">Paste stat block</button><button data-act="backup">Backup</button></div></div></div>
+    <div class="dk-phchips">${chips}<span class="dk-phcount">${plural(L.length, 'creature')}</span><span class="dk-grow"></span><div class="dk-sort" role="group" aria-label="Sort"><button class="${UI.sort === 'name' ? 'on' : ''}" data-act="bsort" data-v="name">A–Z</button><button class="${UI.sort === 'cr' ? 'on' : ''}" data-act="bsort" data-v="cr">CR</button></div></div>
+    <div class="dk-mlist2 dk-phlist" data-keep="blist">${bestRows(L, c) || `<p class="dk-phnone">Nothing matches.${nf || UI.q ? ' <button class="dk-link" data-act="bclear">Clear the search and filters</button>' : ''}</p>`}</div></div>`;
+}
+// (the filters, in a sheet from the bottom: the same fields as on a computer)
+function bestFiltersSheet() {
+  const types = Array.from(new Set(allCreatures().map(c => (c.type || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/^swarm of .*/, 'swarm')))).filter(Boolean).sort(), mine = Object.keys(S.creatures).length;
+  openModal(`<h2>Filters</h2><div class="dk-phfilt">
+    <label><span class="dk-lbl">Challenge rating</span><span class="dk-row nowrap"><select class="dk-f" id="dk-bMin" aria-label="Lowest CR"><option value="">Any</option>${CRS.map(x => `<option value="${x}"${String(x) === String(UI.crMin) ? ' selected' : ''}>${crLabel(x)}</option>`).join('')}</select><span>to</span><select class="dk-f" id="dk-bMax" aria-label="Highest CR"><option value="">Any</option>${CRS.map(x => `<option value="${x}"${String(x) === String(UI.crMax) ? ' selected' : ''}>${crLabel(x)}</option>`).join('')}</select></span></label>
+    <label><span class="dk-lbl">Type</span><select class="dk-f" id="dk-bType"><option value="">All types</option>${types.map(t => `<option${t === UI.type ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+    <label><span class="dk-lbl">Size</span><select class="dk-f" id="dk-bSize"><option value="">All sizes</option>${SIZES.map(t => `<option${t === UI.size ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label><span class="dk-lbl">Source</span><select class="dk-f" id="dk-bSrc"><option value="">All sources</option><option value="srd"${UI.src === 'srd' ? ' selected' : ''}>SRD</option><option value="mine"${UI.src === 'mine' ? ' selected' : ''}>My creatures (${mine})</option></select></label></div>
+    <div class="dk-acts"><button class="dk-btn" data-act="bclear">Clear all</button><button class="dk-btn gold" data-act="close">Show results</button></div>`, { cls: 'dk-small', focus: false });
+}
+function bestiaryHTML() { if (PH()) return bestiaryPhoneHTML();
   const types = Array.from(new Set(allCreatures().map(c => (c.type || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/^swarm of .*/, 'swarm')))).filter(Boolean).sort();
   const L = filteredCreatures(), c = getC(UI.best), mine = Object.keys(S.creatures).length;
   const grps = []; S.sessions.forEach(s => s.groups.forEach(g => grps.push({ s, g })));
@@ -1906,8 +1989,11 @@ function pills() {
 }
 const glide = (el, dx, dy, ms) => { if (!el || !el.animate) return; el.animate([{ opacity: 0, transform: `translate(${dx}px,${dy}px)` }, { opacity: 1, transform: 'none' }], { duration: ms || 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
 function animView(pg) {
-  const v = { tab: UI.tab, sess: UI.session || '', sel: UI.sel || '', sv: UI.sv || 'creatures', gen: UI.gen || 'enc', best: UI.best || '', np: UI.np || '', nview: UI.nview || '' }, o = LASTV; LASTV = v;
-  if (!o || calm()) return;
+  try { phHist(); } catch (e) {}
+  const v = { tab: UI.tab, sess: UI.session || '', sel: UI.sel || '', sv: UI.sv || 'creatures', gen: UI.gen || 'enc', best: UI.best || '', np: UI.np || '', nview: UI.nview || '', nf: UI.nf || 'all', bopen: !!UI.bopen }, o = LASTV; LASTV = v;
+  if (!o || calm() || PHNAV) return;
+  if (PH() && o.tab === v.tab && v.tab === 'notes' && !v.np && !o.np && o.nf !== v.nf) { const F = ['all', 'fav', 'recent', 'maps', 'tag'], d = F.indexOf(v.nf) > F.indexOf(o.nf) ? 1 : -1; $$('.dk-nph > .dk-phchips ~ :not(.dk-phfab)').forEach(c => glide(c, 22 * d, 0, 260)); return; }
+  if (PH() && o.tab === v.tab && (o.np !== v.np || o.bopen !== v.bopen)) return;
   if (o.tab !== v.tab) { const d = TABORD.indexOf(v.tab) > TABORD.indexOf(o.tab) ? 1 : -1; const tgt = v.tab === 'party' ? [ROOT.querySelector('.dk-partyslot')] : [...pg.children]; tgt.forEach(c => glide(c, 28 * d, 0, 300)); return; }
   if (v.tab === 'gen' && o.gen !== v.gen) { const GO = ['enc', 'npc'], d = GO.indexOf(v.gen) > GO.indexOf(o.gen) ? 1 : -1; $$('.dk-gen > :not(.dk-seg2)').forEach(c => glide(c, 24 * d, 0)); return; }
   if (v.tab === 'notes' && (o.np !== v.np || o.nview !== v.nview)) { glide($('.dk-main'), 0, 10, 240); return; }
@@ -2128,7 +2214,170 @@ function onAISet(act) {
 const hpAmt = v => { const m = /^\s*([+\-\u2212])?\s*(\d{1,4})\s*$/.exec(String(v || '')); return m ? { n: N(m[2]), heal: m[1] === '+' } : { n: 0, heal: false }; };
 // ---------- clicks, typing ----------
 const sessFor = iid => (groupOf(iid) || {}).s;
+// ---------- Phones: screens push and pop like an app ----------
+// Opening a page or a creature slides it in from the right over the list (which drifts left and dims); going back slides
+// it away again. A finger from the left edge drags the screen back (in the home-screen app, where the browser has no back
+// swipe of its own), and the phone's own back (Android, Safari's swipe) works too: an open screen is a history step.
+let PHNAV = 0, PHST = null, IGNPOP = false;
+const phIOS = () => /iP(hone|od|ad)/.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
+const phApp = () => { try { return !!navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch (e) { return false; } };
+const phSwipeOK = () => !phIOS() || phApp(); // (in Safari itself, the edge swipe is Safari's)
+const phKey = () => UI.tab + '|' + (UI.tab === 'notes' ? UI.np || '' : UI.tab === 'bestiary' && UI.bopen ? UI.best || '' : '');
+const phDepth = () => !PH() ? 0 : UI.tab === 'notes' ? (UI.np ? 1 + (UI.nback || []).length : 0) : UI.tab === 'bestiary' ? (UI.bopen && getC(UI.best) ? 1 : 0) : 0;
+function phBackRun() { if (UI.tab === 'notes' && UI.np) return (UI.nback || []).length ? nBack() : nHome(); if (UI.tab === 'bestiary' && UI.bopen) return bBack(); }
+const PH_FIXED = '.dk-phfab, .dk-phadd';
+// a still picture of the screen as it is now, in a layer of its own (the bars that float over it go along, where they are)
+function phSnap() {
+  const pg = $('.dk-page'); if (!pg || pg.hidden) return null;
+  const L = document.createElement('div'); L.className = 'dk-phlayer'; L.setAttribute('aria-hidden', 'true'); L.inert = true;
+  const sc = document.createElement('div'); sc.className = 'dk-phsc'; const sp = document.createElement('div'); sp.style.height = Math.max(0, pg.getBoundingClientRect().top + scrollY) + 'px';
+  // (rows of a long list that are off the screen go in the picture as blank space of the same height, without copying them)
+  const H = innerHeight, skip = new Map();
+  pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
+  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs');
+    // (a part that scrolls on its own, like the row of chips, becomes a plain clipped box showing the same part: an iPhone
+    //  gives a scrolling part inside a sliding picture a lighter backing of its own)
+    if (n !== pg) { const cs = getComputedStyle(n); if (/auto|scroll/.test(cs.overflowX + cs.overflowY)) { k.style.setProperty('overflow', 'clip', 'important'); if (n.scrollLeft || n.scrollTop) k._sh = [n.scrollLeft, n.scrollTop]; } } for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); if (k._sh) [...k.children].forEach(x => { x.style.translate = `${-k._sh[0]}px ${-k._sh[1]}px`; }); return k; }; // (a row just tapped isn't pictured pressed)
+  // (bars that stick to the top as the page scrolls are placed in the picture just where they are on screen, without
+  //  sticking: an iPhone draws a sticking bar inside a sliding picture with a lighter box behind it)
+  const stick = []; pg.querySelectorAll('.dk-phtop, .dk-phbar').forEach(el => { if (getComputedStyle(el).position !== 'sticky') return; const r1 = el.getBoundingClientRect().top; el.style.position = 'static'; const r0 = el.getBoundingClientRect().top; el.style.position = ''; stick.push([el, r1 - r0]); });
+  const stuck = new Map(stick);
+  const c = copy(pg);
+  { const o = pg.querySelectorAll('.dk-phtop, .dk-phbar'), k = c.querySelectorAll('.dk-phtop, .dk-phbar'); o.forEach((el, i) => { if (!stuck.has(el) || !k[i]) return; k[i].style.setProperty('position', 'relative', 'important'); k[i].style.setProperty('top', stuck.get(el) + 'px', 'important'); }); }
+  c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
+  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail);
+  // (the picture has no background of its own: the page's real background stays behind it, so no colour can change)
+  const inn = document.createElement('div'); inn.className = 'dk-phin'; inn.append(sc); L.append(inn);
+  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); inn.append(k); });
+  ROOT.appendChild(L); sc.scrollTop = scrollY; return L;
+}
+// q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
+// (only transforms and opacity move: those a phone can slide smoothly)
+const phDimOf = L => L.querySelector(':scope > .dk-phdim') || L.appendChild(Object.assign(document.createElement('div'), { className: 'dk-phdim' }));
+const PH_GLIDE = 'cubic-bezier(.25,.6,.3,1)'; // (going back: an even glide that eases out, not a jump)
+const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow leaves with it)
+// where everything is for a given q. The lower picture is seen only to the left of the sliding screen's edge: its box is
+// moved left so it ends at that edge, and what's inside it is moved back the same amount (plus a little drift)
+function phAt(q) { const W = innerWidth, e = q * (W + PH_OUT), cut = Math.min(0, e - W), drift = 0; // (the screen behind stays exactly where it will be: no drift, so nothing in it shifts or looks different)
+  return { top: `translateX(${e}px)`, sh: `translateX(${e}px)`, shO: 1 - q, box: `translateX(${cut}px)`, inn: `translateX(${drift - cut}px)`, dim: 0 }; } // (no darkening of the screen behind: nothing changes colour)
+const phInn = L => L.querySelector(':scope > .dk-phin');
+function phSet(st, q) { const p = phAt(q); st.q = q; st.top.style.transform = p.top; st.sh.style.transform = p.sh; st.sh.style.opacity = String(p.shO); st.under.style.transform = p.box; st.uin.style.transform = p.inn; st.dim.style.opacity = String(p.dim); }
+function phTo(st, q1, ms, done, ease) {
+  const q0 = st.q, o = { duration: ms, easing: ease || 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+  st.anims.forEach(a => a.cancel());
+  // (already there, e.g. a swipe brought back to where it started: nothing to move. Animating from a place to the same
+  //  place leaves the end of the animation empty, and the picture behind was shown whole for its length.)
+  if (Math.abs(q1 - q0) < 1e-4) { st.anims = []; phSet(st, q1); if (PHST === st && done) done(); return; } [st.top, st.sh, st.under, st.uin].forEach(x => x.style.transform = ''); st.sh.style.opacity = st.dim.style.opacity = '';
+  // (keyframes at the start, the end, and where the lower picture's edge stops moving, so every part keeps in step)
+  const W = innerWidth, qk = W / (W + PH_OUT), qs = [q0]; if ((qk - q0) * (qk - q1) < 0) qs.push(qk); qs.push(q1);
+  const off = q => q1 === q0 ? 0 : (q - q0) / (q1 - q0), fr = f => qs.map(q => Object.assign({ offset: off(q) }, f(phAt(q))));
+  st.anims = [st.top.animate(fr(p => ({ transform: p.top })), o), st.sh.animate(fr(p => ({ transform: p.sh, opacity: p.shO })), o),
+    st.under.animate(fr(p => ({ transform: p.box })), o), st.uin.animate(fr(p => ({ transform: p.inn })), o), st.dim.animate(fr(p => ({ opacity: p.dim })), o)];
+  st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
+}
+function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; if (!under.isConnected) ROOT.appendChild(under); if (!top.isConnected) ROOT.appendChild(top); under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); if (under._y != null) phInn(under).firstChild.scrollTop = under._y;
+  // (the sliding screen's shadow is a soft edge of its own beside it, fading out as the screen leaves)
+  const sh = document.createElement('div'); sh.className = 'dk-phshadow'; sh.setAttribute('aria-hidden', 'true'); ROOT.appendChild(sh);
+  const st = PHST = { under, top, sh, uin: phInn(under), dim: phDimOf(under), q: 0, anims: [] }; return st; }
+// keep: the lower picture is put away for later (it's the screen a swipe back will show) instead of thrown away
+function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove(); st.sh.remove();
+  if (keep) { st.under._y = st.uin.firstChild.scrollTop; st.under.remove(); st.under.style.removeProperty('transform'); st.uin.style.removeProperty('transform'); st.dim.style.opacity = '0'; st.under.classList.remove('dk-phunder'); } else st.under.remove();
+  const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
+// pictures of the screens a swipe back would show, one per step down (made when each was left)
+const PHC = [];
+function phCache(n) { while (PHC.length > n) { const x = PHC.pop(); x && x.remove(); } }
+// runs a step that changes the screen, and slides between the before and after pictures
+function phNav(fn, dir) {
+  if (!PH() || calm() || PHNAV || !ROOT) return fn();
+  phEnd(); const k0 = phKey(), d0 = phDepth(), a = phSnap(); let r; PHNAV = 1; try { r = fn(); } finally { PHNAV = 0; }
+  const k1 = phKey(), d1 = phDepth();
+  if (!a) return r; if (k0 === k1 || k0.split('|')[0] !== k1.split('|')[0]) { a.remove(); return r; }
+  const b = phSnap(); if (!b) { a.remove(); return r; }
+  dir = dir || (d1 < d0 ? -1 : 1);
+  if (dir > 0) { phCache(Math.max(0, d1 - 1)); const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, () => { phEnd(true); PHC.push(a); }); }
+  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 440, () => phEnd(), PH_GLIDE); }
+  return r;
+}
+// an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
+function phHist() {
+  // (the Desk never steps the browser back itself: after a reload that step can land on an older copy of the page, which
+  //  loads the whole site again. Going home just marks this step as home; the next screen opened adds a new one.)
+  if (!PH()) return; const d = phDepth(), st = history.state || {}; if (!d && PHC.length && !PHST) phCache(0);
+  try { if (d > 0 && st.dkph !== 1) history.pushState(Object.assign({}, st, { dkph: 1 }), ''); else if (d === 0 && st.dkph === 1) history.replaceState(Object.assign({}, st, { dkph: 0 }), ''); } catch (e) {}
+}
+function phPop() { if (!PH() || !ROOT || !phDepth()) return; if (PHST) phEnd(); if (phSwipeOK()) phNav(phBackRun, -1); else { PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } }
+// (a finger on something that scrolls sideways itself is left to it)
+function phHScroll(el) { for (let n = el; n && n !== ROOT; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 4) { const o = getComputedStyle(n).overflowX; if (o === 'auto' || o === 'scroll') return true; } } return false; }
+function phGestures() {
+  let G = null;
+  const pt = e => e.touches && e.touches[0];
+  on(document, 'touchstart', e => {
+    if (G && G.tgt) end(); G = null; const t = pt(e); if (!t || e.touches.length !== 1 || !PH() && !ROOT.classList.contains('dk-touch') || calm() || PHST || $('.dk-modal.open')) return;
+    const rail = ROOT.querySelector('.dk-rail'), drawer = rail && getComputedStyle(rail).position === 'fixed';
+    if (drawer && UI.tree && (e.target.closest('.dk-rail') || e.target.closest('.dk-scrim'))) G = { k: 'close', rail, x: t.clientX, y: t.clientY };
+    else if (PH() && phDepth() > 0 && (phSwipeOK() || t.clientX > 18) && !e.target.closest('input, select, textarea, .dk-ed:focus, .dk-ed:focus *, .dk-t2s, .dk-phpins, .dk-phchips, .dk-tbl, table, .dk-phadd, .dk-tools2, [data-noswipe]') && !phHScroll(e.target)) G = { k: 'back', x: t.clientX, y: t.clientY };
+    else if (t.clientX <= 22 && phSwipeOK() && drawer && !UI.tree && !phDepth()) G = { k: 'open', rail, x: t.clientX, y: t.clientY };
+    // (the rest of this touch is heard on the touched element itself: going back redraws the screen, and a touch whose
+    //  element has been replaced no longer reaches the document)
+    if (G) { G.t = performance.now(); G.vx = 0; G.lx = t.clientX; G.lt = G.t; const tg = G.tgt = e.target; tg.addEventListener('touchmove', mv, { passive: false }); tg.addEventListener('touchend', end); tg.addEventListener('touchcancel', end); }
+  }, { passive: true });
+  const mv = e => {
+    if (!G) return; const t = pt(e); if (!t) return; const dx = t.clientX - G.x, dy = t.clientY - G.y, now = performance.now();
+    if (!G.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { G = null; return; } if (Math.abs(dx) < 10) return;
+      if (G.k === 'close' && dx > 0) { G = null; return; } if (G.k !== 'close' && dx < 0) { G = null; return; }
+      G.on = true; G.x = t.clientX;
+      if (G.k === 'back') { // the open screen follows the finger, over a picture of the screen it goes back to
+        G.nav = $('.dk-page .dk-phnav'); if (G.nav) G.navA = G.nav.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+        const under = PHC.length === phDepth() ? PHC[PHC.length - 1] : null, a = phSnap(); if (!a) { G = null; return; }
+        if (under) { G.cached = true; G.st = phStart(under, a); }
+        else { // (no picture kept, e.g. after a reload: go back underneath first, and undo that if the swipe is let go)
+          G.save = { tab: UI.tab, np: UI.np, nback: (UI.nback || []).slice(), nview: UI.nview, bopen: UI.bopen, best: UI.best, y: scrollY };
+          PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } const b = phSnap(); if (!b) { a.remove(); G = null; return; } G.st = phStart(b, a); }
+        phSet(G.st, 0); }
+      else { G.w = G.rail.getBoundingClientRect().width || 300; G.scrim = ROOT.querySelector('.dk-scrim'); G.rail.style.transition = 'none'; if (G.scrim) G.scrim.style.transition = 'none'; } }
+    if (e.cancelable) e.preventDefault();
+    const d = t.clientX - G.x; G.vx = (t.clientX - G.lx) / Math.max(1, now - G.lt); G.lx = t.clientX; G.lt = now;
+    if (G.k === 'back') phSet(G.st, Math.max(0, Math.min(1, d / innerWidth)));
+    else { const off = G.k === 'close' ? Math.min(0, d) : Math.min(0, -G.w + Math.max(0, d)); G.off = off; G.rail.style.transform = `translateX(${off}px)`; if (G.scrim) { G.scrim.style.opacity = String(1 + off / G.w); G.scrim.style.pointerEvents = 'none'; } }
+  };
+  const end = () => {
+    const g = G; G = null; if (!g) return; ['touchmove', 'touchend', 'touchcancel'].forEach(k => g.tgt.removeEventListener(k, k === 'touchmove' ? mv : end)); if (!g.on) return;
+    if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
+      if (go) phTo(st, 1, Math.max(380, 560 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); }, PH_GLIDE);
+      else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
+        if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
+        const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
+      return; }
+    const open = g.k === 'open' ? (g.off > -g.w * .65 || g.vx > .35) && g.vx > -.2 : !(g.off < -g.w * .3 || g.vx < -.35);
+    const r = g.rail, sc = g.scrim; r.style.transition = 'transform .22s cubic-bezier(.32,.72,0,1)'; r.style.transform = open ? 'translateX(0)' : 'translateX(-105%)'; if (sc) { sc.style.transition = 'opacity .22s'; sc.style.opacity = open ? '1' : '0'; }
+    setTimeout(() => { if (!!UI.tree !== open) { UI.tree = open; ROOT.classList.toggle('dk-tree-open', open); } [r, sc].forEach(x => x && ['transition', 'transform', 'opacity', 'pointer-events'].forEach(k => x.style.removeProperty(k))); }, 230);
+  };
+  on(window, 'popstate', phPop);
+  // a pop-up on a phone is a sheet: pull it down from its top to put it away
+  let S2 = null;
+  on(document, 'touchstart', e => { S2 = null; const c = e.target.closest && e.target.closest('.dk-modal.open .dk-mcard'); if (!c || innerWidth > 640 || calm() || e.target.closest('input, select, textarea, [contenteditable], .dk-mlist2, input[type=range]')) return; if (c.scrollTop > 0) return; const t = pt(e); S2 = { c, y: t.clientY, x: t.clientX, lt: performance.now(), ly: t.clientY, v: 0 }; }, { passive: true });
+  on(document, 'touchmove', e => { if (!S2) return; const t = pt(e), dy = t.clientY - S2.y, now = performance.now();
+    if (!S2.on) { if (dy < 8 || Math.abs(t.clientX - S2.x) > dy || S2.c.scrollTop > 0) { if (dy < -4 || Math.abs(t.clientX - S2.x) > 12) S2 = null; return; } S2.on = true; S2.y = t.clientY; }
+    if (e.cancelable) e.preventDefault(); const d = Math.max(0, t.clientY - S2.y); S2.v = (t.clientY - S2.ly) / Math.max(1, now - S2.lt); S2.ly = t.clientY; S2.lt = now; S2.d = d; S2.c.style.transition = 'none'; S2.c.style.translate = `0 ${d}px`; }, { passive: false });
+  const send = () => { const g = S2; S2 = null; if (!g || !g.on) return; const c = g.c;
+    if (g.d > 110 || g.v > .5) { c.style.transition = ''; closeModal(); return; }
+    c.style.transition = 'translate .26s cubic-bezier(.32,.72,0,1)'; c.style.translate = ''; setTimeout(() => { c.style.transition = ''; }, 280); };
+  on(document, 'touchend', send, { passive: true }); on(document, 'touchcancel', send, { passive: true });
+}
+// opening or closing a folder in a page list: its pages slide open and shut (touch screens)
+function foldAnim(id, opening, go) {
+  const ks = () => $$(`.dk-nt[data-nid="${id}"] > .dk-nt`);
+  if (!ROOT || !ROOT.classList.contains('dk-touch') || calm()) return go();
+  const o = { duration: 220, easing: 'cubic-bezier(.32,.72,0,1)' };
+  if (!opening) { const k = ks(); if (!k.length) return go(); let n = k.length; const car = $(`.dk-nt[data-nid="${id}"] > .dk-ntrow .dk-caret svg`); if (car) car.style.transform = 'rotate(0deg)';
+    k.forEach(el => { el.style.overflow = 'hidden'; el.animate([{ height: el.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], Object.assign({ fill: 'forwards' }, o)).onfinish = () => { if (--n === 0) go(); }; }); return; }
+  go(); const car = $(`.dk-nt[data-nid="${id}"] > .dk-ntrow .dk-caret svg`); if (car) car.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)' }], { duration: 160, easing: 'ease-out' });
+  ks().forEach(el => { const h = el.offsetHeight; el.style.overflow = 'hidden'; el.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], o).onfinish = () => { el.style.overflow = ''; }; });
+}
 async function onClick(e) {
+  // (on a phone, opening a page or creature, or going back, slides between the screens)
+  if (!PHNAV && PH() && e && e.target && e.target.closest) { const t = e.target.closest('[data-act], a.wl, .dk-ed a[data-page]');
+    if (t && ROOT.contains(t) && (t.matches('a.wl, .dk-ed a[data-page]') || ['nopen', 'nhome', 'nback', 'bback', 'pickbest'].includes(t.dataset.act))) return phNav(() => onClick(e)); }
   if (onNotesClick(e)) return;
   const b = e.target.closest('[data-act],[data-sv]'); if (!b || !ROOT.contains(b) || b.disabled) return;
   // pressing the button that opened a window again closes it
@@ -2195,7 +2444,22 @@ async function onClick(e) {
     case 'clearlog': return clearLog();
     case 'menu': { const m = b.closest('.dk-menu'), was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); return; }
     // (the page list can be put away on a computer, so the page gets the whole width)
-    case 'nhide': { UI.nhide = !UI.nhide; saveUI(); const v = $('.dk-notesv'); if (v) v.classList.toggle('dk-nhid', !!UI.nhide); const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
+    case 'nhide': { const v = $('.dk-notesv'); if (v && v._na) return; UI.nhide = !UI.nhide; saveUI();
+      // one swipe: the page list slides off to the left (or back in) and the page moves with it, in step, the whole way
+      if (v) { const hide = !!UI.nhide, m = v.querySelector(':scope > .dk-main'), rail = v.querySelector(':scope > .dk-rail'), split = v.querySelector(':scope > .dk-nsplit'), sb = v.querySelector(':scope > .dk-nshowb');
+        const box = () => { const r = m.getBoundingClientRect(), cs = getComputedStyle(m); return { l: r.left, w: r.width, p: parseFloat(cs.paddingLeft) || 0 }; };
+        if (!m || !rail || !v.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || getComputedStyle(rail).display === 'none' && hide) v.classList.toggle('dk-nhid', hide);
+        else { const from = box(); v.classList.add('dk-nhid'); const H = box(); v.classList.remove('dk-nhid'); const S = box(), rr = rail.getBoundingClientRect(), fin = hide ? H : S;
+          // during the swipe the layout is the one with the list showing; the page keeps the wider text width the whole way
+          // (so nothing re-wraps while it moves, and the part past the right edge is out of sight)
+          const pad = fin.p, w = (H.w - H.p) + pad, dx0 = (from.l + from.p) - (S.l + pad), dx1 = (fin.l + fin.p) - (S.l + pad);
+          v.style.overflow = 'hidden'; m.style.boxSizing = 'border-box'; m.style.setProperty('width', w + 'px', 'important'); m.style.setProperty('max-width', 'none', 'important'); m.style.setProperty('padding-left', pad + 'px', 'important');
+          const off = -(rr.right + 4), o = { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' };
+          const an = v._na = m.animate([{ transform: `translateX(${dx0}px)` }, { transform: `translateX(${dx1}px)` }], o);
+          const ra = [rail, split].filter(Boolean).map(e => e.animate(hide ? [{ transform: 'none' }, { transform: `translateX(${off}px)` }] : [{ transform: `translateX(${off}px)` }, { transform: 'none' }], o));
+          an.onfinish = an.oncancel = () => { if (v._na !== an) return; v._na = null; v.classList.toggle('dk-nhid', hide); v.style.overflow = ''; ['box-sizing', 'width', 'max-width', 'padding-left'].forEach(k => m.style.removeProperty(k)); an.cancel(); ra.forEach(x => x.cancel());
+            if (hide && sb) sb.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' }); }; } }
+      const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
     case 'tree': UI.tree = !UI.tree; ROOT.classList.toggle('dk-tree-open', UI.tree); return;
     case 'newsess': return askText('New encounter', 'Encounter ' + (S.sessions.length + 1), v => { newSession(v); UI.tab = 'sessions'; UI.tree = false; save(); paint(); setTimeout(() => { const q = $('#dk-addq'); if (q) q.focus(); }, 50); }, { okLabel: 'Create', hint: 'Name it after the night you’ll play, or the adventure.' });
     case 'toggle': { const sid = b.dataset.sid, cur = (curSession() || {}).id === sid; UI.open[sid] = !(cur ? UI.open[sid] !== false : !!UI.open[sid]); } saveUI(); return paint();
@@ -2243,8 +2507,10 @@ async function onClick(e) {
     case 'paste': return openPaste();
     case 'backup': return openBackup();
     case 'bsort': UI.sort = b.dataset.v; saveUI(); return paint();
-    case 'bclear': Object.assign(UI, { q: '', crMin: '', crMax: '', type: '', size: '', src: '' }); saveUI(); return paint();
-    case 'bback': UI.bopen = false; saveUI(); paint(); scrollTo(0, UI.bscroll || 0); return;
+    case 'bclear': Object.assign(UI, { q: '', crMin: '', crMax: '', type: '', size: '', src: '' }); saveUI(); paint(); if ($('.dk-modal.open #dk-bMin')) bestFiltersSheet(); return;
+    case 'bfilters': return bestFiltersSheet();
+    case 'bclr1': { const k = b.dataset.k; if (k === 'cr') { UI.crMin = ''; UI.crMax = ''; } else UI[k] = ''; saveUI(); paint(); return; }
+    case 'bback': return bBack();
     case 'pickbest': UI.best = b.dataset.cid; if (innerWidth <= 640) { UI.bscroll = scrollY; UI.bopen = true; saveUI(); paint(); scrollTo(0, 0); return; } saveUI(); paint(); if (innerWidth < 900) { const v = $('.dk-bview'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return;
     case 'badd': {
       const c = getC(b.dataset.cid), n = Math.max(1, Math.min(30, N($('#dk-bCount').value) || 1)), v = $('#dk-bEnc').value;
@@ -2283,7 +2549,7 @@ async function onClick(e) {
     case 'save': {
       if (ek === 'spell:0') return; const ent = entOf(ctx.c, ek), a = analyze(ent);
       if (!a.save) return toastInfo('Couldn’t read a saving throw there.');
-      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n) });
+      return openSaveDialog({ title: `${ctx.who} · ${baseName(ent.n)}`, name: baseName(ent.n), dc: a.save.dc, ab: a.save.ab, parts: a.sdmg.map(p => ({ expr: p.expr, type: p.type })), half: a.half, cond: a.cond || '', rounds: a.rounds || '', src: ctx, ek, spell: /spell/i.test(ent.n), onlyPc: (t => t && t.pc ? t.id : null)(targetOf(ctx)) });
     }
     case 'use': { useEntry(ctx, ek, analyze(entOf(ctx.c, ek))); return toastInfo(`${esc(ctx.who)} uses ${esc(baseName(entOf(ctx.c, ek).n))}.`); }
     case 'rch': if (!inst) return; inst.spent = inst.spent || {}; if (inst.spent[ek]) delete inst.spent[ek]; else inst.spent[ek] = true; save(); return paint();
@@ -2362,7 +2628,7 @@ function onKey(e) {
   }
   if (el && el.dataset && el.dataset.q && e.key === 'Enter') { e.preventDefault(); onClick({ target: $(`[data-act="${e.shiftKey || hpAmt(el.value).heal ? 'qheal' : 'qdmg'}"][data-iid="${el.dataset.q}"]`) }); return; }
   if (el && el.id === 'dk-hpAmt' && e.key === 'Enter') { e.preventDefault(); onClick({ target: $(`[data-act="${hpAmt(el.value).heal ? 'hpheal' : 'hpdmg'}"]`) }); return; }
-  if (el && el.matches && el.matches('input.dk-title, input.dk-gname, .dk-hp input, .dk-tin') && e.key === 'Enter') { el.blur(); return; }
+  if (el && el.matches && el.matches('input.dk-title, textarea.dk-ttl2, input.dk-gname, .dk-hp input, .dk-tin') && e.key === 'Enter') { e.preventDefault(); el.blur(); return; }
   if (e.key === 'Escape') { if ($('.dk-modal.open')) return closeModal(); if ($('.dk-menu.open')) return closeMenus(); if (UI.tree) { UI.tree = false; ROOT.classList.remove('dk-tree-open'); return; } if (UI.log) { UI.log = false; ROOT.classList.remove('dk-log-open'); } }
 }
 function onDocDown(e) {
@@ -2382,8 +2648,10 @@ function mount(root, ctx) {
   if (ROOT) unmount();
   ROOT = root; CTX = Object.assign({ party: null, back: null }, ctx || {});
   root.classList.add('dk');
-  // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
-  if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
+  // (the party's characters, kept up to date: they're in each creature's Target list)
+  PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
+  // Phones and tablets: the whole Desk, laid out for a touch screen
+  // (phones and tablets get the whole Desk: it used to send them away here)
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>
     <div class="dk-modal" role="presentation"><div class="dk-mcard" role="dialog" aria-modal="true"></div></div>
     <div class="dk-rolls" aria-live="polite"></div><div class="dk-toasts" aria-live="polite"></div><input type="file" class="dk-impf" accept=".json,application/json" hidden><input type="file" class="dk-imgf" accept="image/*" hidden><input type="file" class="dk-tokf" accept="image/*" hidden><input type="file" class="dk-nimgf" accept="image/*" hidden><input type="file" class="dk-mapf" accept="image/*" hidden><input type="file" class="dk-nimpf" accept=".docx,.lk,.md,.markdown,.txt,.html,.htm,.zip,.textpack,.json,image/*" multiple hidden><input type="file" class="dk-ndirf" webkitdirectory multiple hidden><div class="dk-auto" hidden></div><input type="file" class="dk-notef" accept=".pdf,.docx,.txt,.md,.markdown,text/plain,application/pdf" multiple hidden>`;
@@ -2391,7 +2659,8 @@ function mount(root, ctx) {
   const u = lsGet('-ui'); if (u) UI = Object.assign(UI, u, { tree: false, log: false, best: '', bopen: false });
   UI.ptab = UI.ptab || {};
   if (CTX.partyHost && CTX.party && CTX.party.id) { UI.tab = UI.ptab[CTX.party.id] || CTX.initialTab || 'party'; }
-  if (!['sessions', 'notes', 'bestiary', 'gen', 'loot', 'tokens'].concat(CTX.partyHost ? ['party'] : []).includes(UI.tab)) UI.tab = CTX.partyHost ? 'party' : 'sessions';
+  // (tokens are a computer-only tool: phones and tablets don't get the tab)
+  if (!['sessions', 'notes', 'bestiary', 'gen', 'loot'].concat(mobileDev() ? [] : ['tokens'], CTX.partyHost ? ['party'] : []).includes(UI.tab)) UI.tab = CTX.partyHost ? 'party' : 'sessions';
   UI.nopen = UI.nopen || {}; UI.pinMode = false;
   UI.genP = Object.assign({ size: 4, level: 3, levels: '', diff: 'medium', env: 'forest', type: '', mine: false }, UI.genP || {});
   LOG = lsGet('-log') || [];
@@ -2399,7 +2668,27 @@ function mount(root, ctx) {
   if (readTurnHP()) S.savedAt = Date.now();
   setSync(CTX.fs ? 'Loading…' : 'Saved on this device');
   // Phones: a party you run opens on its party page only (roller, turn order, and a button to open the full Desk)
-  LITE = !!(CTX.partyHost && mobileDev()); ROOT.classList.toggle('dk-lite', LITE); if (LITE) UI.tab = 'party';
+  // (phones and tablets get the whole Desk too, laid out for a touch screen: see .dk-touch)
+  on(ROOT, 'input', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-ttl2')) { if (/\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' '); ttlGrow(t); } });
+  if (mobileDev()) phGestures();
+  // the phone's typing toolbar scrolls sideways: its ends fade where there's more, and the first time it shows it nudges to say so
+  { const more = el => { const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2; el.dataset.more = (l ? 'l' : '') + (r ? 'r' : ''); };
+    on(ROOT, 'scroll', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-t2s')) more(t); }, true);
+    on(ROOT, 'focusin', e => { if (!PH() || !e.target.closest || !e.target.closest('.dk-nphp .dk-ed')) return; requestAnimationFrame(() => { const t = $('.dk-nphp .dk-t2s'); if (!t) return; more(t);
+      if (!phGestures.hinted && /r/.test(t.dataset.more) && !calm()) { phGestures.hinted = true; setTimeout(() => { t.scrollTo({ left: 56, behavior: 'smooth' }); setTimeout(() => t.scrollTo({ left: 0, behavior: 'smooth' }), 420); }, 260); } }); }); }
+  // touch: show a press only after the finger rests (90ms) or on a quick tap, never while it's scrolling
+  { let pe = null, pt = 0, px = 0, py = 0; const PSEL = 'button, a, [data-act], .dk-phrow, .dk-phpin, .dk-mrow, .dk-ntrow';
+    const poff = () => { clearTimeout(pt); if (pe) { pe.classList.remove('dk-prs'); pe = null; } };
+    on(ROOT, 'touchstart', e => { poff(); if (e.touches.length !== 1 || !e.target.closest) return; const el = e.target.closest(PSEL); if (!el || el.disabled) return; pe = el; px = e.touches[0].clientX; py = e.touches[0].clientY; pt = setTimeout(() => el.classList.add('dk-prs'), 90); }, { passive: true });
+    on(ROOT, 'touchmove', e => { if (pe && (Math.abs(e.touches[0].clientX - px) > 8 || Math.abs(e.touches[0].clientY - py) > 8)) poff(); }, { passive: true });
+    on(ROOT, 'touchend', () => { if (!pe) return; const el = pe; clearTimeout(pt); pe = null; el.classList.add('dk-prs'); setTimeout(() => el.classList.remove('dk-prs'), 130); }, { passive: true });
+    on(ROOT, 'touchcancel', poff, { passive: true });
+    const scr = () => { poff(); const h = document.documentElement; h.classList.toggle('dk-scrl', scrollY > 2); h.style.setProperty('--scrl', Math.min(1, Math.max(0, scrollY) / 60).toFixed(2)); }; on(window, 'scroll', scr, { passive: true }); scr(); }
+  LITE = false; ROOT.classList.remove('dk-lite'); ROOT.classList.toggle('dk-touch', mobileDev());
+  // (turning a phone or tablet can cross into or out of the phone screens: draw again when it does)
+  { let wasPH = null; on(window, 'resize', () => { const n = PH(); if (wasPH !== null && n !== wasPH) paint(); wasPH = n; }); }
+  // (how much of the screen the keyboard covers: the notes formatting bar sits just above it)
+  if (window.visualViewport) { const vv = window.visualViewport, kb = () => { if (ROOT) ROOT.style.setProperty('--kbb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); }; on(vv, 'resize', kb); on(vv, 'scroll', kb); }
   if (CTX.partyHost) { const slot = document.createElement('div'); slot.className = 'dk-partyslot'; root.insertBefore(slot, root.querySelector('.dk-page').nextSibling); slot.appendChild(CTX.partyHost); }
   render();
   // each top-bar button stays lit while the window it opened is up
@@ -2424,7 +2713,6 @@ function mount(root, ctx) {
   on(window, 'message', onR20Msg); on(document, 'visibilitychange', onVis); on(window, 'storage', onStorage);
   setTimeout(r20Hello, 400);
   cloudBoot(); notesBoot().finally(() => { if (ROOT) nbkStart(); }); setTimeout(() => { if (ROOT) tokShrinkOld(); }, 3000);
-  if (LITE) setTimeout(phoneWarn, 700);
   return { unmount };
 }
 let LITE = false;
@@ -2439,7 +2727,7 @@ function phoneWarn() {
   const keep = () => { try { const c = $('#dk-pwNo'); if (c) { if (c.checked) localStorage.setItem('pg-party-phone-ok', '1'); else localStorage.removeItem('pg-party-phone-ok'); } } catch (e) {} };
   $('#dk-pwNo').onchange = keep; $('#dk-pwOk').onclick = () => { keep(); closeModal(true); };
 }
-function unmount() { LISTEN.splice(0).forEach(([t, ev, fn, o]) => t.removeEventListener(ev, fn, o)); if (CTX && CTX.partyHost && CTX.partyHost.parentNode && CTX.partyHost.parentNode.classList.contains('dk-partyslot')) CTX.partyHost.parentNode.removeChild(CTX.partyHost); if (CLOUD) flush(); if (NCLOUD) flushNotes(); if (ROOT) { ROOT.innerHTML = ''; ROOT.classList.remove('dk'); } ROOT = null; CLOUD = false; }
+function unmount() { document.documentElement.classList.remove('dk-phsub'); LISTEN.splice(0).forEach(([t, ev, fn, o]) => t.removeEventListener(ev, fn, o)); if (CTX && CTX.partyHost && CTX.partyHost.parentNode && CTX.partyHost.parentNode.classList.contains('dk-partyslot')) CTX.partyHost.parentNode.removeChild(CTX.partyHost); if (CLOUD) flush(); if (NCLOUD) flushNotes(); if (ROOT) { ROOT.innerHTML = ''; ROOT.classList.remove('dk'); } ROOT = null; CLOUD = false; }
 // Lists that scroll inside a panel show a divider with a soft shadow at an edge when there's more past it.
 const SHADE_SEL = '.dk-tree, .dk-mlist2, .dk-auto, .dk-itree, .dk-setwin .dk-setx, .dk-loglist';
 function shadeOne(el) { const t = el.scrollTop > 2, b = el.scrollTop + el.clientHeight < el.scrollHeight - 2; if (!el.classList.contains('dk-shade')) el.classList.add('dk-shade'); if (el.classList.contains('sc-t') !== t) el.classList.toggle('sc-t', t); if (el.classList.contains('sc-b') !== b) el.classList.toggle('sc-b', b); const can = el.scrollHeight > el.clientHeight + 2; if (el.classList.contains('sc-can') !== can) { el.classList.toggle('sc-can', can); const cs = getComputedStyle(el); el.style.setProperty('--sh-pl', (parseFloat(cs.paddingLeft) || 0) + 'px'); el.style.setProperty('--sh-pr', (parseFloat(cs.paddingRight) || 0) + 'px'); } } // (classes only touched when they change)
@@ -3389,7 +3677,27 @@ function notesRailHTML() {
       : (pagesList().length ? treeHTML('', 0) + '<div class="dk-ntdrop" data-dropend="1">Drop here to move to the top level</div>' : '<p class="dk-tnone">No pages yet</p>')}</div>
     <div class="dk-nrailft"><button class="dk-btn sm ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn sm ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn sm ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>`;
 }
-function notesHTML() {
+// ----- Notes on a phone: a home screen (search, pinned, recent, every page), and a page on its own screen -----
+function notesPhoneHTML() {
+  const p = pageById(UI.np);
+  if (p) { const bk = (UI.nback || []).length ? pageById(UI.nback[UI.nback.length - 1].id) : null;
+    // bottom left: a round Notes button (always back to the notes home), and beside it Back, only after following a link from another page
+    return `<div class="dk-nph dk-nphp"><div class="dk-phnav"><button class="dk-phpill dk-phhome" data-act="nhome" aria-label="All notes" title="All notes">${ICON.notes}</button>${bk ? `<button class="dk-phpill" data-act="nback" aria-label="Back to ${esc(bk.title)}">${ICON.back}<span>${esc(bk.title)}</span></button>` : ''}</div><main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
+  const all = pagesList(), res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
+  const row = (x, sub) => `<button class="dk-phrow" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<span><b>${esc(x.title)}${dupName(x) ? ` <i class="dk-npath">in ${esc(pagePath(x))}</i>` : ''}</b><small>${sub}</small></span>${PH_CHEV}</button>`;
+  const fab = `<div class="dk-menu dk-phfab"><button class="dk-phfabb" data-act="menu" aria-label="New page, map or import" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>New ${esc(t.n.toLowerCase())}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div>`;
+  if (!all.length) return `<div class="dk-nph">${notesHomeHTML()}</div>`;
+  const top = `<div class="dk-phtop"><label class="dk-phsearch">${PH_SEARCH}<input class="dk-f" id="dk-nq" type="search" enterkeyhint="search" value="${esc(UI.nq || '')}" placeholder="Search ${plural(all.length, 'page')}" aria-label="Search notes" autocomplete="off"></label></div>
+    <div class="dk-phchips dk-phscroll">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="dk-phchip${f === k ? ' on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-phchip dk-f${f === 'tag' ? ' on' : ''}" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
+  if (res) return `<div class="dk-nph">${top}<div class="dk-phlist">${res.length ? res.map(x => row(x, q ? snippet(x, q) : relTime(x.edited))).join('') : '<p class="dk-phnone">Nothing found.</p>'}</div>${fab}</div>`;
+  // (no Recent list here: the Recent chip above shows them when wanted)
+  const favs = all.filter(x => x.fav);
+  return `<div class="dk-nph">${top}
+    ${favs.length ? `<h2 class="dk-phh">Pinned</h2><div class="dk-phpins">${favs.map(x => `<button class="dk-phpin" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<b>${esc(x.title)}</b><small>${relTime(x.edited)}</small></button>`).join('')}</div>` : ''}
+    <h2 class="dk-phh">All pages</h2><div class="dk-tree dk-ntree dk-phtree" data-keep="ntree">${treeHTML('', 0)}</div>
+    <div class="dk-phtools"><button class="dk-btn ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>${fab}</div>`;
+}
+function notesHTML() { if (PH()) return notesPhoneHTML();
   const p = pageById(UI.np);
   return `<div class="dk-sess dk-notesv${UI.nhide ? ' dk-nhid' : ''}" style="--nrw:${nrW()}px"><button class="dk-nshowb" data-act="nhide" title="Show the page list" aria-label="Show the page list">${ICON.panel}</button><div class="dk-scrim" data-act="tree"></div><nav class="dk-rail" aria-label="Notes">${notesRailHTML()}</nav><div class="dk-nsplit" role="separator" aria-orientation="vertical" aria-label="Page list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="nmain-${UI.np || ''}"><div class="dk-pbar"><button class="dk-btn" data-act="tree">${ICON.menu}<span>${p ? esc(pathOf(p).map(x => x.title).join(' › ')) : 'All pages'}</span></button></div>
@@ -3416,17 +3724,23 @@ function propsHTML(p) {
   }).join('')}</div>`;
 }
 const TOOLS = [['b', 'Bold', '<b>B</b>'], ['i', 'Italic', '<i>I</i>'], ['u', 'Underline', '<u>U</u>'], ['s', 'Strikethrough', '<s>S</s>'], ['|'], ['h1', 'Heading 1', 'H1'], ['h2', 'Heading 2', 'H2'], ['h3', 'Heading 3', 'H3'], ['p', 'Normal text', '¶'], ['|'], ['ul', 'Bulleted list', '•'], ['ol', 'Numbered list', '1.'], ['check', 'Checklist', '☑'], ['quote', 'Quote', '❝'], ['callout', 'Callout', 'ⓘ'], ['secret', 'Secret (DM only)', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'], ['|'], ['table', 'Table', '▦'], ['hr', 'Divider', '—'], ['img', 'Picture', '🖼'], ['link', 'Web link', '🔗'], ['wiki', 'Link a page  [[', '[[ ]]'], ['mention', 'Mention a creature  @', '@']];
+const tsv = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TOOLS_T = { p: tsv('<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>'), ul: tsv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+  ol: tsv('<path d="M10 6h10M10 12h10M10 18h10M4 5h1v5M4 10h2M6 19H4c0-1.2 2-2 2-3s-.9-1.3-2-.8"/>'), check: tsv('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>'),
+  quote: tsv('<path d="M4 17c2.5-.6 4-2.5 4-5.5V7H4v5h3M14 17c2.5-.6 4-2.5 4-5.5V7h-4v5h3"/>'), callout: tsv('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
+  table: tsv('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>'), hr: tsv('<path d="M4 12h16"/>'),
+  img: tsv('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'), link: tsv('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>') };
 function pageHTML(p) {
   const T = NTYPES[NKIND(p.type)], path = pathOf(p), back = backlinks(p), ks = kids(p.id);
   return `<article class="dk-card dk-page2" data-pid="${p.id}" style="--tc:${T.c}">
     <nav class="dk-crumbs">${path.slice(0, -1).map(x => `<button class="dk-link" data-act="nopen" data-id="${x.id}">${esc(x.title)}</button><span>›</span>`).join('')}</nav>
-    <header class="dk-phead">${nIcon(p.type, 'dk-nic big')}<input class="dk-title" id="dk-pt-${p.id}" data-nt="title" value="${esc(p.title)}" maxlength="120" aria-label="Page title">
+    <header class="dk-phead">${nIcon(p.type, 'dk-nic big')}${PH() ? `<textarea class="dk-title dk-ttl2" id="dk-pt-${p.id}" data-nt="title" rows="1" maxlength="120" enterkeyhint="done" aria-label="Page title">${esc(p.title)}</textarea>` : `<input class="dk-title" id="dk-pt-${p.id}" data-nt="title" value="${esc(p.title)}" maxlength="120" aria-label="Page title">`}
       <button class="dk-ix dk-fav${p.fav ? ' on' : ''}" data-act="nfav" title="${p.fav ? 'Unpin' : 'Pin'}" aria-pressed="${!!p.fav}">★</button>
       <div class="dk-menu"><button class="dk-btn icon sm" data-act="menu" aria-label="Page menu" aria-haspopup="menu">${ICON.dots}</button><div class="dk-mlist" role="menu"><button data-act="nsub">Add a subpage</button><button data-act="nmove">Move to…</button><button data-act="nalias">Other names…</button><button data-act="nmd">Export as Markdown</button><button class="red" data-act="ndel">Delete page</button></div></div></header>
     <div class="dk-pmeta">${(p.tags || []).map(t => `<span class="dk-chip tag">#${esc(t)}<button data-act="nrmtag" data-tag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`).join('')}<input class="dk-tagin" id="dk-tag-${p.id}" placeholder="+ tag" maxlength="40" aria-label="Add a tag"><span class="dk-grow"></span><small class="dk-hint">Edited ${relTime(p.edited)}</small></div>
     ${propsHTML(p)}
     ${p.type === 'map' ? mapHTML(p) : ''}
-    <div class="dk-tools2" role="toolbar" aria-label="Formatting">${TOOLS.map(t => t[0] === '|' ? '<i></i>' : `<button data-ed="${t[0]}" title="${esc(t[1])}" aria-label="${esc(t[1])}" tabindex="-1">${t[2]}</button>`).join('')}</div>
+    <div class="dk-tools2" role="toolbar" aria-label="Formatting">${PH() ? '<div class="dk-t2s">' : ''}${TOOLS.map(t => t[0] === '|' ? '<i></i>' : `<button data-ed="${t[0]}" title="${esc(t[1])}" aria-label="${esc(t[1])}" tabindex="-1">${ROOT && ROOT.classList.contains('dk-touch') && TOOLS_T[t[0]] ? TOOLS_T[t[0]] : t[2]}</button>`).join('')}${PH() ? '</div>' : ''}</div>
     <div class="dk-ed" id="dk-ed-${p.id}" contenteditable="true" spellcheck="true" data-ph="Write here… type [[ to link a page, @ for a creature, # for a heading, - for a list" role="textbox" aria-multiline="true" aria-label="Page text">${edFix(resolveLinks(clean(p.html)))}</div>
     ${ks.length ? `<section class="dk-psub"><span class="dk-lbl">Pages inside</span><div class="dk-nhgrid sm">${ks.map(k => `<button class="dk-nhcard" data-act="nopen" data-id="${k.id}">${nIcon(k.type)}<b>${esc(k.title)}</b><span>${snippet(k)}</span></button>`).join('')}</div></section>` : ''}
     <section class="dk-back"><span class="dk-lbl">Mentioned in</span>${back.length ? back.map(o => `<button class="dk-chip wlc" data-act="nopen" data-id="${o.id}">${nIcon(o.type)} ${esc(o.title)}</button>`).join(' ') : '<span class="dk-hint">No other page links here yet.</span>'}</section></article>
@@ -4311,7 +4625,13 @@ async function importDocx(f) {
   show();
 }
 // ---------- Notes: clicks, typing, files ----------
-function openPage(id) { const p = pageById(id); if (!p) return; UI.np = id; UI.nview = ''; UI.tree = false; pathOf(p).forEach(x => { if (x.id !== id) UI.nopen[x.id] = true; }); saveUI(); paint(); scrollTo(0, 0); }
+// (how: 'link' = from a link inside a page, so Back can return there; 'back' = going back; anything else starts afresh)
+function openPage(id, how, y) { const p = pageById(id); if (!p) return; if (!UI.np) UI.nhy = scrollY;
+  if (how === 'link') { if (UI.np && UI.np !== id) UI.nback = (UI.nback || []).concat([{ id: UI.np, y: scrollY }]).slice(-30); } else if (how !== 'back') UI.nback = [];
+  UI.np = id; UI.nview = ''; UI.tree = false; pathOf(p).forEach(x => { if (x.id !== id) UI.nopen[x.id] = true; }); saveUI(); paint(); scrollTo(0, how === 'back' ? y || 0 : 0); }
+function bBack() { UI.bopen = false; saveUI(); paint(); scrollTo(0, UI.bscroll || 0); }
+function nHome() { UI.np = ''; UI.nview = ''; UI.nback = []; saveUI(); paint(); scrollTo(0, PH() ? UI.nhy || 0 : 0); }
+function nBack() { const st = UI.nback || []; let t = st.pop(); while (t && !pageById(t.id)) t = st.pop(); UI.nback = st; if (!t) return nHome(); openPage(t.id, 'back', t.y); }
 function makePage(type, parent, title) { const p = newPage({ type, parent: parent || '', title: uniqueTitle(title || (type === 'blank' ? 'Untitled' : 'New ' + NTYPES[type].n.toLowerCase())) }); if (type === 'map') p.map = { img: '', w: 0, h: 0, pins: [] }; nSave(p); if (parent) UI.nopen[parent] = true; openPage(p.id); setTimeout(() => { const t = $('#dk-pt-' + p.id); if (t) { t.focus(); t.select(); } }, 60); return p; }
 function caretOffset(ed) { const r = selRange(); if (!r || !ed.contains(r.startContainer)) return -1; const rr = document.createRange(); rr.selectNodeContents(ed); rr.setEnd(r.startContainer, r.startOffset); return rr.toString().length; }
 function setCaretOffset(ed, off) { const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n, left = off; while ((n = w.nextNode())) { if (left <= n.nodeValue.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } left -= n.nodeValue.length; } placeCaret(ed, true); }
@@ -4319,8 +4639,10 @@ function onNotesAct(act, b, e) {
   const p = pageById((b && b.dataset && b.dataset.pid) || UI.np); nCtxClose();
   switch (act) {
     case 'nnew': return makePage(b.dataset.t || 'blank', '');
-    case 'nopen': return openPage(b.dataset.id);
-    case 'ntoggle': UI.nopen[b.dataset.id] = !UI.nopen[b.dataset.id]; saveUI(); paint(); return true;
+    case 'nopen': return openPage(b.dataset.id, b.closest && b.closest('.dk-page2') ? 'link' : '');
+    case 'nback': nBack(); return true;
+    case 'nhome': nHome(); return true;
+    case 'ntoggle': { const id = b.dataset.id, op = !UI.nopen[id]; foldAnim(id, op, () => { UI.nopen[id] = op; saveUI(); paint(); }); return true; }
     case 'nfilt': UI.nf = UI.nf === b.dataset.v && b.dataset.v !== 'all' ? 'all' : b.dataset.v; saveUI(); paint(); return true;
     case 'nimport': openImport(); return true;
     case 'nbackups': openBackups(); return true;
@@ -4390,7 +4712,7 @@ function sCtx(e) {
   if (row.dataset.iid) { const iid = row.dataset.iid, x = findInst(iid), g = groupOf(iid); if (!x || !g) return false; const c = instC(x), a = `data-iid="${esc(iid)}" data-sid="${esc(g.s.id)}"`;
     h = `<div class="dk-ctxh">${tokenHTML(c, 20)}<b>${esc(x.name)}</b></div>${c ? it('dup', 'add', 'Add another ' + esc(c.name), a) : ''}${it('rest', 'reset', 'Reset (full HP, uses back)', a)}${g.s.groups.length > 1 ? g.s.groups.filter(z => z !== g.g).map(z => it('movegrp', 'move', 'Move to ' + esc(z.name), a + ` data-gid="${esc(z.id)}"`)).join('') : ''}${it('rm', 'remove', 'Remove from encounter', a, 'red')}`; }
   else { const sObj = S.sessions.find(z => z.id === row.dataset.sid); if (!sObj) return false; const a = `data-sid="${esc(sObj.id)}"`;
-    h = `<div class="dk-ctxh">${ICON.folder}<b>${esc(sObj.title)}</b></div>${it('renamesess', 'rename', 'Rename', a)}${it('dupsess', 'copy', 'Duplicate encounter', a)}${it('delsess', 'trash', 'Delete encounter', a, 'red')}`; }
+    h = `<div class="dk-ctxh">${ICON.encounter}<b>${esc(sObj.title)}</b></div>${it('renamesess', 'rename', 'Rename', a)}${it('dupsess', 'copy', 'Duplicate encounter', a)}${it('delsess', 'trash', 'Delete encounter', a, 'red')}`; }
   e.preventDefault(); ctxOpen(h, e.clientX, e.clientY); return true;
 }
 // A long press on a touch screen opens the same menu
@@ -4418,11 +4740,11 @@ function onNotesClick(e) {
       if (a.dataset.lid) { const it = lootById(a.dataset.lid); if (!it) { toastInfo(LOOT.list == null ? 'Loading your loot — try again in a moment.' : 'That item isn’t in your loot any more.'); if (LOOT.list == null) lootLoad(); return true; }
         openModal(`<h2>${esc(it.name || 'Item')}</h2>${mnItemInfo(it, true)}<div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-act="mnloot">Open in Loot</button></div>`, { focus: false }); return true; }
       const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); return true; }
-    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
+    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else if (ROOT && ROOT.classList.contains('dk-touch')) { const u = a.href; toastInfo('Open this link?', [{ label: 'Open', fn: () => window.open(u, '_blank', 'noopener,noreferrer') }]); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
-    if (t) openPage(t.id); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
-      if (a.closest('.dk-ed')) { a.setAttribute('data-page', np.id); a.classList.remove('broken'); edSave(true); } openPage(np.id); toastInfo(`Made a new page: <b>${esc(np.title)}</b>.`); }
+    if (t) openPage(t.id, 'link'); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
+      if (a.closest('.dk-ed')) { a.setAttribute('data-page', np.id); a.classList.remove('broken'); edSave(true); } openPage(np.id, 'link'); toastInfo(`Made a new page: <b>${esc(np.title)}</b>.`); }
     return true;
   }
   const li = e.target.closest('.dk-ed ul.checks > li'); if (li) { const r = li.getBoundingClientRect(); if (e.clientX - r.left < 26) { e.preventDefault(); if (li.getAttribute('data-done')) li.removeAttribute('data-done'); else li.setAttribute('data-done', '1'); edSave(); return true; } }
@@ -4448,6 +4770,9 @@ let NQT = 0;
 function onNotesInput(e) {
   const el = e.target;
   if (el.id === 'dk-nq') { clearTimeout(NQT); NQT = setTimeout(() => { UI.nq = el.value; saveUI(); paint(); }, 150); return true; }
+  // (joining two lines with Backspace or Delete makes the browser copy the old line's look into a styled span: it's dropped,
+  // so the joined words look like the line they joined)
+  if (el.classList && el.classList.contains('dk-ed') && /^delete/.test(e.inputType || '')) el.querySelectorAll('span[style]:not(.mn):not(.secret), font').forEach(x => { if (x.isConnected) x.replaceWith(...x.childNodes); });
   if (el.classList && el.classList.contains('dk-ed')) { if (!edShortcut(e)) EDKIND = /^(insertText|insertCompositionText|deleteContentBackward|deleteContentForward|deleteWordBackward|deleteWordForward)$/.test(e.inputType || '') ? 'type' : 'op'; edSave(); edAuto(); return true; }
   return false;
 }
@@ -4749,6 +5074,8 @@ function diceRoller() {
   DR = DR || drLoad();
   w = document.createElement('div'); w.className = 'drwin' + (drPhone() ? ' phone' : ''); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Dice roller');
   ROOT.appendChild(w); ROOT.classList.add('dk-dropen'); drPaint(); setTop();
+  // (a phone shows one sheet at a time: the turn order folds down to its title bar while the roller's up)
+  if (w.classList.contains('phone') && typeof window.pgTurnFold === 'function') window.pgTurnFold();
   // a phone's sheet keeps the height it opened at: new rolls scroll inside it instead of pushing it up the screen
   if (w.classList.contains('phone')) w.style.height = w.offsetHeight + 'px';
   // on a phone, toasts sit just above the sheet so they never cover it or the header
