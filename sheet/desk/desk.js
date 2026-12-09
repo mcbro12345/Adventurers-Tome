@@ -1953,7 +1953,10 @@ function phSnap() {
   // (rows of a long list that are off the screen go in the picture as blank space of the same height, without copying them)
   const H = innerHeight, skip = new Map();
   pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
-  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs'); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; }; // (a row just tapped isn't pictured pressed)
+  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs');
+    // (a part that scrolls on its own, like the row of chips, becomes a plain clipped box showing the same part: an iPhone
+    //  gives a scrolling part inside a sliding picture a lighter backing of its own)
+    if (n !== pg) { const cs = getComputedStyle(n); if (/auto|scroll/.test(cs.overflowX + cs.overflowY)) { k.style.setProperty('overflow', 'clip', 'important'); if (n.scrollLeft || n.scrollTop) k._sh = [n.scrollLeft, n.scrollTop]; } } for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); if (k._sh) [...k.children].forEach(x => { x.style.translate = `${-k._sh[0]}px ${-k._sh[1]}px`; }); return k; }; // (a row just tapped isn't pictured pressed)
   // (bars that stick to the top as the page scrolls are placed in the picture just where they are on screen, without
   //  sticking: an iPhone draws a sticking bar inside a sliding picture with a lighter box behind it)
   const stick = []; pg.querySelectorAll('.dk-phtop, .dk-phbar').forEach(el => { if (getComputedStyle(el).position !== 'sticky') return; const r1 = el.getBoundingClientRect().top; el.style.position = 'static'; const r0 = el.getBoundingClientRect().top; el.style.position = ''; stick.push([el, r1 - r0]); });
