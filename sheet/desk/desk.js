@@ -1954,7 +1954,12 @@ function phSnap() {
   const H = innerHeight, skip = new Map();
   pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
   const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs'); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; }; // (a row just tapped isn't pictured pressed)
+  // (bars that stick to the top as the page scrolls are placed in the picture just where they are on screen, without
+  //  sticking: an iPhone draws a sticking bar inside a sliding picture with a lighter box behind it)
+  const stick = []; pg.querySelectorAll('.dk-phtop, .dk-phbar').forEach(el => { if (getComputedStyle(el).position !== 'sticky') return; const r1 = el.getBoundingClientRect().top; el.style.position = 'static'; const r0 = el.getBoundingClientRect().top; el.style.position = ''; stick.push([el, r1 - r0]); });
+  const stuck = new Map(stick);
   const c = copy(pg);
+  { const o = pg.querySelectorAll('.dk-phtop, .dk-phbar'), k = c.querySelectorAll('.dk-phtop, .dk-phbar'); o.forEach((el, i) => { if (!stuck.has(el) || !k[i]) return; k[i].style.setProperty('position', 'relative', 'important'); k[i].style.setProperty('top', stuck.get(el) + 'px', 'important'); }); }
   c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
   const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail);
   // (the picture has no background of its own: the page's real background stays behind it, so no colour can change)
