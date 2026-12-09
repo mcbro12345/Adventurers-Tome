@@ -1655,7 +1655,7 @@ function topHTML() {
   const b = CTX.back, p = CTX.party;
   return `
     <div class="dk-bcol"><div class="dk-brand">${CTX.logo && typeof CTX.logo.html === 'function' ? `<span class="dk-logo">${CTX.logo.html()}</span>` : '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 2v36M4 11l32 18M36 11 4 29" stroke="currentColor" stroke-width="1.2" opacity=".55"/></svg>'}<div><small>${p ? esc(p.name || 'Your party') : 'Adventurer’s Tome'}</small><h1>DM’s Desk</h1></div></div></div>
-    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.folder}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button><button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button></nav>
+    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.folder}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button>${mobileDev() ? '' : `<button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button>`}</nav>
     <div class="dk-tools"><span class="dk-sync${/couldn|offline|retry/i.test(syncMsg) ? ' bad' : ''}${/…/.test(syncMsg) ? ' busy' : ''}" title="${esc(syncMsg)}">${esc(syncMsg)}</span>
       <span class="dk-histb"><button class="dk-tb" data-act="dundo" aria-label="Undo">${ICON.undo}</button><button class="dk-tb" data-act="dredo" aria-label="Redo">${ICON.redo}</button><button class="dk-tb" data-act="dhistory" title="Change history" aria-label="Change history">${ICON.hist}</button></span>
       ${p && typeof CTX.turnOrder === 'function' ? `<button class="dk-tb dk-tobtn" data-act="turnorder" title="Turn order" aria-label="Turn order">${ICON.init}</button>` : ''}<button class="dk-tb" data-act="diceroller" title="Dice roller" aria-pressed="${!!$('.drwin:not(.closing)')}">${ICON.dice}<span class="dk-tl">Roll</span></button>
@@ -1895,7 +1895,7 @@ const PH = () => !!(ROOT && ROOT.classList.contains('dk-touch') && innerWidth <=
 const PH_CHEV = '<svg class="dk-phchev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const PH_SEARCH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
 const PH_FILT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
-const phBar = (backAct, backLabel, right, extra = '') => `<div class="dk-phbar"><button class="dk-phback" ${backAct}>${ICON.back}<span>${esc(backLabel)}</span></button><span class="dk-grow"></span>${right || ''}</div>${extra}`;
+const phBar = (backAct, backLabel, right, extra = '') => `<div class="dk-phbar">${backAct ? `<button class="dk-phback" ${backAct}>${ICON.back}<span>${esc(backLabel)}</span></button>` : ''}<span class="dk-grow"></span>${right || ''}</div>${extra}`;
 // ----- the Bestiary on a phone -----
 function bestiaryPhoneHTML() {
   const c = getC(UI.best);
@@ -1976,8 +1976,11 @@ function pills() {
 }
 const glide = (el, dx, dy, ms) => { if (!el || !el.animate) return; el.animate([{ opacity: 0, transform: `translate(${dx}px,${dy}px)` }, { opacity: 1, transform: 'none' }], { duration: ms || 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
 function animView(pg) {
-  const v = { tab: UI.tab, sess: UI.session || '', sel: UI.sel || '', sv: UI.sv || 'creatures', gen: UI.gen || 'enc', best: UI.best || '', np: UI.np || '', nview: UI.nview || '' }, o = LASTV; LASTV = v;
-  if (!o || calm()) return;
+  try { phHist(); } catch (e) {}
+  const v = { tab: UI.tab, sess: UI.session || '', sel: UI.sel || '', sv: UI.sv || 'creatures', gen: UI.gen || 'enc', best: UI.best || '', np: UI.np || '', nview: UI.nview || '', nf: UI.nf || 'all', bopen: !!UI.bopen }, o = LASTV; LASTV = v;
+  if (!o || calm() || PHNAV) return;
+  if (PH() && o.tab === v.tab && v.tab === 'notes' && !v.np && !o.np && o.nf !== v.nf) { const F = ['all', 'fav', 'recent', 'maps', 'tag'], d = F.indexOf(v.nf) > F.indexOf(o.nf) ? 1 : -1; $$('.dk-nph > .dk-phchips ~ :not(.dk-phfab)').forEach(c => glide(c, 22 * d, 0, 260)); return; }
+  if (PH() && o.tab === v.tab && (o.np !== v.np || o.bopen !== v.bopen)) return;
   if (o.tab !== v.tab) { const d = TABORD.indexOf(v.tab) > TABORD.indexOf(o.tab) ? 1 : -1; const tgt = v.tab === 'party' ? [ROOT.querySelector('.dk-partyslot')] : [...pg.children]; tgt.forEach(c => glide(c, 28 * d, 0, 300)); return; }
   if (v.tab === 'gen' && o.gen !== v.gen) { const GO = ['enc', 'npc'], d = GO.indexOf(v.gen) > GO.indexOf(o.gen) ? 1 : -1; $$('.dk-gen > :not(.dk-seg2)').forEach(c => glide(c, 24 * d, 0)); return; }
   if (v.tab === 'notes' && (o.np !== v.np || o.nview !== v.nview)) { glide($('.dk-main'), 0, 10, 240); return; }
@@ -2198,7 +2201,121 @@ function onAISet(act) {
 const hpAmt = v => { const m = /^\s*([+\-\u2212])?\s*(\d{1,4})\s*$/.exec(String(v || '')); return m ? { n: N(m[2]), heal: m[1] === '+' } : { n: 0, heal: false }; };
 // ---------- clicks, typing ----------
 const sessFor = iid => (groupOf(iid) || {}).s;
+// ---------- Phones: screens push and pop like an app ----------
+// Opening a page or a creature slides it in from the right over the list (which drifts left and dims); going back slides
+// it away again. A finger from the left edge drags the screen back (in the home-screen app, where the browser has no back
+// swipe of its own), and the phone's own back (Android, Safari's swipe) works too: an open screen is a history step.
+let PHNAV = 0, PHST = null, IGNPOP = false;
+const phIOS = () => /iP(hone|od|ad)/.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
+const phApp = () => { try { return !!navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch (e) { return false; } };
+const phSwipeOK = () => !phIOS() || phApp(); // (in Safari itself, the edge swipe is Safari's)
+const phKey = () => UI.tab + '|' + (UI.tab === 'notes' ? UI.np || '' : UI.tab === 'bestiary' && UI.bopen ? UI.best || '' : '');
+const phDepth = () => !PH() ? 0 : UI.tab === 'notes' ? (UI.np ? 1 + (UI.nback || []).length : 0) : UI.tab === 'bestiary' ? (UI.bopen && getC(UI.best) ? 1 : 0) : 0;
+function phBackRun() { if (UI.tab === 'notes' && UI.np) return (UI.nback || []).length ? nBack() : nHome(); if (UI.tab === 'bestiary' && UI.bopen) return bBack(); }
+const PH_FIXED = '.dk-phfab, .dk-phadd, .dk-phhome';
+// a still picture of the screen as it is now, in a layer of its own (the bars that float over it go along, where they are)
+function phSnap() {
+  const pg = $('.dk-page'); if (!pg || pg.hidden) return null;
+  const L = document.createElement('div'); L.className = 'dk-phlayer'; L.setAttribute('aria-hidden', 'true'); L.inert = true;
+  const sc = document.createElement('div'); sc.className = 'dk-phsc'; const sp = document.createElement('div'); sp.style.height = Math.max(0, pg.getBoundingClientRect().top + scrollY) + 'px';
+  const c = pg.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-mlist').forEach(x => x.remove());
+  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail); L.append(sc);
+  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); L.append(k); });
+  const bg = getComputedStyle(ROOT); L.style.setProperty('--phbg', bg.backgroundImage !== 'none' ? `${bg.backgroundImage}, ${bg.backgroundColor}` : bg.backgroundColor);
+  ROOT.appendChild(L); sc.scrollTop = scrollY; return L;
+}
+// q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
+function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * W}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.under.style.filter = `brightness(${.8 + .2 * q})`; }
+function phTo(st, q1, ms, done) {
+  const W = innerWidth, q0 = st.q, o = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+  st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.under.style.filter = '';
+  st.anims = [st.top.animate([{ transform: `translateX(${q0 * W}px)` }, { transform: `translateX(${q1 * W}px)` }], o),
+    st.under.animate([{ transform: `translateX(${-(1 - q0) * .28 * W}px)`, filter: `brightness(${.8 + .2 * q0})` }, { transform: `translateX(${-(1 - q1) * .28 * W}px)`, filter: `brightness(${.8 + .2 * q1})` }], o)];
+  st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
+}
+function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); const st = PHST = { under, top, q: 0, anims: [] }; return st; }
+function phEnd() { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.under.remove(); st.top.remove(); const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
+// runs a step that changes the screen, and slides between the before and after pictures
+function phNav(fn, dir) {
+  if (!PH() || calm() || PHNAV || !ROOT) return fn();
+  phEnd(); const k0 = phKey(), d0 = phDepth(), a = phSnap(); let r; PHNAV = 1; try { r = fn(); } finally { PHNAV = 0; }
+  const k1 = phKey(), d1 = phDepth();
+  if (!a) return r; if (k0 === k1 || k0.split('|')[0] !== k1.split('|')[0]) { a.remove(); return r; }
+  const b = phSnap(); if (!b) { a.remove(); return r; }
+  dir = dir || (d1 < d0 ? -1 : 1);
+  if (dir > 0) { const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, phEnd); } else { const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 340, phEnd); }
+  return r;
+}
+// an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
+function phHist() {
+  if (!PH() || IGNPOP) return; const d = phDepth(), on = !!(history.state && history.state.dkph);
+  try { if (d > 0 && !on) history.pushState(Object.assign({}, history.state, { dkph: 1 }), ''); else if (d === 0 && on) { IGNPOP = true; history.back(); } } catch (e) {}
+}
+function phPop() { if (IGNPOP) { IGNPOP = false; return; } if (!PH() || !ROOT || !phDepth()) return; if (PHST) phEnd(); if (phSwipeOK()) phNav(phBackRun, -1); else { PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } }
+function phGestures() {
+  let G = null;
+  const pt = e => e.touches && e.touches[0];
+  on(document, 'touchstart', e => {
+    G = null; const t = pt(e); if (!t || e.touches.length !== 1 || !PH() && !ROOT.classList.contains('dk-touch') || calm() || PHST || $('.dk-modal.open')) return;
+    const rail = ROOT.querySelector('.dk-rail'), drawer = rail && getComputedStyle(rail).position === 'fixed';
+    if (drawer && UI.tree && (e.target.closest('.dk-rail') || e.target.closest('.dk-scrim'))) G = { k: 'close', rail, x: t.clientX, y: t.clientY };
+    else if (t.clientX <= 22 && phSwipeOK() && PH() && phDepth() > 0) G = { k: 'back', x: t.clientX, y: t.clientY };
+    else if (t.clientX <= 22 && phSwipeOK() && drawer && !UI.tree && !phDepth()) G = { k: 'open', rail, x: t.clientX, y: t.clientY };
+    if (G) { G.t = performance.now(); G.vx = 0; G.lx = t.clientX; G.lt = G.t; }
+  }, { passive: true });
+  on(document, 'touchmove', e => {
+    if (!G) return; const t = pt(e); if (!t) return; const dx = t.clientX - G.x, dy = t.clientY - G.y, now = performance.now();
+    if (!G.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { G = null; return; } if (Math.abs(dx) < 10) return;
+      if (G.k === 'close' && dx > 0) { G = null; return; } if (G.k !== 'close' && dx < 0) { G = null; return; }
+      G.on = true; G.x = t.clientX;
+      if (G.k === 'back') { // picture the screen, go back underneath it, then the picture follows the finger
+        G.save = { tab: UI.tab, np: UI.np, nback: (UI.nback || []).slice(), nview: UI.nview, bopen: UI.bopen, best: UI.best, y: scrollY };
+        const a = phSnap(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } const b = phSnap(); if (!a || !b) { a && a.remove(); b && b.remove(); G = null; return; }
+        G.st = phStart(b, a); phSet(G.st, 0); }
+      else { G.w = G.rail.getBoundingClientRect().width || 300; G.scrim = ROOT.querySelector('.dk-scrim'); G.rail.style.transition = 'none'; if (G.scrim) G.scrim.style.transition = 'none'; } }
+    if (e.cancelable) e.preventDefault();
+    const d = t.clientX - G.x; G.vx = (t.clientX - G.lx) / Math.max(1, now - G.lt); G.lx = t.clientX; G.lt = now;
+    if (G.k === 'back') phSet(G.st, Math.max(0, Math.min(1, d / innerWidth)));
+    else { const off = G.k === 'close' ? Math.min(0, d) : Math.min(0, -G.w + Math.max(0, d)); G.off = off; G.rail.style.transform = `translateX(${off}px)`; if (G.scrim) { G.scrim.style.opacity = String(1 + off / G.w); G.scrim.style.pointerEvents = 'none'; } }
+  }, { passive: false });
+  const end = () => {
+    const g = G; G = null; if (!g || !g.on) return;
+    if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
+      if (go) phTo(st, 1, Math.max(160, 340 * (1 - st.q)), phEnd);
+      else phTo(st, 0, 240, () => { // not far enough: the screen that was open comes back as it was
+        const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
+      return; }
+    const open = g.k === 'open' ? (g.off > -g.w * .65 || g.vx > .35) && g.vx > -.2 : !(g.off < -g.w * .3 || g.vx < -.35);
+    const r = g.rail, sc = g.scrim; r.style.transition = 'transform .22s cubic-bezier(.32,.72,0,1)'; r.style.transform = open ? 'translateX(0)' : 'translateX(-105%)'; if (sc) { sc.style.transition = 'opacity .22s'; sc.style.opacity = open ? '1' : '0'; }
+    setTimeout(() => { if (!!UI.tree !== open) { UI.tree = open; ROOT.classList.toggle('dk-tree-open', open); } [r, sc].forEach(x => x && ['transition', 'transform', 'opacity', 'pointer-events'].forEach(k => x.style.removeProperty(k))); }, 230);
+  };
+  on(document, 'touchend', end, { passive: true }); on(document, 'touchcancel', end, { passive: true });
+  on(window, 'popstate', phPop);
+  // a pop-up on a phone is a sheet: pull it down from its top to put it away
+  let S2 = null;
+  on(document, 'touchstart', e => { S2 = null; const c = e.target.closest && e.target.closest('.dk-modal.open .dk-mcard'); if (!c || innerWidth > 640 || calm() || e.target.closest('input, select, textarea, [contenteditable], .dk-mlist2, input[type=range]')) return; if (c.scrollTop > 0) return; const t = pt(e); S2 = { c, y: t.clientY, x: t.clientX, lt: performance.now(), ly: t.clientY, v: 0 }; }, { passive: true });
+  on(document, 'touchmove', e => { if (!S2) return; const t = pt(e), dy = t.clientY - S2.y, now = performance.now();
+    if (!S2.on) { if (dy < 8 || Math.abs(t.clientX - S2.x) > dy || S2.c.scrollTop > 0) { if (dy < -4 || Math.abs(t.clientX - S2.x) > 12) S2 = null; return; } S2.on = true; S2.y = t.clientY; }
+    if (e.cancelable) e.preventDefault(); const d = Math.max(0, t.clientY - S2.y); S2.v = (t.clientY - S2.ly) / Math.max(1, now - S2.lt); S2.ly = t.clientY; S2.lt = now; S2.d = d; S2.c.style.transition = 'none'; S2.c.style.translate = `0 ${d}px`; }, { passive: false });
+  const send = () => { const g = S2; S2 = null; if (!g || !g.on) return; const c = g.c;
+    if (g.d > 110 || g.v > .5) { c.style.transition = ''; closeModal(); return; }
+    c.style.transition = 'translate .26s cubic-bezier(.32,.72,0,1)'; c.style.translate = ''; setTimeout(() => { c.style.transition = ''; }, 280); };
+  on(document, 'touchend', send, { passive: true }); on(document, 'touchcancel', send, { passive: true });
+}
+// opening or closing a folder in a page list: its pages slide open and shut (touch screens)
+function foldAnim(id, opening, go) {
+  const ks = () => $$(`.dk-nt[data-nid="${id}"] > .dk-nt`);
+  if (!ROOT || !ROOT.classList.contains('dk-touch') || calm()) return go();
+  const o = { duration: 220, easing: 'cubic-bezier(.32,.72,0,1)' };
+  if (!opening) { const k = ks(); if (!k.length) return go(); let n = k.length; const car = $(`.dk-nt[data-nid="${id}"] > .dk-ntrow .dk-caret svg`); if (car) car.style.transform = 'rotate(0deg)';
+    k.forEach(el => { el.style.overflow = 'hidden'; el.animate([{ height: el.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], Object.assign({ fill: 'forwards' }, o)).onfinish = () => { if (--n === 0) go(); }; }); return; }
+  go(); const car = $(`.dk-nt[data-nid="${id}"] > .dk-ntrow .dk-caret svg`); if (car) car.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)' }], { duration: 160, easing: 'ease-out' });
+  ks().forEach(el => { const h = el.offsetHeight; el.style.overflow = 'hidden'; el.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], o).onfinish = () => { el.style.overflow = ''; }; });
+}
 async function onClick(e) {
+  // (on a phone, opening a page or creature, or going back, slides between the screens)
+  if (!PHNAV && PH() && e && e.target && e.target.closest) { const t = e.target.closest('[data-act], a.wl, .dk-ed a[data-page]');
+    if (t && ROOT.contains(t) && (t.matches('a.wl, .dk-ed a[data-page]') || ['nopen', 'nhome', 'nback', 'bback', 'pickbest'].includes(t.dataset.act))) return phNav(() => onClick(e)); }
   if (onNotesClick(e)) return;
   const b = e.target.closest('[data-act],[data-sv]'); if (!b || !ROOT.contains(b) || b.disabled) return;
   // pressing the button that opened a window again closes it
@@ -2331,7 +2448,7 @@ async function onClick(e) {
     case 'bclear': Object.assign(UI, { q: '', crMin: '', crMax: '', type: '', size: '', src: '' }); saveUI(); paint(); if ($('.dk-modal.open #dk-bMin')) bestFiltersSheet(); return;
     case 'bfilters': return bestFiltersSheet();
     case 'bclr1': { const k = b.dataset.k; if (k === 'cr') { UI.crMin = ''; UI.crMax = ''; } else UI[k] = ''; saveUI(); paint(); return; }
-    case 'bback': UI.bopen = false; saveUI(); paint(); scrollTo(0, UI.bscroll || 0); return;
+    case 'bback': return bBack();
     case 'pickbest': UI.best = b.dataset.cid; if (innerWidth <= 640) { UI.bscroll = scrollY; UI.bopen = true; saveUI(); paint(); scrollTo(0, 0); return; } saveUI(); paint(); if (innerWidth < 900) { const v = $('.dk-bview'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return;
     case 'badd': {
       const c = getC(b.dataset.cid), n = Math.max(1, Math.min(30, N($('#dk-bCount').value) || 1)), v = $('#dk-bEnc').value;
@@ -2480,7 +2597,8 @@ function mount(root, ctx) {
   const u = lsGet('-ui'); if (u) UI = Object.assign(UI, u, { tree: false, log: false, best: '', bopen: false });
   UI.ptab = UI.ptab || {};
   if (CTX.partyHost && CTX.party && CTX.party.id) { UI.tab = UI.ptab[CTX.party.id] || CTX.initialTab || 'party'; }
-  if (!['sessions', 'notes', 'bestiary', 'gen', 'loot', 'tokens'].concat(CTX.partyHost ? ['party'] : []).includes(UI.tab)) UI.tab = CTX.partyHost ? 'party' : 'sessions';
+  // (tokens are a computer-only tool: phones and tablets don't get the tab)
+  if (!['sessions', 'notes', 'bestiary', 'gen', 'loot'].concat(mobileDev() ? [] : ['tokens'], CTX.partyHost ? ['party'] : []).includes(UI.tab)) UI.tab = CTX.partyHost ? 'party' : 'sessions';
   UI.nopen = UI.nopen || {}; UI.pinMode = false;
   UI.genP = Object.assign({ size: 4, level: 3, levels: '', diff: 'medium', env: 'forest', type: '', mine: false }, UI.genP || {});
   LOG = lsGet('-log') || [];
@@ -2490,6 +2608,12 @@ function mount(root, ctx) {
   // Phones: a party you run opens on its party page only (roller, turn order, and a button to open the full Desk)
   // (phones and tablets get the whole Desk too, laid out for a touch screen: see .dk-touch)
   on(ROOT, 'input', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-ttl2')) { if (/\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' '); ttlGrow(t); } });
+  if (mobileDev()) phGestures();
+  // the phone's typing toolbar scrolls sideways: its ends fade where there's more, and the first time it shows it nudges to say so
+  { const more = el => { const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2; el.dataset.more = (l ? 'l' : '') + (r ? 'r' : ''); };
+    on(ROOT, 'scroll', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-t2s')) more(t); }, true);
+    on(ROOT, 'focusin', e => { if (!PH() || !e.target.closest || !e.target.closest('.dk-nphp .dk-ed')) return; requestAnimationFrame(() => { const t = $('.dk-nphp .dk-t2s'); if (!t) return; more(t);
+      if (!phGestures.hinted && /r/.test(t.dataset.more) && !calm()) { phGestures.hinted = true; setTimeout(() => { t.scrollTo({ left: 56, behavior: 'smooth' }); setTimeout(() => t.scrollTo({ left: 0, behavior: 'smooth' }), 420); }, 260); } }); }); }
   // touch: show a press only after the finger rests (90ms) or on a quick tap, never while it's scrolling
   { let pe = null, pt = 0, px = 0, py = 0; const PSEL = 'button, a, [data-act], .dk-phrow, .dk-phpin, .dk-mrow, .dk-ntrow';
     const poff = () => { clearTimeout(pt); if (pe) { pe.classList.remove('dk-prs'); pe = null; } };
@@ -3494,8 +3618,9 @@ function notesRailHTML() {
 // ----- Notes on a phone: a home screen (search, pinned, recent, every page), and a page on its own screen -----
 function notesPhoneHTML() {
   const p = pageById(UI.np);
-  if (p) { const par = p.parent ? pageById(p.parent) : null;
-    return `<div class="dk-nph dk-nphp">${phBar(par ? `data-act="nopen" data-id="${par.id}"` : 'data-act="nhome"', par ? par.title : 'Notes', '')}<main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
+  if (p) { const bk = (UI.nback || []).length ? pageById(UI.nback[UI.nback.length - 1].id) : null;
+    // Back (top left) only after following a link from another page; the Notes button (bottom left) always goes to the notes home
+    return `<div class="dk-nph dk-nphp">${bk ? phBar('data-act="nback"', bk.title, '') : ''}<button class="dk-phhome" data-act="nhome" aria-label="All notes">${ICON.notes}<span>Notes</span></button><main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
   const all = pagesList(), res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
   const row = (x, sub) => `<button class="dk-phrow" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<span><b>${esc(x.title)}${dupName(x) ? ` <i class="dk-npath">in ${esc(pagePath(x))}</i>` : ''}</b><small>${sub}</small></span>${PH_CHEV}</button>`;
   const fab = `<div class="dk-menu dk-phfab"><button class="dk-phfabb" data-act="menu" aria-label="New page, map or import" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>New ${esc(t.n.toLowerCase())}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div>`;
@@ -3503,10 +3628,10 @@ function notesPhoneHTML() {
   const top = `<div class="dk-phtop"><label class="dk-phsearch">${PH_SEARCH}<input class="dk-f" id="dk-nq" type="search" enterkeyhint="search" value="${esc(UI.nq || '')}" placeholder="Search ${plural(all.length, 'page')}" aria-label="Search notes" autocomplete="off"></label></div>
     <div class="dk-phchips dk-phscroll">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="dk-phchip${f === k ? ' on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-phchip dk-f${f === 'tag' ? ' on' : ''}" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
   if (res) return `<div class="dk-nph">${top}<div class="dk-phlist">${res.length ? res.map(x => row(x, q ? snippet(x, q) : relTime(x.edited))).join('') : '<p class="dk-phnone">Nothing found.</p>'}</div>${fab}</div>`;
-  const favs = all.filter(x => x.fav), recent = all.slice().sort((a, b) => N(b.edited) - N(a.edited)).slice(0, 5);
+  // (no Recent list here: the Recent chip above shows them when wanted)
+  const favs = all.filter(x => x.fav);
   return `<div class="dk-nph">${top}
     ${favs.length ? `<h2 class="dk-phh">Pinned</h2><div class="dk-phpins">${favs.map(x => `<button class="dk-phpin" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<b>${esc(x.title)}</b><small>${relTime(x.edited)}</small></button>`).join('')}</div>` : ''}
-    <h2 class="dk-phh">Recent</h2><div class="dk-phlist">${recent.map(x => row(x, `${esc(NTYPES[NKIND(x.type)].n)} · ${relTime(x.edited)}`)).join('')}</div>
     <h2 class="dk-phh">All pages</h2><div class="dk-tree dk-ntree dk-phtree" data-keep="ntree">${treeHTML('', 0)}</div>
     <div class="dk-phtools"><button class="dk-btn ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>${fab}</div>`;
 }
@@ -3537,6 +3662,12 @@ function propsHTML(p) {
   }).join('')}</div>`;
 }
 const TOOLS = [['b', 'Bold', '<b>B</b>'], ['i', 'Italic', '<i>I</i>'], ['u', 'Underline', '<u>U</u>'], ['s', 'Strikethrough', '<s>S</s>'], ['|'], ['h1', 'Heading 1', 'H1'], ['h2', 'Heading 2', 'H2'], ['h3', 'Heading 3', 'H3'], ['p', 'Normal text', '¶'], ['|'], ['ul', 'Bulleted list', '•'], ['ol', 'Numbered list', '1.'], ['check', 'Checklist', '☑'], ['quote', 'Quote', '❝'], ['callout', 'Callout', 'ⓘ'], ['secret', 'Secret (DM only)', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'], ['|'], ['table', 'Table', '▦'], ['hr', 'Divider', '—'], ['img', 'Picture', '🖼'], ['link', 'Web link', '🔗'], ['wiki', 'Link a page  [[', '[[ ]]'], ['mention', 'Mention a creature  @', '@']];
+const tsv = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TOOLS_T = { p: tsv('<path d="M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>'), ul: tsv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+  ol: tsv('<path d="M10 6h10M10 12h10M10 18h10M4 5h1v5M4 10h2M6 19H4c0-1.2 2-2 2-3s-.9-1.3-2-.8"/>'), check: tsv('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>'),
+  quote: tsv('<path d="M4 17c2.5-.6 4-2.5 4-5.5V7H4v5h3M14 17c2.5-.6 4-2.5 4-5.5V7h-4v5h3"/>'), callout: tsv('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
+  table: tsv('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>'), hr: tsv('<path d="M4 12h16"/>'),
+  img: tsv('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'), link: tsv('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>') };
 function pageHTML(p) {
   const T = NTYPES[NKIND(p.type)], path = pathOf(p), back = backlinks(p), ks = kids(p.id);
   return `<article class="dk-card dk-page2" data-pid="${p.id}" style="--tc:${T.c}">
@@ -3547,7 +3678,7 @@ function pageHTML(p) {
     <div class="dk-pmeta">${(p.tags || []).map(t => `<span class="dk-chip tag">#${esc(t)}<button data-act="nrmtag" data-tag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`).join('')}<input class="dk-tagin" id="dk-tag-${p.id}" placeholder="+ tag" maxlength="40" aria-label="Add a tag"><span class="dk-grow"></span><small class="dk-hint">Edited ${relTime(p.edited)}</small></div>
     ${propsHTML(p)}
     ${p.type === 'map' ? mapHTML(p) : ''}
-    <div class="dk-tools2" role="toolbar" aria-label="Formatting">${TOOLS.map(t => t[0] === '|' ? '<i></i>' : `<button data-ed="${t[0]}" title="${esc(t[1])}" aria-label="${esc(t[1])}" tabindex="-1">${t[2]}</button>`).join('')}</div>
+    <div class="dk-tools2" role="toolbar" aria-label="Formatting">${PH() ? '<div class="dk-t2s">' : ''}${TOOLS.map(t => t[0] === '|' ? '<i></i>' : `<button data-ed="${t[0]}" title="${esc(t[1])}" aria-label="${esc(t[1])}" tabindex="-1">${ROOT && ROOT.classList.contains('dk-touch') && TOOLS_T[t[0]] ? TOOLS_T[t[0]] : t[2]}</button>`).join('')}${PH() ? '</div>' : ''}</div>
     <div class="dk-ed" id="dk-ed-${p.id}" contenteditable="true" spellcheck="true" data-ph="Write here… type [[ to link a page, @ for a creature, # for a heading, - for a list" role="textbox" aria-multiline="true" aria-label="Page text">${edFix(resolveLinks(clean(p.html)))}</div>
     ${ks.length ? `<section class="dk-psub"><span class="dk-lbl">Pages inside</span><div class="dk-nhgrid sm">${ks.map(k => `<button class="dk-nhcard" data-act="nopen" data-id="${k.id}">${nIcon(k.type)}<b>${esc(k.title)}</b><span>${snippet(k)}</span></button>`).join('')}</div></section>` : ''}
     <section class="dk-back"><span class="dk-lbl">Mentioned in</span>${back.length ? back.map(o => `<button class="dk-chip wlc" data-act="nopen" data-id="${o.id}">${nIcon(o.type)} ${esc(o.title)}</button>`).join(' ') : '<span class="dk-hint">No other page links here yet.</span>'}</section></article>
@@ -4432,7 +4563,13 @@ async function importDocx(f) {
   show();
 }
 // ---------- Notes: clicks, typing, files ----------
-function openPage(id) { const p = pageById(id); if (!p) return; UI.np = id; UI.nview = ''; UI.tree = false; pathOf(p).forEach(x => { if (x.id !== id) UI.nopen[x.id] = true; }); saveUI(); paint(); scrollTo(0, 0); }
+// (how: 'link' = from a link inside a page, so Back can return there; 'back' = going back; anything else starts afresh)
+function openPage(id, how, y) { const p = pageById(id); if (!p) return; if (!UI.np) UI.nhy = scrollY;
+  if (how === 'link') { if (UI.np && UI.np !== id) UI.nback = (UI.nback || []).concat([{ id: UI.np, y: scrollY }]).slice(-30); } else if (how !== 'back') UI.nback = [];
+  UI.np = id; UI.nview = ''; UI.tree = false; pathOf(p).forEach(x => { if (x.id !== id) UI.nopen[x.id] = true; }); saveUI(); paint(); scrollTo(0, how === 'back' ? y || 0 : 0); }
+function bBack() { UI.bopen = false; saveUI(); paint(); scrollTo(0, UI.bscroll || 0); }
+function nHome() { UI.np = ''; UI.nview = ''; UI.nback = []; saveUI(); paint(); scrollTo(0, PH() ? UI.nhy || 0 : 0); }
+function nBack() { const st = UI.nback || []; let t = st.pop(); while (t && !pageById(t.id)) t = st.pop(); UI.nback = st; if (!t) return nHome(); openPage(t.id, 'back', t.y); }
 function makePage(type, parent, title) { const p = newPage({ type, parent: parent || '', title: uniqueTitle(title || (type === 'blank' ? 'Untitled' : 'New ' + NTYPES[type].n.toLowerCase())) }); if (type === 'map') p.map = { img: '', w: 0, h: 0, pins: [] }; nSave(p); if (parent) UI.nopen[parent] = true; openPage(p.id); setTimeout(() => { const t = $('#dk-pt-' + p.id); if (t) { t.focus(); t.select(); } }, 60); return p; }
 function caretOffset(ed) { const r = selRange(); if (!r || !ed.contains(r.startContainer)) return -1; const rr = document.createRange(); rr.selectNodeContents(ed); rr.setEnd(r.startContainer, r.startOffset); return rr.toString().length; }
 function setCaretOffset(ed, off) { const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n, left = off; while ((n = w.nextNode())) { if (left <= n.nodeValue.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; } left -= n.nodeValue.length; } placeCaret(ed, true); }
@@ -4440,9 +4577,10 @@ function onNotesAct(act, b, e) {
   const p = pageById((b && b.dataset && b.dataset.pid) || UI.np); nCtxClose();
   switch (act) {
     case 'nnew': return makePage(b.dataset.t || 'blank', '');
-    case 'nopen': return openPage(b.dataset.id);
-    case 'nhome': UI.np = ''; UI.nview = ''; saveUI(); paint(); scrollTo(0, 0); return true;
-    case 'ntoggle': UI.nopen[b.dataset.id] = !UI.nopen[b.dataset.id]; saveUI(); paint(); return true;
+    case 'nopen': return openPage(b.dataset.id, b.closest && b.closest('.dk-page2') ? 'link' : '');
+    case 'nback': nBack(); return true;
+    case 'nhome': nHome(); return true;
+    case 'ntoggle': { const id = b.dataset.id, op = !UI.nopen[id]; foldAnim(id, op, () => { UI.nopen[id] = op; saveUI(); paint(); }); return true; }
     case 'nfilt': UI.nf = UI.nf === b.dataset.v && b.dataset.v !== 'all' ? 'all' : b.dataset.v; saveUI(); paint(); return true;
     case 'nimport': openImport(); return true;
     case 'nbackups': openBackups(); return true;
@@ -4543,8 +4681,8 @@ function onNotesClick(e) {
     if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else if (ROOT && ROOT.classList.contains('dk-touch')) { const u = a.href; toastInfo('Open this link?', [{ label: 'Open', fn: () => window.open(u, '_blank', 'noopener,noreferrer') }]); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
-    if (t) openPage(t.id); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
-      if (a.closest('.dk-ed')) { a.setAttribute('data-page', np.id); a.classList.remove('broken'); edSave(true); } openPage(np.id); toastInfo(`Made a new page: <b>${esc(np.title)}</b>.`); }
+    if (t) openPage(t.id, 'link'); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
+      if (a.closest('.dk-ed')) { a.setAttribute('data-page', np.id); a.classList.remove('broken'); edSave(true); } openPage(np.id, 'link'); toastInfo(`Made a new page: <b>${esc(np.title)}</b>.`); }
     return true;
   }
   const li = e.target.closest('.dk-ed ul.checks > li'); if (li) { const r = li.getBoundingClientRect(); if (e.clientX - r.left < 26) { e.preventDefault(); if (li.getAttribute('data-done')) li.removeAttribute('data-done'); else li.setAttribute('data-done', '1'); edSave(); return true; } }
