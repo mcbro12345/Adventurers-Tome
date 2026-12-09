@@ -646,6 +646,10 @@ document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove()); 
 let PG_RA = null; // the last "refresh their page" request seen; a new one while this page is open reloads it
 // The site owner, by their sign-in account id (not their email, so no personal info is in the code).
 const OWNER_UID = 'Ns3qDtOrAcNcJkZKHemhBedz9oA2';
+// Switching between the live site and the test site, on the same page (the site's creator on the live site; anyone on the test site)
+const PG_SITES = { live: 'https://adventurers-tome.web.app', test: 'https://adventurers-tome-test-e4666.web.app' };
+const pgOtherSite = () => { const to = window.PG_TEST ? 'live' : 'test'; return { label: to === 'live' ? 'Live site' : 'Test site', url: PG_SITES[to] + location.pathname + location.search + location.hash }; };
+const PG_SITE_IC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4"/><path d="M21 7H9"/><path d="M7 21l-4-4 4-4"/><path d="M3 17h12"/></svg>';
 // A character with no owner: it belongs to nobody, so it's in no one's lobby; only admins see it (Admin → Characters).
 const NOBODY = 'unowned';
 // Every character lives in one library; the hub shows each person their own and the ones shared with them.
@@ -1704,9 +1708,10 @@ function wireDie(root) {
     if (inAdm || document.querySelector('.pw')) items.unshift(['lobby', 'Back to the lobby', I('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>')]);
     if (!inAdm && IS_ADMIN) items.push(['admin', 'Admin panel', I('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>')]);
       items.push(['contact', 'Contact Adventurer’s Tome', I('<path d="M4 4h16v12H8l-4 4z"/>')]); if (window.pgBugReport) items.push(['bugs', 'Bugs, ideas & feedback', BUG_SVG]);
+      const OS = pgOtherSite(); if (window.PG_TEST || IS_OWNER) items.push(['site', OS.label, PG_SITE_IC]);
       const m = document.createElement('div'); m.className = 'ha-menu wz-hamenu' + (desk ? ' ha-drop' : ' ha-sheet'); m.setAttribute('role', 'menu');
       const who = desk ? '' : `<div class="ha-who">${avaHTML(nm, EMAIL, av.pic, '', '', av)}<div><b>${escH(nm)}</b><small>${escH(EMAIL)}</small></div></div>`;
-      const HREF = { lobby: HUBU, admin: URLS.admin ? URLS.admin(G) : '/admin' };
+      const HREF = { lobby: HUBU, admin: URLS.admin ? URLS.admin(G) : '/admin', site: OS.url };
       m.innerHTML = `${desk ? '' : '<div class="ha-grab" aria-hidden="true"></div>'}${who}<div class="ha-items">${items.map(([k, t, ic]) => HREF[k] ? `<a role="menuitem" data-ha="${k}" href="${escH(HREF[k])}">${ic}<span>${t}</span></a>` : `<button type="button" role="menuitem" data-ha="${k}">${ic}<span>${t}</span></button>`).join('')}</div><button type="button" role="menuitem" class="ha-out" data-ha="out">${I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>')}<span>Sign out</span></button>`;
       const dim = desk ? null : Object.assign(document.createElement('div'), { className: 'ha-dim' });
       const shut = () => { document.removeEventListener('click', away, true); document.removeEventListener('keydown', esc_); btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open'); m.classList.add('out'); if (dim) dim.classList.add('out'); setTimeout(() => { m.remove(); if (dim) dim.remove(); }, PG_CALM ? 0 : 200); };
@@ -1714,7 +1719,7 @@ function wireDie(root) {
       if (desk) btn.parentElement.appendChild(m); else { document.body.appendChild(dim); document.body.appendChild(m); dim.onclick = shut; }
       btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open'); setTimeout(() => { document.addEventListener('click', away, true); document.addEventListener('keydown', esc_); const f = m.querySelector('[data-ha]'); if (f) f.focus({ preventScroll: true }); }, 0);
       m.querySelectorAll('a[data-ha]').forEach(a => a.addEventListener('auxclick', () => shut()));
-      m.querySelectorAll('[data-ha]').forEach(b => b.onclick = e => { if (b.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { shut(); return; } if (b.tagName === 'A') e.preventDefault(); const k = b.dataset.ha; shut(); if (k === 'lobby') pgGo(HUBU); if (k === 'admin') pgGo(URLS.admin ? URLS.admin(G) : '/admin'); if (k === 'contact') pgContact(); if (k === 'bugs') setTimeout(() => window.pgBugReport && window.pgBugReport(), 0); if (k === 'out') signOut(); }); };
+      m.querySelectorAll('[data-ha]').forEach(b => b.onclick = e => { if (b.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { shut(); return; } if (b.tagName === 'A') e.preventDefault(); const k = b.dataset.ha; shut(); if (k === 'site') { location.href = OS.url; return; } if (k === 'lobby') pgGo(HUBU); if (k === 'admin') pgGo(URLS.admin ? URLS.admin(G) : '/admin'); if (k === 'contact') pgContact(); if (k === 'bugs') setTimeout(() => window.pgBugReport && window.pgBugReport(), 0); if (k === 'out') signOut(); }); };
     document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('.wzh .wzh-acct, .wzh-back2, .wzh [data-wzh="out"], .wzh .wzh-back'); if (!t) return; e.preventDefault();
       if (t.classList.contains('wzh-acct')) { e.stopPropagation(); wzMenu(t); } else if (t.dataset.wzh === 'out') signOut(); else pgGo(HUBU); });
     new MutationObserver(() => { const l = document.querySelector('#wizard .wzh'); if (l && !l._w) { l._w = 1; wireDie(l); } }).observe(document.documentElement, { childList: true, subtree: true }); }
@@ -3080,9 +3085,10 @@ function hub(fs, auth, G, ctx) {
     if (inAdm || document.querySelector('.pw')) items.unshift(['lobby', 'Back to the lobby', I('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>')]);
     if (!inAdm && IS_ADMIN) items.push(['admin', 'Admin panel', I('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>')]);
     items.push(['contact', 'Contact Adventurer’s Tome', I('<path d="M4 4h16v12H8l-4 4z"/>')]); if (window.pgBugReport) items.push(['bugs', 'Bugs, ideas & feedback', BUG_SVG]);
+    const OS = pgOtherSite(); if (window.PG_TEST || IS_OWNER) items.push(['site', OS.label, PG_SITE_IC]);
     const m = document.createElement('div'); m.className = 'ha-menu' + (desk ? ' ha-drop' : ' ha-sheet') + (desk && inAdm ? ' ha-up' : ''); m.setAttribute('role', 'menu');
     const who = desk ? '' : `<div class="ha-who">${(a => avaHTML(myName(), EMAIL, a.pic, '', '', a))(myAva())}<div><b>${esc(myName())}</b><small>${esc(EMAIL)}</small></div></div>`;
-    const HREF = { lobby: HUB, admin: ADMIN_URL }; // (places you go to are real links, so a middle-click or Ctrl-click opens them in a new tab)
+    const HREF = { lobby: HUB, admin: ADMIN_URL, site: OS.url }; // (places you go to are real links, so a middle-click or Ctrl-click opens them in a new tab)
     m.innerHTML = `${desk ? '' : '<div class="ha-grab" aria-hidden="true"></div>'}${who}<div class="ha-items">${items.map(([k, t, ic]) => HREF[k] ? `<a role="menuitem" data-ha="${k}" href="${esc(HREF[k])}">${ic}<span>${t}</span></a>` : `<button type="button" role="menuitem" data-ha="${k}">${ic}<span>${t}</span></button>`).join('')}</div><button type="button" role="menuitem" class="ha-out" data-ha="out">${I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>')}<span>Sign out</span></button>`;
     const dim = desk ? null : Object.assign(document.createElement('div'), { className: 'ha-dim' });
     const shut = () => { document.removeEventListener('click', away, true); document.removeEventListener('keydown', esc_); btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open'); m.classList.add('out'); if (dim) dim.classList.add('out'); setTimeout(() => { m.remove(); if (dim) dim.remove(); }, PG_CALM ? 0 : 200); };
@@ -3091,6 +3097,7 @@ function hub(fs, auth, G, ctx) {
     btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open'); setTimeout(() => { document.addEventListener('click', away, true); document.addEventListener('keydown', esc_); const f = m.querySelector('[data-ha]'); if (f) f.focus({ preventScroll: true }); }, 0);
     m.querySelectorAll('a[data-ha]').forEach(a => a.addEventListener('auxclick', () => shut()));
     m.querySelectorAll('[data-ha]').forEach(b => b.onclick = e => { if (b.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.button)) { shut(); return; } if (b.tagName === 'A') e.preventDefault(); const k = b.dataset.ha; shut();
+      if (k === 'site') { location.href = OS.url; return; }
       if (k === 'pic') pickPic(); if (k === 'name') renameMe(); if (k === 'admin') pgGo(ADMIN_URL); if (k === 'lobby') pgGo(HUB); if (k === 'contact') pgContact(); if (k === 'bugs') setTimeout(() => window.pgBugReport && window.pgBugReport(), 0); if (k === 'out') signOut();
       if (k === 'theme') { const next = pgDark() ? 'light' : 'dark', de = document.documentElement, f = () => { de.setAttribute('data-pgtheme', next); try { localStorage.setItem('pg-theme', next); } catch (x) {} };
         if (!PG_CALM && document.startViewTransition) document.startViewTransition(f); else f(); } }); }
