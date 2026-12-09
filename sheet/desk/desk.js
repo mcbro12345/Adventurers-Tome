@@ -1985,7 +1985,10 @@ const phInn = L => L.querySelector(':scope > .dk-phin');
 function phSet(st, q) { const p = phAt(q); st.q = q; st.top.style.transform = p.top; st.sh.style.transform = p.sh; st.sh.style.opacity = String(p.shO); st.under.style.transform = p.box; st.uin.style.transform = p.inn; st.dim.style.opacity = String(p.dim); }
 function phTo(st, q1, ms, done, ease) {
   const q0 = st.q, o = { duration: ms, easing: ease || 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
-  st.anims.forEach(a => a.cancel()); [st.top, st.sh, st.under, st.uin].forEach(x => x.style.transform = ''); st.sh.style.opacity = st.dim.style.opacity = '';
+  st.anims.forEach(a => a.cancel());
+  // (already there, e.g. a swipe brought back to where it started: nothing to move. Animating from a place to the same
+  //  place leaves the end of the animation empty, and the picture behind was shown whole for its length.)
+  if (Math.abs(q1 - q0) < 1e-4) { st.anims = []; phSet(st, q1); if (PHST === st && done) done(); return; } [st.top, st.sh, st.under, st.uin].forEach(x => x.style.transform = ''); st.sh.style.opacity = st.dim.style.opacity = '';
   // (keyframes at the start, the end, and where the lower picture's edge stops moving, so every part keeps in step)
   const W = innerWidth, qk = W / (W + PH_OUT), qs = [q0]; if ((qk - q0) * (qk - q1) < 0) qs.push(qk); qs.push(q1);
   const off = q => q1 === q0 ? 0 : (q - q0) / (q1 - q0), fr = f => qs.map(q => Object.assign({ offset: off(q) }, f(phAt(q))));
