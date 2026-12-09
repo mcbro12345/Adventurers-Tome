@@ -1968,11 +1968,12 @@ function phSnap() {
 // q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
 // (only transforms and opacity move: those a phone can slide smoothly)
 const phDimOf = L => L.querySelector(':scope > .dk-phdim') || L.appendChild(Object.assign(document.createElement('div'), { className: 'dk-phdim' }));
-function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * W}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.dim.style.opacity = String(.28 * (1 - q)); }
+const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow leaves with it)
+function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * (W + PH_OUT)}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.dim.style.opacity = String(.28 * (1 - q)); }
 function phTo(st, q1, ms, done) {
   const W = innerWidth, q0 = st.q, o = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
   st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.dim.style.opacity = '';
-  st.anims = [st.top.animate([{ transform: `translateX(${q0 * W}px)` }, { transform: `translateX(${q1 * W}px)` }], o),
+  st.anims = [st.top.animate([{ transform: `translateX(${q0 * (W + PH_OUT)}px)` }, { transform: `translateX(${q1 * (W + PH_OUT)}px)` }], o),
     st.under.animate([{ transform: `translateX(${-(1 - q0) * .28 * W}px)` }, { transform: `translateX(${-(1 - q1) * .28 * W}px)` }], o),
     st.dim.animate([{ opacity: .28 * (1 - q0) }, { opacity: .28 * (1 - q1) }], o)];
   st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
@@ -1995,7 +1996,7 @@ function phNav(fn, dir) {
   const b = phSnap(); if (!b) { a.remove(); return r; }
   dir = dir || (d1 < d0 ? -1 : 1);
   if (dir > 0) { phCache(Math.max(0, d1 - 1)); const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, () => { phEnd(true); PHC.push(a); }); }
-  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 340, () => phEnd()); }
+  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 420, () => phEnd()); }
   return r;
 }
 // an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
@@ -2043,7 +2044,7 @@ function phGestures() {
   const end = () => {
     const g = G; G = null; if (!g) return; ['touchmove', 'touchend', 'touchcancel'].forEach(k => g.tgt.removeEventListener(k, k === 'touchmove' ? mv : end)); if (!g.on) return;
     if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
-      if (go) phTo(st, 1, Math.max(160, 340 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); });
+      if (go) phTo(st, 1, Math.max(280, 480 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); });
       else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
         if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
         const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
