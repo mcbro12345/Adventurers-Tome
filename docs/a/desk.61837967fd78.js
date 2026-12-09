@@ -1687,6 +1687,15 @@ function paint() {
 // Where each scrolling area was is remembered for the visit, not just across one redraw: going to another tab and back
 // (or another page and back) returns to the same place.
 const KEEPM = {};
+// a page's floating buttons (Notes, Back) stay put while screens change: one that appears fades in, one that goes fades out
+function navFadeBefore() { const m = {}; $$('.dk-page .dk-phnav > [data-act]').forEach(b => { m[b.dataset.act + '|' + b.textContent] = b; }); return m; }
+function navFadeAfter(was) {
+  if (calm() || !ROOT) return; const now = {}; $$('.dk-page .dk-phnav > [data-act]').forEach(b => { now[b.dataset.act + '|' + b.textContent] = b; });
+  Object.keys(now).forEach(k => { if (!was[k]) now[k].animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); });
+  Object.keys(was).forEach(k => { if (now[k]) return; const o = was[k], r = o.getBoundingClientRect(); if (!r.width || +getComputedStyle(o.parentElement).opacity < .1) return; const g = o.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.classList.add('dk-navghost');
+    [['position', 'fixed'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['margin', '0'], ['z-index', '41'], ['pointer-events', 'none']].forEach(([a, v]) => g.style.setProperty(a, v, 'important'));
+    ROOT.appendChild(g); g.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.94)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove(); });
+}
 function paint0(pg) {
   $$('[data-keep]').forEach(el => { KEEPM[el.dataset.keep] = el.scrollTop; }); const keep = KEEPM; window.DK_KEEP = keep;
   const a = document.activeElement, fid = a && ROOT.contains(a) && a.id, sel = fid && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null, y = scrollY;
@@ -1697,7 +1706,9 @@ function paint0(pg) {
   const slot = ROOT.querySelector('.dk-partyslot'), inParty = UI.tab === 'party' && !!slot;
   if (slot) slot.hidden = !inParty; pg.hidden = inParty; ROOT.classList.toggle('dk-onparty', inParty);
   if (inParty) { pg.innerHTML = ''; try { animView(pg); } catch (e) {} return; }
+  const navWas = navFadeBefore();
   pg.innerHTML = UI.tab === 'bestiary' ? bestiaryHTML() : UI.tab === 'gen' ? genHTML() : UI.tab === 'loot' ? lootHTML() : UI.tab === 'tokens' ? tokensHTML() : UI.tab === 'notes' ? notesHTML() : sessionsHTML();
+  navFadeAfter(navWas);
   if (edA) { const ed = document.getElementById(edA.id); if (ed) { ed.focus({ preventScroll: true }); if (edA.off >= 0) setCaretOffset(ed, edA.off); } }
   try { notesAfterPaint(); } catch (e) { console.warn(e); }
   $$('.dk-ttl2').forEach(ttlGrow);
@@ -2212,29 +2223,56 @@ const phSwipeOK = () => !phIOS() || phApp(); // (in Safari itself, the edge swip
 const phKey = () => UI.tab + '|' + (UI.tab === 'notes' ? UI.np || '' : UI.tab === 'bestiary' && UI.bopen ? UI.best || '' : '');
 const phDepth = () => !PH() ? 0 : UI.tab === 'notes' ? (UI.np ? 1 + (UI.nback || []).length : 0) : UI.tab === 'bestiary' ? (UI.bopen && getC(UI.best) ? 1 : 0) : 0;
 function phBackRun() { if (UI.tab === 'notes' && UI.np) return (UI.nback || []).length ? nBack() : nHome(); if (UI.tab === 'bestiary' && UI.bopen) return bBack(); }
-const PH_FIXED = '.dk-phfab, .dk-phadd, .dk-phhome';
+const PH_FIXED = '.dk-phfab, .dk-phadd';
 // a still picture of the screen as it is now, in a layer of its own (the bars that float over it go along, where they are)
 function phSnap() {
   const pg = $('.dk-page'); if (!pg || pg.hidden) return null;
   const L = document.createElement('div'); L.className = 'dk-phlayer'; L.setAttribute('aria-hidden', 'true'); L.inert = true;
   const sc = document.createElement('div'); sc.className = 'dk-phsc'; const sp = document.createElement('div'); sp.style.height = Math.max(0, pg.getBoundingClientRect().top + scrollY) + 'px';
-  const c = pg.cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-mlist').forEach(x => x.remove());
-  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail); L.append(sc);
-  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); L.append(k); });
-  const bg = getComputedStyle(ROOT); L.style.setProperty('--phbg', bg.backgroundImage !== 'none' ? `${bg.backgroundImage}, ${bg.backgroundColor}` : bg.backgroundColor);
+  // (rows of a long list that are off the screen go in the picture as blank space of the same height, without copying them)
+  const H = innerHeight, skip = new Map();
+  pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
+  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs'); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; }; // (a row just tapped isn't pictured pressed)
+  const c = copy(pg);
+  c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
+  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail);
+  // (the picture has no background of its own: the page's real background stays behind it, so no colour can change)
+  const inn = document.createElement('div'); inn.className = 'dk-phin'; inn.append(sc); L.append(inn);
+  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); inn.append(k); });
   ROOT.appendChild(L); sc.scrollTop = scrollY; return L;
 }
 // q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
-function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * W}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.under.style.filter = `brightness(${.8 + .2 * q})`; }
-function phTo(st, q1, ms, done) {
-  const W = innerWidth, q0 = st.q, o = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
-  st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.under.style.filter = '';
-  st.anims = [st.top.animate([{ transform: `translateX(${q0 * W}px)` }, { transform: `translateX(${q1 * W}px)` }], o),
-    st.under.animate([{ transform: `translateX(${-(1 - q0) * .28 * W}px)`, filter: `brightness(${.8 + .2 * q0})` }, { transform: `translateX(${-(1 - q1) * .28 * W}px)`, filter: `brightness(${.8 + .2 * q1})` }], o)];
+// (only transforms and opacity move: those a phone can slide smoothly)
+const phDimOf = L => L.querySelector(':scope > .dk-phdim') || L.appendChild(Object.assign(document.createElement('div'), { className: 'dk-phdim' }));
+const PH_GLIDE = 'cubic-bezier(.25,.6,.3,1)'; // (going back: an even glide that eases out, not a jump)
+const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow leaves with it)
+// where everything is for a given q. The lower picture is seen only to the left of the sliding screen's edge: its box is
+// moved left so it ends at that edge, and what's inside it is moved back the same amount (plus a little drift)
+function phAt(q) { const W = innerWidth, e = q * (W + PH_OUT), cut = Math.min(0, e - W), drift = -(1 - q) * .28 * W;
+  return { top: `translateX(${e}px)`, sh: `translateX(${e}px)`, shO: 1 - q, box: `translateX(${cut}px)`, inn: `translateX(${drift - cut}px)`, dim: .28 * (1 - q) }; }
+const phInn = L => L.querySelector(':scope > .dk-phin');
+function phSet(st, q) { const p = phAt(q); st.q = q; st.top.style.transform = p.top; st.sh.style.transform = p.sh; st.sh.style.opacity = String(p.shO); st.under.style.transform = p.box; st.uin.style.transform = p.inn; st.dim.style.opacity = String(p.dim); }
+function phTo(st, q1, ms, done, ease) {
+  const q0 = st.q, o = { duration: ms, easing: ease || 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+  st.anims.forEach(a => a.cancel()); [st.top, st.sh, st.under, st.uin].forEach(x => x.style.transform = ''); st.sh.style.opacity = st.dim.style.opacity = '';
+  // (keyframes at the start, the end, and where the lower picture's edge stops moving, so every part keeps in step)
+  const W = innerWidth, qk = W / (W + PH_OUT), qs = [q0]; if ((qk - q0) * (qk - q1) < 0) qs.push(qk); qs.push(q1);
+  const off = q => q1 === q0 ? 0 : (q - q0) / (q1 - q0), fr = f => qs.map(q => Object.assign({ offset: off(q) }, f(phAt(q))));
+  st.anims = [st.top.animate(fr(p => ({ transform: p.top })), o), st.sh.animate(fr(p => ({ transform: p.sh, opacity: p.shO })), o),
+    st.under.animate(fr(p => ({ transform: p.box })), o), st.uin.animate(fr(p => ({ transform: p.inn })), o), st.dim.animate(fr(p => ({ opacity: p.dim })), o)];
   st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
 }
-function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); const st = PHST = { under, top, q: 0, anims: [] }; return st; }
-function phEnd() { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.under.remove(); st.top.remove(); const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
+function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; if (!under.isConnected) ROOT.appendChild(under); if (!top.isConnected) ROOT.appendChild(top); under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); if (under._y != null) phInn(under).firstChild.scrollTop = under._y;
+  // (the sliding screen's shadow is a soft edge of its own beside it, fading out as the screen leaves)
+  const sh = document.createElement('div'); sh.className = 'dk-phshadow'; sh.setAttribute('aria-hidden', 'true'); ROOT.appendChild(sh);
+  const st = PHST = { under, top, sh, uin: phInn(under), dim: phDimOf(under), q: 0, anims: [] }; return st; }
+// keep: the lower picture is put away for later (it's the screen a swipe back will show) instead of thrown away
+function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove(); st.sh.remove();
+  if (keep) { st.under._y = st.uin.firstChild.scrollTop; st.under.remove(); st.under.style.removeProperty('transform'); st.uin.style.removeProperty('transform'); st.dim.style.opacity = '0'; st.under.classList.remove('dk-phunder'); } else st.under.remove();
+  const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
+// pictures of the screens a swipe back would show, one per step down (made when each was left)
+const PHC = [];
+function phCache(n) { while (PHC.length > n) { const x = PHC.pop(); x && x.remove(); } }
 // runs a step that changes the screen, and slides between the before and after pictures
 function phNav(fn, dir) {
   if (!PH() || calm() || PHNAV || !ROOT) return fn();
@@ -2243,53 +2281,64 @@ function phNav(fn, dir) {
   if (!a) return r; if (k0 === k1 || k0.split('|')[0] !== k1.split('|')[0]) { a.remove(); return r; }
   const b = phSnap(); if (!b) { a.remove(); return r; }
   dir = dir || (d1 < d0 ? -1 : 1);
-  if (dir > 0) { const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, phEnd); } else { const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 340, phEnd); }
+  if (dir > 0) { phCache(Math.max(0, d1 - 1)); const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, () => { phEnd(true); PHC.push(a); }); }
+  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 440, () => phEnd(), PH_GLIDE); }
   return r;
 }
 // an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
 function phHist() {
-  if (!PH() || IGNPOP) return; const d = phDepth(), on = !!(history.state && history.state.dkph);
-  try { if (d > 0 && !on) history.pushState(Object.assign({}, history.state, { dkph: 1 }), ''); else if (d === 0 && on) { IGNPOP = true; history.back(); } } catch (e) {}
+  // (the Desk never steps the browser back itself: after a reload that step can land on an older copy of the page, which
+  //  loads the whole site again. Going home just marks this step as home; the next screen opened adds a new one.)
+  if (!PH()) return; const d = phDepth(), st = history.state || {}; if (!d && PHC.length && !PHST) phCache(0);
+  try { if (d > 0 && st.dkph !== 1) history.pushState(Object.assign({}, st, { dkph: 1 }), ''); else if (d === 0 && st.dkph === 1) history.replaceState(Object.assign({}, st, { dkph: 0 }), ''); } catch (e) {}
 }
-function phPop() { if (IGNPOP) { IGNPOP = false; return; } if (!PH() || !ROOT || !phDepth()) return; if (PHST) phEnd(); if (phSwipeOK()) phNav(phBackRun, -1); else { PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } }
+function phPop() { if (!PH() || !ROOT || !phDepth()) return; if (PHST) phEnd(); if (phSwipeOK()) phNav(phBackRun, -1); else { PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } }
+// (a finger on something that scrolls sideways itself is left to it)
+function phHScroll(el) { for (let n = el; n && n !== ROOT; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 4) { const o = getComputedStyle(n).overflowX; if (o === 'auto' || o === 'scroll') return true; } } return false; }
 function phGestures() {
   let G = null;
   const pt = e => e.touches && e.touches[0];
   on(document, 'touchstart', e => {
-    G = null; const t = pt(e); if (!t || e.touches.length !== 1 || !PH() && !ROOT.classList.contains('dk-touch') || calm() || PHST || $('.dk-modal.open')) return;
+    if (G && G.tgt) end(); G = null; const t = pt(e); if (!t || e.touches.length !== 1 || !PH() && !ROOT.classList.contains('dk-touch') || calm() || PHST || $('.dk-modal.open')) return;
     const rail = ROOT.querySelector('.dk-rail'), drawer = rail && getComputedStyle(rail).position === 'fixed';
     if (drawer && UI.tree && (e.target.closest('.dk-rail') || e.target.closest('.dk-scrim'))) G = { k: 'close', rail, x: t.clientX, y: t.clientY };
-    else if (t.clientX <= 22 && phSwipeOK() && PH() && phDepth() > 0) G = { k: 'back', x: t.clientX, y: t.clientY };
+    else if (PH() && phDepth() > 0 && (phSwipeOK() || t.clientX > 18) && !e.target.closest('input, select, textarea, .dk-ed:focus, .dk-ed:focus *, .dk-t2s, .dk-phpins, .dk-phchips, .dk-tbl, table, .dk-phadd, .dk-tools2, [data-noswipe]') && !phHScroll(e.target)) G = { k: 'back', x: t.clientX, y: t.clientY };
     else if (t.clientX <= 22 && phSwipeOK() && drawer && !UI.tree && !phDepth()) G = { k: 'open', rail, x: t.clientX, y: t.clientY };
-    if (G) { G.t = performance.now(); G.vx = 0; G.lx = t.clientX; G.lt = G.t; }
+    // (the rest of this touch is heard on the touched element itself: going back redraws the screen, and a touch whose
+    //  element has been replaced no longer reaches the document)
+    if (G) { G.t = performance.now(); G.vx = 0; G.lx = t.clientX; G.lt = G.t; const tg = G.tgt = e.target; tg.addEventListener('touchmove', mv, { passive: false }); tg.addEventListener('touchend', end); tg.addEventListener('touchcancel', end); }
   }, { passive: true });
-  on(document, 'touchmove', e => {
+  const mv = e => {
     if (!G) return; const t = pt(e); if (!t) return; const dx = t.clientX - G.x, dy = t.clientY - G.y, now = performance.now();
     if (!G.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { G = null; return; } if (Math.abs(dx) < 10) return;
       if (G.k === 'close' && dx > 0) { G = null; return; } if (G.k !== 'close' && dx < 0) { G = null; return; }
       G.on = true; G.x = t.clientX;
-      if (G.k === 'back') { // picture the screen, go back underneath it, then the picture follows the finger
-        G.save = { tab: UI.tab, np: UI.np, nback: (UI.nback || []).slice(), nview: UI.nview, bopen: UI.bopen, best: UI.best, y: scrollY };
-        const a = phSnap(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } const b = phSnap(); if (!a || !b) { a && a.remove(); b && b.remove(); G = null; return; }
-        G.st = phStart(b, a); phSet(G.st, 0); }
+      if (G.k === 'back') { // the open screen follows the finger, over a picture of the screen it goes back to
+        G.nav = $('.dk-page .dk-phnav'); if (G.nav) G.navA = G.nav.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+        const under = PHC.length === phDepth() ? PHC[PHC.length - 1] : null, a = phSnap(); if (!a) { G = null; return; }
+        if (under) { G.cached = true; G.st = phStart(under, a); }
+        else { // (no picture kept, e.g. after a reload: go back underneath first, and undo that if the swipe is let go)
+          G.save = { tab: UI.tab, np: UI.np, nback: (UI.nback || []).slice(), nview: UI.nview, bopen: UI.bopen, best: UI.best, y: scrollY };
+          PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } const b = phSnap(); if (!b) { a.remove(); G = null; return; } G.st = phStart(b, a); }
+        phSet(G.st, 0); }
       else { G.w = G.rail.getBoundingClientRect().width || 300; G.scrim = ROOT.querySelector('.dk-scrim'); G.rail.style.transition = 'none'; if (G.scrim) G.scrim.style.transition = 'none'; } }
     if (e.cancelable) e.preventDefault();
     const d = t.clientX - G.x; G.vx = (t.clientX - G.lx) / Math.max(1, now - G.lt); G.lx = t.clientX; G.lt = now;
     if (G.k === 'back') phSet(G.st, Math.max(0, Math.min(1, d / innerWidth)));
     else { const off = G.k === 'close' ? Math.min(0, d) : Math.min(0, -G.w + Math.max(0, d)); G.off = off; G.rail.style.transform = `translateX(${off}px)`; if (G.scrim) { G.scrim.style.opacity = String(1 + off / G.w); G.scrim.style.pointerEvents = 'none'; } }
-  }, { passive: false });
+  };
   const end = () => {
-    const g = G; G = null; if (!g || !g.on) return;
+    const g = G; G = null; if (!g) return; ['touchmove', 'touchend', 'touchcancel'].forEach(k => g.tgt.removeEventListener(k, k === 'touchmove' ? mv : end)); if (!g.on) return;
     if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
-      if (go) phTo(st, 1, Math.max(160, 340 * (1 - st.q)), phEnd);
-      else phTo(st, 0, 240, () => { // not far enough: the screen that was open comes back as it was
+      if (go) phTo(st, 1, Math.max(380, 560 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); }, PH_GLIDE);
+      else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
+        if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
         const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
       return; }
     const open = g.k === 'open' ? (g.off > -g.w * .65 || g.vx > .35) && g.vx > -.2 : !(g.off < -g.w * .3 || g.vx < -.35);
     const r = g.rail, sc = g.scrim; r.style.transition = 'transform .22s cubic-bezier(.32,.72,0,1)'; r.style.transform = open ? 'translateX(0)' : 'translateX(-105%)'; if (sc) { sc.style.transition = 'opacity .22s'; sc.style.opacity = open ? '1' : '0'; }
     setTimeout(() => { if (!!UI.tree !== open) { UI.tree = open; ROOT.classList.toggle('dk-tree-open', open); } [r, sc].forEach(x => x && ['transition', 'transform', 'opacity', 'pointer-events'].forEach(k => x.style.removeProperty(k))); }, 230);
   };
-  on(document, 'touchend', end, { passive: true }); on(document, 'touchcancel', end, { passive: true });
   on(window, 'popstate', phPop);
   // a pop-up on a phone is a sheet: pull it down from its top to put it away
   let S2 = null;
@@ -3619,8 +3668,8 @@ function notesRailHTML() {
 function notesPhoneHTML() {
   const p = pageById(UI.np);
   if (p) { const bk = (UI.nback || []).length ? pageById(UI.nback[UI.nback.length - 1].id) : null;
-    // Back (top left) only after following a link from another page; the Notes button (bottom left) always goes to the notes home
-    return `<div class="dk-nph dk-nphp">${bk ? phBar('data-act="nback"', bk.title, '') : ''}<button class="dk-phhome" data-act="nhome" aria-label="All notes">${ICON.notes}<span>Notes</span></button><main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
+    // bottom left: a round Notes button (always back to the notes home), and beside it Back, only after following a link from another page
+    return `<div class="dk-nph dk-nphp"><div class="dk-phnav"><button class="dk-phpill dk-phhome" data-act="nhome" aria-label="All notes" title="All notes">${ICON.notes}</button>${bk ? `<button class="dk-phpill" data-act="nback" aria-label="Back to ${esc(bk.title)}">${ICON.back}<span>${esc(bk.title)}</span></button>` : ''}</div><main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
   const all = pagesList(), res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
   const row = (x, sub) => `<button class="dk-phrow" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<span><b>${esc(x.title)}${dupName(x) ? ` <i class="dk-npath">in ${esc(pagePath(x))}</i>` : ''}</b><small>${sub}</small></span>${PH_CHEV}</button>`;
   const fab = `<div class="dk-menu dk-phfab"><button class="dk-phfabb" data-act="menu" aria-label="New page, map or import" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>New ${esc(t.n.toLowerCase())}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div>`;
