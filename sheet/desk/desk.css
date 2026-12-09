@@ -2031,3 +2031,40 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 .dk-svr.dk-svpc { grid-template-columns: auto minmax(0, 1fr) auto; cursor: pointer; }
 .dk-svr.dk-svpc .dk-hint { margin: 0; white-space: nowrap; }
 @media (max-width: 520px) { .dk-svr.dk-svpc .dk-hint { display: none; } }
+
+/* ===== Phones and tablets: sized for a finger. Only touch screens get .dk-touch (see mobileDev), so none of this
+   changes the Desk on a computer. ===== */
+.dk.dk-touch .dk-tb { min-width: 40px; min-height: 40px; }
+.dk.dk-touch .dk-btn, .dk.dk-touch .dk-act { min-height: 40px; }
+.dk.dk-touch .dk-rl { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+.dk.dk-touch .dk-f:not(textarea) { min-height: 40px; }
+.dk.dk-touch .dk-tc { min-height: 42px; }
+.dk.dk-touch .dk-tksw { width: 40px; height: 40px; }
+.dk.dk-touch input[type=checkbox]:not(.dk-swi), .dk.dk-touch input[type=radio] { width: 20px; height: 20px; }
+.dk.dk-touch label.dk-chk { min-height: 36px; align-items: center; }
+.dk.dk-touch .dk-link[data-act] { min-height: 32px; display: inline-flex; align-items: center; }
+.dk.dk-touch .dk-lst { min-height: 40px; }
+/* the party page inside the Desk */
+.dk.dk-touch .pm-hb { min-height: 40px; }
+.dk.dk-touch .pm-qt { min-height: 38px; }
+.dk.dk-touch .hp-rename { min-width: 32px; min-height: 32px; }
+.dk.dk-touch .dk-partyslot .btn { min-height: 40px; }
+/* phones: a shorter header, and its buttons share the whole width at a finger's size */
+@media (max-width: 640px) {
+  .dk.dk-touch .dk-logo .hl-d20, .dk.dk-touch .dk-brand > svg { width: 46px !important; height: 46px !important; }
+  .dk.dk-touch .dk-brand h1 { font-size: 1.45rem !important; }
+  .dk.dk-touch .dk-tools { display: flex; justify-content: space-between; width: 100%; gap: 4px; }
+  .dk.dk-touch .dk-tools .dk-histb { display: contents; }
+  .dk.dk-touch .dk-tools > button, .dk.dk-touch .dk-tools > a:not(.dk-acct), .dk.dk-touch .dk-tools .dk-histb > button { flex: 1 1 0; width: auto; min-width: 0; max-width: 52px; height: 40px; min-height: 40px; }
+  .dk.dk-touch .dk-tools svg { width: 18px; height: 18px; }
+}
+.dk.dk-touch .dk-chp-side .dk-qtype, .dk.dk-touch .dk-chp-side .dk-f { height: 38px; min-height: 38px !important; }
+.dk.dk-touch .dk-tools2 button { min-width: 40px; min-height: 40px; }
+/* tablets: the dividers you drag to resize the side panels are wide enough to grab with a finger */
+.dk.dk-touch[data-tab=notes] .dk-nsplit { width: 24px; margin-left: -8px; }
+.dk.dk-touch[data-tab=sessions] .dk-sess > .dk-nsplit { width: 24px; margin-left: -6px; }
+/* phones: the party page lines up with the other tabs, and its cards fit the narrowest phones */
+@media (max-width: 640px) {
+  .dk.dk-touch .dk-partyslot .pw.inbody { padding-left: 12px !important; padding-right: 12px !important; }
+  .dk.dk-touch .dk-partyslot .pm-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}

@@ -279,7 +279,7 @@ const dSince = ms => { const t0 = Date.now() - ms; let n = 0; for (let i = DHIST
 function dOpenHistory() {
   const lb = s => esc(String(s).replace(/^Edit: /, ''));
   const list = DHIST.slice().reverse().map((e, j) => `<li><span class="dk-htm" title="${esc(new Date(e.t).toLocaleString())}">${dTime(e.t)}</span><span class="dk-hl">${lb(e.label)} <small>· ${dAgo(e.t)}</small></span><button class="dk-btn sm" data-act="drewind" data-n="${j + 1}" title="Undo this change and everything after it">Rewind here</button></li>`).join('');
-  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. Undo and Redo also work with Ctrl+Z and Ctrl+Y. Notes keep their own undo while you type in a page.</p>
+  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. ${ROOT && ROOT.classList.contains('dk-touch') ? '' : 'Undo and Redo also work with Ctrl+Z and Ctrl+Y.'} Notes keep their own undo while you type in a page.</p>
     <div class="dk-hrb"><b>Roll back the last</b>${[['1 min', 60000], ['5 min', 300000], ['15 min', 900000], ['1 hour', 3600000], ['Today', Date.now() - new Date().setHours(0, 0, 0, 0)]].map(([t, ms]) => `<button class="dk-chip" data-act="drbquick" data-ms="${ms}">${t} <small>${dSince(ms)}</small></button>`).join('')}</div>
     ${DHIST.length ? `<ol class="dk-hist">${list}</ol>` : '<p class="dk-hint">No changes recorded yet.</p>'}
     ${DREDO.length ? `<p class="dk-hint">${DREDO.length} undone change${DREDO.length === 1 ? '' : 's'} can be redone. <button class="dk-btn sm" data-act="dredoall">Redo all</button></p>` : ''}
@@ -2132,8 +2132,8 @@ function mount(root, ctx) {
   root.classList.add('dk');
   // (the party's characters, kept up to date: they're in each creature's Target list)
   PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
-  // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
-  if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
+  // Phones and tablets: the whole Desk, laid out for a touch screen
+  // (phones and tablets get the whole Desk: it used to send them away here)
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>
     <div class="dk-modal" role="presentation"><div class="dk-mcard" role="dialog" aria-modal="true"></div></div>
     <div class="dk-rolls" aria-live="polite"></div><div class="dk-toasts" aria-live="polite"></div><input type="file" class="dk-impf" accept=".json,application/json" hidden><input type="file" class="dk-imgf" accept="image/*" hidden><input type="file" class="dk-tokf" accept="image/*" hidden><input type="file" class="dk-nimgf" accept="image/*" hidden><input type="file" class="dk-mapf" accept="image/*" hidden><input type="file" class="dk-nimpf" accept=".docx,.lk,.md,.markdown,.txt,.html,.htm,.zip,.textpack,.json,image/*" multiple hidden><input type="file" class="dk-ndirf" webkitdirectory multiple hidden><div class="dk-auto" hidden></div><input type="file" class="dk-notef" accept=".pdf,.docx,.txt,.md,.markdown,text/plain,application/pdf" multiple hidden>`;
@@ -2149,7 +2149,8 @@ function mount(root, ctx) {
   if (readTurnHP()) S.savedAt = Date.now();
   setSync(CTX.fs ? 'Loading…' : 'Saved on this device');
   // Phones: a party you run opens on its party page only (roller, turn order, and a button to open the full Desk)
-  LITE = !!(CTX.partyHost && mobileDev()); ROOT.classList.toggle('dk-lite', LITE); if (LITE) UI.tab = 'party';
+  // (phones and tablets get the whole Desk too, laid out for a touch screen: see .dk-touch)
+  LITE = false; ROOT.classList.remove('dk-lite'); ROOT.classList.toggle('dk-touch', mobileDev());
   if (CTX.partyHost) { const slot = document.createElement('div'); slot.className = 'dk-partyslot'; root.insertBefore(slot, root.querySelector('.dk-page').nextSibling); slot.appendChild(CTX.partyHost); }
   render();
   // each top-bar button stays lit while the window it opened is up
@@ -2174,7 +2175,6 @@ function mount(root, ctx) {
   on(window, 'message', onR20Msg); on(document, 'visibilitychange', onVis); on(window, 'storage', onStorage);
   setTimeout(r20Hello, 400);
   cloudBoot(); notesBoot().finally(() => { if (ROOT) nbkStart(); }); setTimeout(() => { if (ROOT) tokShrinkOld(); }, 3000);
-  if (LITE) setTimeout(phoneWarn, 700);
   return { unmount };
 }
 let LITE = false;
@@ -4168,7 +4168,7 @@ function onNotesClick(e) {
       if (a.dataset.lid) { const it = lootById(a.dataset.lid); if (!it) { toastInfo(LOOT.list == null ? 'Loading your loot — try again in a moment.' : 'That item isn’t in your loot any more.'); if (LOOT.list == null) lootLoad(); return true; }
         openModal(`<h2>${esc(it.name || 'Item')}</h2>${mnItemInfo(it, true)}<div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-act="mnloot">Open in Loot</button></div>`, { focus: false }); return true; }
       const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); return true; }
-    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
+    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else if (ROOT && ROOT.classList.contains('dk-touch')) { const u = a.href; toastInfo('Open this link?', [{ label: 'Open', fn: () => window.open(u, '_blank', 'noopener,noreferrer') }]); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
     if (t) openPage(t.id); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
@@ -4502,6 +4502,8 @@ function diceRoller() {
   DR = DR || drLoad();
   w = document.createElement('div'); w.className = 'drwin' + (drPhone() ? ' phone' : ''); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Dice roller');
   ROOT.appendChild(w); ROOT.classList.add('dk-dropen'); drPaint(); setTop();
+  // (a phone shows one sheet at a time: the turn order folds down to its title bar while the roller's up)
+  if (w.classList.contains('phone') && typeof window.pgTurnFold === 'function') window.pgTurnFold();
   // a phone's sheet keeps the height it opened at: new rolls scroll inside it instead of pushing it up the screen
   if (w.classList.contains('phone')) w.style.height = w.offsetHeight + 'px';
   // on a phone, toasts sit just above the sheet so they never cover it or the header
