@@ -1968,20 +1968,24 @@ function phSnap() {
 // q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
 // (only transforms and opacity move: those a phone can slide smoothly)
 const phDimOf = L => L.querySelector(':scope > .dk-phdim') || L.appendChild(Object.assign(document.createElement('div'), { className: 'dk-phdim' }));
+const PH_GLIDE = 'cubic-bezier(.25,.6,.3,1)'; // (going back: an even glide that eases out, not a jump)
 const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow leaves with it)
-function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * (W + PH_OUT)}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.dim.style.opacity = String(.28 * (1 - q)); }
-function phTo(st, q1, ms, done) {
-  const W = innerWidth, q0 = st.q, o = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
-  st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.dim.style.opacity = '';
-  st.anims = [st.top.animate([{ transform: `translateX(${q0 * (W + PH_OUT)}px)` }, { transform: `translateX(${q1 * (W + PH_OUT)}px)` }], o),
+function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = st.sh.style.transform = `translateX(${q * (W + PH_OUT)}px)`; st.sh.style.opacity = String(1 - q); st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.dim.style.opacity = String(.28 * (1 - q)); }
+function phTo(st, q1, ms, done, ease) {
+  const W = innerWidth, q0 = st.q, o = { duration: ms, easing: ease || 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+  st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.dim.style.opacity = st.sh.style.transform = st.sh.style.opacity = '';
+  const tx = q => ({ transform: `translateX(${q * (W + PH_OUT)}px)` });
+  st.anims = [st.top.animate([tx(q0), tx(q1)], o), st.sh.animate([Object.assign(tx(q0), { opacity: 1 - q0 }), Object.assign(tx(q1), { opacity: 1 - q1 })], o),
     st.under.animate([{ transform: `translateX(${-(1 - q0) * .28 * W}px)` }, { transform: `translateX(${-(1 - q1) * .28 * W}px)` }], o),
     st.dim.animate([{ opacity: .28 * (1 - q0) }, { opacity: .28 * (1 - q1) }], o)];
   st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
 }
 function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; if (!under.isConnected) ROOT.appendChild(under); if (!top.isConnected) ROOT.appendChild(top); under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); if (under._y != null) under.firstChild.scrollTop = under._y;
-  const st = PHST = { under, top, dim: phDimOf(under), q: 0, anims: [] }; return st; }
+  // (the sliding screen's shadow is a soft edge of its own beside it, fading out as the screen leaves)
+  const sh = document.createElement('div'); sh.className = 'dk-phshadow'; sh.setAttribute('aria-hidden', 'true'); ROOT.appendChild(sh);
+  const st = PHST = { under, top, sh, dim: phDimOf(under), q: 0, anims: [] }; return st; }
 // keep: the lower picture is put away for later (it's the screen a swipe back will show) instead of thrown away
-function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove();
+function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove(); st.sh.remove();
   if (keep) { st.under._y = st.under.firstChild.scrollTop; st.under.remove(); ['transform'].forEach(k => st.under.style.removeProperty(k)); st.dim.style.opacity = '0'; st.under.classList.remove('dk-phunder'); } else st.under.remove();
   const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
 // pictures of the screens a swipe back would show, one per step down (made when each was left)
@@ -1996,7 +2000,7 @@ function phNav(fn, dir) {
   const b = phSnap(); if (!b) { a.remove(); return r; }
   dir = dir || (d1 < d0 ? -1 : 1);
   if (dir > 0) { phCache(Math.max(0, d1 - 1)); const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, () => { phEnd(true); PHC.push(a); }); }
-  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 420, () => phEnd()); }
+  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 440, () => phEnd(), PH_GLIDE); }
   return r;
 }
 // an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
@@ -2044,7 +2048,7 @@ function phGestures() {
   const end = () => {
     const g = G; G = null; if (!g) return; ['touchmove', 'touchend', 'touchcancel'].forEach(k => g.tgt.removeEventListener(k, k === 'touchmove' ? mv : end)); if (!g.on) return;
     if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
-      if (go) phTo(st, 1, Math.max(280, 480 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); });
+      if (go) phTo(st, 1, Math.max(380, 560 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); }, PH_GLIDE);
       else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
         if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
         const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });

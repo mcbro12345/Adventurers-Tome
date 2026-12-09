@@ -2199,7 +2199,8 @@ html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabl
 .dk-phlayer * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; transition: none !important; }
 .dk-phlayer > .dk-phsc { position: absolute; inset: 0; overflow: hidden; }
 .dk-phlayer > .dk-phsc > .dk-page { visibility: visible !important; }
-.dk-phupper { z-index: 26; box-shadow: -14px 0 34px rgba(0,0,0,.38); background: var(--bg); }
+.dk-phupper { z-index: 26; background: var(--bg); }
+.dk-phshadow { position: fixed; top: 0; bottom: 0; left: -40px; width: 40px; z-index: 26; pointer-events: none; background: linear-gradient(to left, rgba(0,0,0,.34), rgba(0,0,0,.12) 45%, transparent); will-change: transform, opacity; }
 .dk-phupper.dk-phfixbg { background: var(--phbg) 0 0 / 100vw 100vh no-repeat, var(--phbgc); }
 .dk-phupper:not(.dk-phfixbg) { background: none; }
 .dk-phbgd { position: absolute; left: 0; right: 0; z-index: -1; }
