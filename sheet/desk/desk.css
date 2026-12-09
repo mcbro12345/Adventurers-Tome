@@ -2071,7 +2071,10 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 
 /* ===== Phones: Notes and the Bestiary as phone screens (see notesPhoneHTML / bestiaryPhoneHTML). These elements only
    exist on a touch screen 640px wide or less, so nothing here reaches a computer or a tablet. ===== */
-.dk-phtop { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: -12px -12px 0; padding: 10px 12px 8px; background: var(--bg); }
+.dk-phtop { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: -12px -12px 0; padding: 10px 12px 14px; background: transparent; transition: background-color .2s ease; }
+/* no band behind the search: it only frosts once the list scrolls under it, and fades out at its lower edge */
+html.dk-scrl .dk-phtop { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent); mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
+.dk-phtop + * { margin-top: -6px; }
 .dk-phsearch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--soft); box-sizing: border-box; }
 .dk-phsearch:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
 .dk-phsearch svg { flex: none; }
@@ -2097,7 +2100,8 @@ select.dk-phchip { padding-right: 28px !important; }
 .dk-phlist, .dk .dk-phtree { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .dk-phrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 12px 8px 14px; border: 0; border-bottom: 1px solid var(--line2); background: none; color: var(--ink); text-align: left; box-sizing: border-box; }
 .dk-phrow:last-child { border-bottom: 0; }
-.dk-phrow:active, .dk-phpin:active, .dk .dk-phlist .dk-mrow:active { background: var(--card2); }
+.dk-phrow.dk-prs, .dk-phpin.dk-prs, .dk .dk-phlist .dk-mrow.dk-prs, .dk .dk-phtree .dk-ntrow.dk-prs { background: var(--card2); }
+.dk .dk-phlist .dk-mrow.on:not(.dk-prs) { background: none; border-color: transparent; }
 .dk-phrow > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .dk-phrow b { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-phrow small { color: var(--soft); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2112,7 +2116,8 @@ select.dk-phchip { padding-right: 28px !important; }
 .dk .dk-phtree .dk-ntrow { min-height: 48px; padding-right: 8px; }
 .dk .dk-phtree .dk-ntn { min-height: 46px; font-size: 1rem; }
 .dk .dk-phtree .dk-caret { width: 40px; min-height: 46px; }
-.dk-phtools { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; padding-right: 72px; }
+.dk-phtools { display: flex; justify-content: flex-start; flex-wrap: nowrap; gap: 2px; margin: 14px 0 0; }
+.dk-phtools .dk-btn { flex: 0 1 auto; min-width: 0; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 .dk-nph:not(.dk-nphp) { padding-bottom: 84px; }
 /* the round + button, above the site's tab button */
 .dk-phfab { position: fixed !important; right: max(16px, env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 40; }
@@ -2157,3 +2162,13 @@ html.dk-kb .dk-phfab { display: none; }
 .dk .dk-phadd .dk-f, .dk .dk-phadd .dk-btn { height: 46px; min-height: 46px; }
 html.dk-kb .dk-phadd { position: static; margin-top: 12px; box-shadow: none; border-radius: 14px; border: 1px solid var(--line); }
 html.dk-phsub .pgp { display: none !important; }
+
+/* touch: a press shows only once the finger rests on something (.dk-prs, set by the Desk), never while it's scrolling */
+.dk.dk-touch, .dk.dk-touch * { -webkit-tap-highlight-color: transparent; }
+.dk.dk-touch :is(.dk-btn, .dk-tb, .dk-tabs button, .dk-seg2 button, .dr-die, .dk-hpi):active:not(.dk-prs) { transform: none; }
+.dk.dk-touch .dk-acct:active:not(.dk-prs) .pg-ava { transform: none; }
+.dk.dk-touch :is(.dk-btn, .dk-tb).dk-prs:not(:disabled) { transform: scale(.97); }
+.dk.dk-touch :is(.dk-tabs button, .dk-seg2 button).dk-prs { transform: scale(.95); }
+.dk.dk-touch .dr-die.dk-prs { transform: scale(.94); }
+.dk.dk-touch .dk-hpi.dk-prs { transform: scale(.96); }
+.dk.dk-touch .dk-acct.dk-prs .pg-ava { transform: scale(.92); }

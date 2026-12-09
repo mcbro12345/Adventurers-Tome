@@ -1986,7 +1986,14 @@ async function onClick(e) {
     case 'clearlog': return clearLog();
     case 'menu': { const m = b.closest('.dk-menu'), was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); return; }
     // (the page list can be put away on a computer, so the page gets the whole width)
-    case 'nhide': { UI.nhide = !UI.nhide; saveUI(); const v = $('.dk-notesv'); if (v) v.classList.toggle('dk-nhid', !!UI.nhide); const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
+    case 'nhide': { const v = $('.dk-notesv'); if (v && v._na) return; UI.nhide = !UI.nhide; saveUI();
+      // the page list fades and slides away, then the page glides over into its place (and back the other way)
+      if (v) { const hide = !!UI.nhide, m = v.querySelector(':scope > .dk-main'), rail = v.querySelector(':scope > .dk-rail'), sb = v.querySelector(':scope > .dk-nshowb');
+        const flip = () => { const x0 = m.getBoundingClientRect().left; v.classList.toggle('dk-nhid', hide); const dx = x0 - m.getBoundingClientRect().left; if (Math.abs(dx) > 1) m.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+        if (!m || !rail || !v.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || getComputedStyle(rail).display === 'none' && hide) v.classList.toggle('dk-nhid', hide);
+        else if (hide) { const an = v._na = rail.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-18px)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' }); an.onfinish = an.oncancel = () => { if (v._na !== an) return; v._na = null; flip(); an.cancel(); if (sb) sb.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); }; }
+        else { flip(); rail.animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); } }
+      const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
     case 'tree': UI.tree = !UI.tree; ROOT.classList.toggle('dk-tree-open', UI.tree); return;
     case 'newsess': return askText('New encounter', 'Encounter ' + (S.sessions.length + 1), v => { newSession(v); UI.tab = 'sessions'; UI.tree = false; save(); paint(); setTimeout(() => { const q = $('#dk-addq'); if (q) q.focus(); }, 50); }, { okLabel: 'Create', hint: 'Name it after the night you’ll play, or the adventure.' });
     case 'toggle': { const sid = b.dataset.sid, cur = (curSession() || {}).id === sid; UI.open[sid] = !(cur ? UI.open[sid] !== false : !!UI.open[sid]); } saveUI(); return paint();
@@ -2196,6 +2203,14 @@ function mount(root, ctx) {
   // Phones: a party you run opens on its party page only (roller, turn order, and a button to open the full Desk)
   // (phones and tablets get the whole Desk too, laid out for a touch screen: see .dk-touch)
   on(ROOT, 'input', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-ttl2')) { if (/\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' '); ttlGrow(t); } });
+  // touch: show a press only after the finger rests (90ms) or on a quick tap, never while it's scrolling
+  { let pe = null, pt = 0, px = 0, py = 0; const PSEL = 'button, a, [data-act], .dk-phrow, .dk-phpin, .dk-mrow, .dk-ntrow';
+    const poff = () => { clearTimeout(pt); if (pe) { pe.classList.remove('dk-prs'); pe = null; } };
+    on(ROOT, 'touchstart', e => { poff(); if (e.touches.length !== 1 || !e.target.closest) return; const el = e.target.closest(PSEL); if (!el || el.disabled) return; pe = el; px = e.touches[0].clientX; py = e.touches[0].clientY; pt = setTimeout(() => el.classList.add('dk-prs'), 90); }, { passive: true });
+    on(ROOT, 'touchmove', e => { if (pe && (Math.abs(e.touches[0].clientX - px) > 8 || Math.abs(e.touches[0].clientY - py) > 8)) poff(); }, { passive: true });
+    on(ROOT, 'touchend', () => { if (!pe) return; const el = pe; clearTimeout(pt); pe = null; el.classList.add('dk-prs'); setTimeout(() => el.classList.remove('dk-prs'), 130); }, { passive: true });
+    on(ROOT, 'touchcancel', poff, { passive: true });
+    const scr = () => { poff(); document.documentElement.classList.toggle('dk-scrl', scrollY > 2); }; on(window, 'scroll', scr, { passive: true }); scr(); }
   LITE = false; ROOT.classList.remove('dk-lite'); ROOT.classList.toggle('dk-touch', mobileDev());
   // (turning a phone or tablet can cross into or out of the phone screens: draw again when it does)
   { let wasPH = null; on(window, 'resize', () => { const n = PH(); if (wasPH !== null && n !== wasPH) paint(); wasPH = n; }); }
