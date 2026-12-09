@@ -197,8 +197,10 @@ service cloud.firestore {
     match /parties/{p} {
       allow get: if admin() || (signedIn() && (me() in resource.data.people || me() in resource.data.invited || partyMgr(resource.data)));
       allow list: if admin() || (signedIn() && (me() in resource.data.people || me() in resource.data.invited));
+      // (a new party starts with only its DM in it: nobody else can be put on its list without joining or being invited)
       allow create: if signedIn() && request.resource.data.dm == me() && request.resource.data.by == me() && request.resource.data.chars.size() == 0
-        && me() in request.resource.data.people && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+        && request.resource.data.people == [me()] && request.resource.data.get('mgrs', []).size() == 0
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80;
       allow update: if admin() || (signedIn() && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.get('updatedAt', 0) is number && request.resource.data.get('via', '') is string && request.resource.data.get('via', '').size() <= 80
         && (mgrOK() || joinOK() || leaveOK() || selfOffOK() || declineOK()));

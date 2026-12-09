@@ -340,6 +340,8 @@ const ICON = {
   notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/></svg>',
   importIc: '<svg class="dk-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>',
   exportIc: '<svg class="dk-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>',
+  // crossed swords: an encounter (a fight)
+  encounter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5 18 3h3v3l-3.5 3.5"/><path d="m5 14 4 4M7 17l-3 3M3 19l2 2"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
@@ -1655,7 +1657,7 @@ function topHTML() {
   const b = CTX.back, p = CTX.party;
   return `
     <div class="dk-bcol"><div class="dk-brand">${CTX.logo && typeof CTX.logo.html === 'function' ? `<span class="dk-logo">${CTX.logo.html()}</span>` : '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 36 11v18L20 38 4 29V11z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 2v36M4 11l32 18M36 11 4 29" stroke="currentColor" stroke-width="1.2" opacity=".55"/></svg>'}<div><small>${p ? esc(p.name || 'Your party') : 'Adventurer’s Tome'}</small><h1>DM’s Desk</h1></div></div></div>
-    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.folder}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button>${mobileDev() ? '' : `<button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button>`}</nav>
+    <nav class="dk-tabs" role="tablist">${CTX.partyHost ? `<button role="tab" data-act="tab" data-tab="party" aria-selected="${UI.tab === 'party'}" class="${UI.tab === 'party' ? 'on' : ''}">${ICO_PARTY}<span>Party</span></button>` : ''}<button role="tab" data-act="tab" data-tab="sessions" aria-selected="${UI.tab === 'sessions'}" class="${UI.tab === 'sessions' ? 'on' : ''}">${ICON.encounter}<span>Encounters</span></button><button role="tab" data-act="tab" data-tab="notes" aria-selected="${UI.tab === 'notes'}" class="${UI.tab === 'notes' ? 'on' : ''}">${ICON.notes}<span>Notes</span></button><button role="tab" data-act="tab" data-tab="bestiary" aria-selected="${UI.tab === 'bestiary'}" class="${UI.tab === 'bestiary' ? 'on' : ''}">${ICON.book}<span>Bestiary</span></button><button role="tab" data-act="tab" data-tab="gen" aria-selected="${UI.tab === 'gen'}" class="${UI.tab === 'gen' ? 'on' : ''}">${ICON.dice}<span>Generate</span></button><button role="tab" data-act="tab" data-tab="loot" aria-selected="${UI.tab === 'loot'}" class="${UI.tab === 'loot' ? 'on' : ''}">${ICON.chest}<span>Loot</span></button>${mobileDev() ? '' : `<button role="tab" data-act="tab" data-tab="tokens" aria-selected="${UI.tab === 'tokens'}" class="${UI.tab === 'tokens' ? 'on' : ''}">${ICON.token}<span>Tokens</span></button>`}</nav>
     <div class="dk-tools"><span class="dk-sync${/couldn|offline|retry/i.test(syncMsg) ? ' bad' : ''}${/…/.test(syncMsg) ? ' busy' : ''}" title="${esc(syncMsg)}">${esc(syncMsg)}</span>
       <span class="dk-histb"><button class="dk-tb" data-act="dundo" aria-label="Undo">${ICON.undo}</button><button class="dk-tb" data-act="dredo" aria-label="Redo">${ICON.redo}</button><button class="dk-tb" data-act="dhistory" title="Change history" aria-label="Change history">${ICON.hist}</button></span>
       ${p && typeof CTX.turnOrder === 'function' ? `<button class="dk-tb dk-tobtn" data-act="turnorder" title="Turn order" aria-label="Turn order">${ICON.init}</button>` : ''}<button class="dk-tb" data-act="diceroller" title="Dice roller" aria-pressed="${!!$('.drwin:not(.closing)')}">${ICON.dice}<span class="dk-tl">Roll</span></button>
@@ -1736,7 +1738,7 @@ function sessionsHTML() {
     <main class="dk-main" data-keep="smain-${s ? s.id : ''}-${UI.sel || ''}-${UI.sv || ''}">${s ? `${phoneBar(s, sel)}${sel ? detailHTML(sel, s) : overviewHTML(s)}` : emptyHTML()}</main></div>`;
 }
 function emptyHTML() {
-  return `<div class="dk-empty"><div class="dk-emblem">${ICON.folder}</div><h2>Your first encounter</h2><p>An encounter holds the creatures you’ll run: tracked HP, conditions and turns, with every attack, save and spell one click away.</p><button class="dk-btn gold big" data-act="newsess">${ICON.plus} New encounter</button></div>`;
+  return `<div class="dk-empty"><div class="dk-emblem">${ICON.encounter}</div><h2>Your first encounter</h2><p>An encounter holds the creatures you’ll run: tracked HP, conditions and turns, with every attack, save and spell one click away.</p><button class="dk-btn gold big" data-act="newsess">${ICON.plus} New encounter</button></div>`;
 }
 function railHTML(cur) {
   const tree = S.sessions.map(s => {
@@ -2232,35 +2234,51 @@ function phSnap() {
   // (rows of a long list that are off the screen go in the picture as blank space of the same height, without copying them)
   const H = innerHeight, skip = new Map();
   pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
-  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; };
+  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs');
+    // (a part that scrolls on its own, like the row of chips, becomes a plain clipped box showing the same part: an iPhone
+    //  gives a scrolling part inside a sliding picture a lighter backing of its own)
+    if (n !== pg) { const cs = getComputedStyle(n); if (/auto|scroll/.test(cs.overflowX + cs.overflowY)) { k.style.setProperty('overflow', 'clip', 'important'); if (n.scrollLeft || n.scrollTop) k._sh = [n.scrollLeft, n.scrollTop]; } } for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); if (k._sh) [...k.children].forEach(x => { x.style.translate = `${-k._sh[0]}px ${-k._sh[1]}px`; }); return k; }; // (a row just tapped isn't pictured pressed)
+  // (bars that stick to the top as the page scrolls are placed in the picture just where they are on screen, without
+  //  sticking: an iPhone draws a sticking bar inside a sliding picture with a lighter box behind it)
+  const stick = []; pg.querySelectorAll('.dk-phtop, .dk-phbar').forEach(el => { if (getComputedStyle(el).position !== 'sticky') return; const r1 = el.getBoundingClientRect().top; el.style.position = 'static'; const r0 = el.getBoundingClientRect().top; el.style.position = ''; stick.push([el, r1 - r0]); });
+  const stuck = new Map(stick);
   const c = copy(pg);
+  { const o = pg.querySelectorAll('.dk-phtop, .dk-phbar'), k = c.querySelectorAll('.dk-phtop, .dk-phbar'); o.forEach((el, i) => { if (!stuck.has(el) || !k[i]) return; k[i].style.setProperty('position', 'relative', 'important'); k[i].style.setProperty('top', stuck.get(el) + 'px', 'important'); }); }
   c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
-  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail); L.append(sc);
-  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); L.append(k); });
-  // the page's background, drawn exactly as the real page draws it here (so nothing changes colour when the picture goes):
-  // a phone that keeps it still on screen gets it still; an iPhone, which scrolls it with the page, gets it at the page's place
-  const bg = getComputedStyle(ROOT), img = bg.backgroundImage !== 'none' ? bg.backgroundImage.replace(/\)\s*fixed/g, ')') : 'none';
-  if (/fixed/.test(bg.backgroundAttachment) && !phIOS()) { L.style.setProperty('--phbg', img); L.style.setProperty('--phbgc', bg.backgroundColor); L.classList.add('dk-phfixbg'); }
-  else { const rr = ROOT.getBoundingClientRect(), bd = document.createElement('div'); bd.className = 'dk-phbgd'; Object.assign(bd.style, { top: rr.top + scrollY + 'px', height: ROOT.offsetHeight + 'px', backgroundImage: img, backgroundColor: bg.backgroundColor, backgroundSize: bg.backgroundSize, backgroundPosition: bg.backgroundPosition, backgroundRepeat: bg.backgroundRepeat }); sc.prepend(bd); }
+  const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail);
+  // (the picture has no background of its own: the page's real background stays behind it, so no colour can change)
+  const inn = document.createElement('div'); inn.className = 'dk-phin'; inn.append(sc); L.append(inn);
+  pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); inn.append(k); });
   ROOT.appendChild(L); sc.scrollTop = scrollY; return L;
 }
 // q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
 // (only transforms and opacity move: those a phone can slide smoothly)
 const phDimOf = L => L.querySelector(':scope > .dk-phdim') || L.appendChild(Object.assign(document.createElement('div'), { className: 'dk-phdim' }));
-function phSet(st, q) { const W = innerWidth; st.q = q; st.top.style.transform = `translateX(${q * W}px)`; st.under.style.transform = `translateX(${-(1 - q) * .28 * W}px)`; st.dim.style.opacity = String(.28 * (1 - q)); }
-function phTo(st, q1, ms, done) {
-  const W = innerWidth, q0 = st.q, o = { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
-  st.anims.forEach(a => a.cancel()); st.top.style.transform = st.under.style.transform = st.dim.style.opacity = '';
-  st.anims = [st.top.animate([{ transform: `translateX(${q0 * W}px)` }, { transform: `translateX(${q1 * W}px)` }], o),
-    st.under.animate([{ transform: `translateX(${-(1 - q0) * .28 * W}px)` }, { transform: `translateX(${-(1 - q1) * .28 * W}px)` }], o),
-    st.dim.animate([{ opacity: .28 * (1 - q0) }, { opacity: .28 * (1 - q1) }], o)];
+const PH_GLIDE = 'cubic-bezier(.25,.6,.3,1)'; // (going back: an even glide that eases out, not a jump)
+const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow leaves with it)
+// where everything is for a given q. The lower picture is seen only to the left of the sliding screen's edge: its box is
+// moved left so it ends at that edge, and what's inside it is moved back the same amount (plus a little drift)
+function phAt(q) { const W = innerWidth, e = q * (W + PH_OUT), cut = Math.min(0, e - W), drift = 0; // (the screen behind stays exactly where it will be: no drift, so nothing in it shifts or looks different)
+  return { top: `translateX(${e}px)`, sh: `translateX(${e}px)`, shO: 1 - q, box: `translateX(${cut}px)`, inn: `translateX(${drift - cut}px)`, dim: 0 }; } // (no darkening of the screen behind: nothing changes colour)
+const phInn = L => L.querySelector(':scope > .dk-phin');
+function phSet(st, q) { const p = phAt(q); st.q = q; st.top.style.transform = p.top; st.sh.style.transform = p.sh; st.sh.style.opacity = String(p.shO); st.under.style.transform = p.box; st.uin.style.transform = p.inn; st.dim.style.opacity = String(p.dim); }
+function phTo(st, q1, ms, done, ease) {
+  const q0 = st.q, o = { duration: ms, easing: ease || 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' };
+  st.anims.forEach(a => a.cancel()); [st.top, st.sh, st.under, st.uin].forEach(x => x.style.transform = ''); st.sh.style.opacity = st.dim.style.opacity = '';
+  // (keyframes at the start, the end, and where the lower picture's edge stops moving, so every part keeps in step)
+  const W = innerWidth, qk = W / (W + PH_OUT), qs = [q0]; if ((qk - q0) * (qk - q1) < 0) qs.push(qk); qs.push(q1);
+  const off = q => q1 === q0 ? 0 : (q - q0) / (q1 - q0), fr = f => qs.map(q => Object.assign({ offset: off(q) }, f(phAt(q))));
+  st.anims = [st.top.animate(fr(p => ({ transform: p.top })), o), st.sh.animate(fr(p => ({ transform: p.sh, opacity: p.shO })), o),
+    st.under.animate(fr(p => ({ transform: p.box })), o), st.uin.animate(fr(p => ({ transform: p.inn })), o), st.dim.animate(fr(p => ({ opacity: p.dim })), o)];
   st.q = q1; st.anims[0].onfinish = () => { if (PHST === st) done && done(); };
 }
-function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; if (!under.isConnected) ROOT.appendChild(under); if (!top.isConnected) ROOT.appendChild(top); under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); if (under._y != null) under.firstChild.scrollTop = under._y;
-  const st = PHST = { under, top, dim: phDimOf(under), q: 0, anims: [] }; return st; }
+function phStart(under, top) { const pg = $('.dk-page'); if (pg) pg.style.visibility = 'hidden'; if (!under.isConnected) ROOT.appendChild(under); if (!top.isConnected) ROOT.appendChild(top); under.classList.add('dk-phunder'); top.classList.add('dk-phupper'); if (under._y != null) phInn(under).firstChild.scrollTop = under._y;
+  // (the sliding screen's shadow is a soft edge of its own beside it, fading out as the screen leaves)
+  const sh = document.createElement('div'); sh.className = 'dk-phshadow'; sh.setAttribute('aria-hidden', 'true'); ROOT.appendChild(sh);
+  const st = PHST = { under, top, sh, uin: phInn(under), dim: phDimOf(under), q: 0, anims: [] }; return st; }
 // keep: the lower picture is put away for later (it's the screen a swipe back will show) instead of thrown away
-function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove();
-  if (keep) { st.under._y = st.under.firstChild.scrollTop; st.under.remove(); ['transform'].forEach(k => st.under.style.removeProperty(k)); st.dim.style.opacity = '0'; st.under.classList.remove('dk-phunder'); } else st.under.remove();
+function phEnd(keep) { const st = PHST; if (!st) return; PHST = null; st.anims.forEach(a => a.cancel()); st.top.remove(); st.sh.remove();
+  if (keep) { st.under._y = st.uin.firstChild.scrollTop; st.under.remove(); st.under.style.removeProperty('transform'); st.uin.style.removeProperty('transform'); st.dim.style.opacity = '0'; st.under.classList.remove('dk-phunder'); } else st.under.remove();
   const pg = $('.dk-page'); if (pg) pg.style.visibility = ''; }
 // pictures of the screens a swipe back would show, one per step down (made when each was left)
 const PHC = [];
@@ -2274,7 +2292,7 @@ function phNav(fn, dir) {
   const b = phSnap(); if (!b) { a.remove(); return r; }
   dir = dir || (d1 < d0 ? -1 : 1);
   if (dir > 0) { phCache(Math.max(0, d1 - 1)); const st = phStart(a, b); phSet(st, 1); phTo(st, 0, 380, () => { phEnd(true); PHC.push(a); }); }
-  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 340, () => phEnd()); }
+  else { phCache(Math.max(0, d1)); const st = phStart(b, a); phSet(st, 0); phTo(st, 1, 440, () => phEnd(), PH_GLIDE); }
   return r;
 }
 // an open screen is one step in the browser's history, so the phone's own back closes it rather than leaving the Desk
@@ -2322,7 +2340,7 @@ function phGestures() {
   const end = () => {
     const g = G; G = null; if (!g) return; ['touchmove', 'touchend', 'touchcancel'].forEach(k => g.tgt.removeEventListener(k, k === 'touchmove' ? mv : end)); if (!g.on) return;
     if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
-      if (go) phTo(st, 1, Math.max(160, 340 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); });
+      if (go) phTo(st, 1, Math.max(380, 560 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); }, PH_GLIDE);
       else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
         if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
         const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
@@ -4691,7 +4709,7 @@ function sCtx(e) {
   if (row.dataset.iid) { const iid = row.dataset.iid, x = findInst(iid), g = groupOf(iid); if (!x || !g) return false; const c = instC(x), a = `data-iid="${esc(iid)}" data-sid="${esc(g.s.id)}"`;
     h = `<div class="dk-ctxh">${tokenHTML(c, 20)}<b>${esc(x.name)}</b></div>${c ? it('dup', 'add', 'Add another ' + esc(c.name), a) : ''}${it('rest', 'reset', 'Reset (full HP, uses back)', a)}${g.s.groups.length > 1 ? g.s.groups.filter(z => z !== g.g).map(z => it('movegrp', 'move', 'Move to ' + esc(z.name), a + ` data-gid="${esc(z.id)}"`)).join('') : ''}${it('rm', 'remove', 'Remove from encounter', a, 'red')}`; }
   else { const sObj = S.sessions.find(z => z.id === row.dataset.sid); if (!sObj) return false; const a = `data-sid="${esc(sObj.id)}"`;
-    h = `<div class="dk-ctxh">${ICON.folder}<b>${esc(sObj.title)}</b></div>${it('renamesess', 'rename', 'Rename', a)}${it('dupsess', 'copy', 'Duplicate encounter', a)}${it('delsess', 'trash', 'Delete encounter', a, 'red')}`; }
+    h = `<div class="dk-ctxh">${ICON.encounter}<b>${esc(sObj.title)}</b></div>${it('renamesess', 'rename', 'Rename', a)}${it('dupsess', 'copy', 'Duplicate encounter', a)}${it('delsess', 'trash', 'Delete encounter', a, 'red')}`; }
   e.preventDefault(); ctxOpen(h, e.clientX, e.clientY); return true;
 }
 // A long press on a touch screen opens the same menu
