@@ -2197,10 +2197,16 @@ html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabl
 .dk-phlayer > .dk-phsc { position: absolute; inset: 0; overflow: hidden; }
 .dk-phlayer > .dk-phsc > .dk-page { visibility: visible !important; }
 .dk-phupper { z-index: 26; background: var(--phbg, var(--bg)); box-shadow: -14px 0 34px rgba(0,0,0,.38); }
-/* the Notes button on a page: bottom left, where a thumb reaches; always back to all the notes */
-.dk-phhome { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 18px 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--gold-ink); font: 600 1rem system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
-.dk-phhome svg { width: 19px; height: 19px; }
-html.dk-kb .dk-phhome, .dk-nphp:has(.dk-ed:focus) .dk-phhome, .dk-nphp:has(.dk-title:focus) .dk-phhome { display: none; }
+/* a page's buttons, bottom left where a thumb reaches, just above the tab switcher: a round Notes button (always back to all
+   the notes), and beside it Back, which shows only after following a link from another page */
+.dk-phnav { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 28px); }
+.dk-phpill.dk-phhome { flex: none; width: 46px; height: 46px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; }
+.dk-phpill.dk-phhome svg { width: 21px; height: 21px; }
+.dk-phnav .dk-phpill:not(.dk-phhome) { min-width: 0; animation: dkMenuIn .2s cubic-bezier(.2,.8,.2,1); transform-origin: left center; }
+.dk-phpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 42px; padding: 0 18px 0 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--gold-ink); font: 600 1rem system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.dk-phpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-phpill svg { flex: none; width: 20px; height: 20px; }
+html.dk-kb .dk-phnav, .dk-nphp:has(.dk-ed:focus) .dk-phnav, .dk-nphp:has(.dk-title:focus) .dk-phnav { display: none; }
 .dk-nphp:not(:has(.dk-phbar)) .dk-page2 { padding-top: 2px !important; }
 .dk-nphp .dk-page2 { padding-bottom: 190px !important; }
 /* pop-ups on a phone rise from the bottom as sheets and sink back down */
