@@ -1987,12 +1987,20 @@ async function onClick(e) {
     case 'menu': { const m = b.closest('.dk-menu'), was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); return; }
     // (the page list can be put away on a computer, so the page gets the whole width)
     case 'nhide': { const v = $('.dk-notesv'); if (v && v._na) return; UI.nhide = !UI.nhide; saveUI();
-      // the page list fades and slides away, then the page glides over into its place (and back the other way)
-      if (v) { const hide = !!UI.nhide, m = v.querySelector(':scope > .dk-main'), rail = v.querySelector(':scope > .dk-rail'), sb = v.querySelector(':scope > .dk-nshowb');
-        const flip = () => { const x0 = m.getBoundingClientRect().left; v.classList.toggle('dk-nhid', hide); const dx = x0 - m.getBoundingClientRect().left; if (Math.abs(dx) > 1) m.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+      // one swipe: the page list slides off to the left (or back in) and the page moves with it, in step, the whole way
+      if (v) { const hide = !!UI.nhide, m = v.querySelector(':scope > .dk-main'), rail = v.querySelector(':scope > .dk-rail'), split = v.querySelector(':scope > .dk-nsplit'), sb = v.querySelector(':scope > .dk-nshowb');
+        const box = () => { const r = m.getBoundingClientRect(), cs = getComputedStyle(m); return { l: r.left, w: r.width, p: parseFloat(cs.paddingLeft) || 0 }; };
         if (!m || !rail || !v.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || getComputedStyle(rail).display === 'none' && hide) v.classList.toggle('dk-nhid', hide);
-        else if (hide) { const an = v._na = rail.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-18px)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' }); an.onfinish = an.oncancel = () => { if (v._na !== an) return; v._na = null; flip(); an.cancel(); if (sb) sb.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); }; }
-        else { flip(); rail.animate([{ opacity: 0, transform: 'translateX(-18px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); } }
+        else { const from = box(); v.classList.add('dk-nhid'); const H = box(); v.classList.remove('dk-nhid'); const S = box(), rr = rail.getBoundingClientRect(), fin = hide ? H : S;
+          // during the swipe the layout is the one with the list showing; the page keeps the wider text width the whole way
+          // (so nothing re-wraps while it moves, and the part past the right edge is out of sight)
+          const pad = fin.p, w = (H.w - H.p) + pad, dx0 = (from.l + from.p) - (S.l + pad), dx1 = (fin.l + fin.p) - (S.l + pad);
+          v.style.overflow = 'hidden'; m.style.boxSizing = 'border-box'; m.style.setProperty('width', w + 'px', 'important'); m.style.setProperty('max-width', 'none', 'important'); m.style.setProperty('padding-left', pad + 'px', 'important');
+          const off = -(rr.right + 4), o = { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' };
+          const an = v._na = m.animate([{ transform: `translateX(${dx0}px)` }, { transform: `translateX(${dx1}px)` }], o);
+          const ra = [rail, split].filter(Boolean).map(e => e.animate(hide ? [{ transform: 'none' }, { transform: `translateX(${off}px)` }] : [{ transform: `translateX(${off}px)` }, { transform: 'none' }], o));
+          an.onfinish = an.oncancel = () => { if (v._na !== an) return; v._na = null; v.classList.toggle('dk-nhid', hide); v.style.overflow = ''; ['box-sizing', 'width', 'max-width', 'padding-left'].forEach(k => m.style.removeProperty(k)); an.cancel(); ra.forEach(x => x.cancel());
+            if (hide && sb) sb.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' }); }; } }
       const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
     case 'tree': UI.tree = !UI.tree; ROOT.classList.toggle('dk-tree-open', UI.tree); return;
     case 'newsess': return askText('New encounter', 'Encounter ' + (S.sessions.length + 1), v => { newSession(v); UI.tab = 'sessions'; UI.tree = false; save(); paint(); setTimeout(() => { const q = $('#dk-addq'); if (q) q.focus(); }, 50); }, { okLabel: 'Create', hint: 'Name it after the night you’ll play, or the adventure.' });
@@ -2210,7 +2218,7 @@ function mount(root, ctx) {
     on(ROOT, 'touchmove', e => { if (pe && (Math.abs(e.touches[0].clientX - px) > 8 || Math.abs(e.touches[0].clientY - py) > 8)) poff(); }, { passive: true });
     on(ROOT, 'touchend', () => { if (!pe) return; const el = pe; clearTimeout(pt); pe = null; el.classList.add('dk-prs'); setTimeout(() => el.classList.remove('dk-prs'), 130); }, { passive: true });
     on(ROOT, 'touchcancel', poff, { passive: true });
-    const scr = () => { poff(); document.documentElement.classList.toggle('dk-scrl', scrollY > 2); }; on(window, 'scroll', scr, { passive: true }); scr(); }
+    const scr = () => { poff(); const h = document.documentElement; h.classList.toggle('dk-scrl', scrollY > 2); h.style.setProperty('--scrl', Math.min(1, Math.max(0, scrollY) / 60).toFixed(2)); }; on(window, 'scroll', scr, { passive: true }); scr(); }
   LITE = false; ROOT.classList.remove('dk-lite'); ROOT.classList.toggle('dk-touch', mobileDev());
   // (turning a phone or tablet can cross into or out of the phone screens: draw again when it does)
   { let wasPH = null; on(window, 'resize', () => { const n = PH(); if (wasPH !== null && n !== wasPH) paint(); wasPH = n; }); }
