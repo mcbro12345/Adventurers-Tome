@@ -1413,7 +1413,7 @@ function navFadeBefore() { const m = {}; $$('.dk-page .dk-phnav > [data-act]').f
 function navFadeAfter(was) {
   if (calm() || !ROOT) return; const now = {}; $$('.dk-page .dk-phnav > [data-act]').forEach(b => { now[b.dataset.act + '|' + b.textContent] = b; });
   Object.keys(now).forEach(k => { if (!was[k]) now[k].animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); });
-  Object.keys(was).forEach(k => { if (now[k]) return; const o = was[k], r = o.getBoundingClientRect(); if (!r.width) return; const g = o.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.classList.add('dk-navghost');
+  Object.keys(was).forEach(k => { if (now[k]) return; const o = was[k], r = o.getBoundingClientRect(); if (!r.width || +getComputedStyle(o.parentElement).opacity < .1) return; const g = o.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.classList.add('dk-navghost');
     [['position', 'fixed'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['margin', '0'], ['z-index', '41'], ['pointer-events', 'none']].forEach(([a, v]) => g.style.setProperty(a, v, 'important'));
     ROOT.appendChild(g); g.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.94)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove(); });
 }
@@ -1958,7 +1958,11 @@ function phSnap() {
   c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
   const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail); L.append(sc);
   pg.querySelectorAll(PH_FIXED).forEach(o => { const r = o.getBoundingClientRect(); if (!r.width) return; const k = o.cloneNode(true); k.querySelectorAll('[id], .dk-mlist').forEach(x => x.id ? x.removeAttribute('id') : x.remove()); [['position', 'absolute'], ['left', r.left + 'px'], ['top', r.top + 'px'], ['width', r.width + 'px'], ['height', r.height + 'px'], ['right', 'auto'], ['bottom', 'auto'], ['margin', '0']].forEach(([a, v]) => k.style.setProperty(a, v, 'important')); L.append(k); });
-  const bg = getComputedStyle(ROOT); L.style.setProperty('--phbg', bg.backgroundImage !== 'none' ? `${bg.backgroundImage}, ${bg.backgroundColor}` : bg.backgroundColor);
+  // the page's background, drawn exactly as the real page draws it here (so nothing changes colour when the picture goes):
+  // a phone that keeps it still on screen gets it still; an iPhone, which scrolls it with the page, gets it at the page's place
+  const bg = getComputedStyle(ROOT), img = bg.backgroundImage !== 'none' ? bg.backgroundImage.replace(/\)\s*fixed/g, ')') : 'none';
+  if (/fixed/.test(bg.backgroundAttachment) && !phIOS()) { L.style.setProperty('--phbg', img); L.style.setProperty('--phbgc', bg.backgroundColor); L.classList.add('dk-phfixbg'); }
+  else { const rr = ROOT.getBoundingClientRect(), bd = document.createElement('div'); bd.className = 'dk-phbgd'; Object.assign(bd.style, { top: rr.top + scrollY + 'px', height: ROOT.offsetHeight + 'px', backgroundImage: img, backgroundColor: bg.backgroundColor, backgroundSize: bg.backgroundSize, backgroundPosition: bg.backgroundPosition, backgroundRepeat: bg.backgroundRepeat }); sc.prepend(bd); }
   ROOT.appendChild(L); sc.scrollTop = scrollY; return L;
 }
 // q: 0 = the upper screen covers everything, 1 = it's gone off to the right and the lower one is in place
@@ -2023,6 +2027,7 @@ function phGestures() {
       if (G.k === 'close' && dx > 0) { G = null; return; } if (G.k !== 'close' && dx < 0) { G = null; return; }
       G.on = true; G.x = t.clientX;
       if (G.k === 'back') { // the open screen follows the finger, over a picture of the screen it goes back to
+        G.nav = $('.dk-page .dk-phnav'); if (G.nav) G.navA = G.nav.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
         const under = PHC.length === phDepth() ? PHC[PHC.length - 1] : null, a = phSnap(); if (!a) { G = null; return; }
         if (under) { G.cached = true; G.st = phStart(under, a); }
         else { // (no picture kept, e.g. after a reload: go back underneath first, and undo that if the swipe is let go)
@@ -2040,7 +2045,7 @@ function phGestures() {
     if (g.k === 'back') { const st = g.st, go = st.q > .35 || g.vx > .35;
       if (go) phTo(st, 1, Math.max(160, 340 * (1 - st.q)), () => { if (g.cached) { PHC.pop(); PHNAV = 1; try { phBackRun(); } finally { PHNAV = 0; } } phEnd(); });
       else phTo(st, 0, 240, () => { // not far enough: the screen that was open stays
-        if (g.cached) { phEnd(true); return; }
+        if (g.navA) g.navA.reverse(); if (g.cached) { phEnd(true); return; }
         const sv = g.save; Object.assign(UI, { tab: sv.tab, np: sv.np, nback: sv.nback, nview: sv.nview, bopen: sv.bopen, best: sv.best }); saveUI(); PHNAV = 1; try { paint(); } finally { PHNAV = 0; } scrollTo(0, sv.y); phEnd(); });
       return; }
     const open = g.k === 'open' ? (g.off > -g.w * .65 || g.vx > .35) && g.vx > -.2 : !(g.off < -g.w * .3 || g.vx < -.35);
