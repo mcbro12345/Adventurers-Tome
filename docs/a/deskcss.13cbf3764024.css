@@ -2193,16 +2193,26 @@ html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabl
 
 /* ---------- phones: app-like motion ---------- */
 /* the pictures of the two screens while one slides over the other */
-.dk-phlayer { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; will-change: transform; clip-path: inset(var(--toph, 0px) -60px 0 -60px); }
+.dk-phlayer { position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; will-change: transform; contain: strict; }
+.dk-phlayer > .dk-phdim { position: absolute; inset: 0; background: #000; opacity: 0; will-change: opacity; }
+/* (inside the pictures nothing frosts or moves: a phone slides plain pictures smoothly) */
+.dk-phlayer * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; transition: none !important; }
 .dk-phlayer > .dk-phsc { position: absolute; inset: 0; overflow: hidden; }
 .dk-phlayer > .dk-phsc > .dk-page { visibility: visible !important; }
-.dk-phupper { z-index: 26; background: var(--phbg, var(--bg)); box-shadow: -14px 0 34px rgba(0,0,0,.38); }
-/* a page's buttons, bottom left where a thumb reaches, just above the tab switcher: a round Notes button (always back to all
-   the notes), and beside it Back, which shows only after following a link from another page */
-.dk-phnav { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 28px); }
+.dk-phupper { z-index: 26; background: var(--bg); }
+.dk-phshadow { position: fixed; top: 0; bottom: 0; left: -40px; width: 40px; z-index: 26; pointer-events: none; background: linear-gradient(to left, rgba(0,0,0,.34), rgba(0,0,0,.12) 45%, transparent); will-change: transform, opacity; }
+.dk-phupper.dk-phfixbg { background: var(--phbg) 0 0 / 100vw 100vh no-repeat, var(--phbgc); }
+.dk-phupper:not(.dk-phfixbg) { background: none; }
+.dk-phbgd { position: absolute; left: 0; right: 0; z-index: -1; }
+.dk-phunder .dk-phbgd { display: none; }
+/* a page's buttons, bottom left where a thumb reaches, just above the tab switcher: a round Notes button on the left (always back to
+   all the notes), and Back on the right, which shows only after following a link from another page. They stay put and fade. */
+.dk-phnav { position: fixed; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 10px; pointer-events: none; visibility: visible !important; }
+.dk-phnav > * { pointer-events: auto; }
+.dk-phnav > [data-act=nback] { margin-left: auto; }
 .dk-phpill.dk-phhome { flex: none; width: 46px; height: 46px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; }
 .dk-phpill.dk-phhome svg { width: 21px; height: 21px; }
-.dk-phnav .dk-phpill:not(.dk-phhome) { min-width: 0; animation: dkMenuIn .2s cubic-bezier(.2,.8,.2,1); transform-origin: left center; }
+.dk-phnav .dk-phpill:not(.dk-phhome) { min-width: 0; }
 .dk-phpill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 42px; padding: 0 18px 0 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--gold-ink); font: 600 1rem system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .dk-phpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-phpill svg { flex: none; width: 20px; height: 20px; }
