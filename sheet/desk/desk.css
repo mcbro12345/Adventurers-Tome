@@ -2072,8 +2072,8 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
 /* ===== Phones: Notes and the Bestiary as phone screens (see notesPhoneHTML / bestiaryPhoneHTML). These elements only
    exist on a touch screen 640px wide or less, so nothing here reaches a computer or a tablet. ===== */
 .dk-phtop { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: -12px -12px 0; padding: 10px 12px 14px; background: transparent; transition: background-color .2s ease; }
-/* no band behind the search: it only frosts once the list scrolls under it, and fades out at its lower edge */
-html.dk-scrl .dk-phtop, html.dk-scrl .dk-phbar { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent); mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
+/* no background behind the search at all (the back bar frosts once something scrolls under it) */
+html.dk-scrl .dk-phbar { background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); -webkit-mask-image: linear-gradient(#000 calc(100% - 12px), transparent); mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
 .dk-phtop + * { margin-top: -6px; }
 .dk-phsearch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--soft); box-sizing: border-box; }
 .dk-phsearch:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
@@ -2126,7 +2126,8 @@ select.dk-phchip { padding-right: 28px !important; }
 .dk-phfab .dk-mlist { top: auto !important; bottom: calc(100% + 10px); right: 0; left: auto !important; min-width: 210px; }
 html.dk-kb .dk-phfab { display: none; }
 /* a screen's own top bar: back on the left, its menu on the right */
-.dk-phbar { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 6px; min-height: 52px; margin: -12px -12px 6px; padding: 4px 8px 10px; background: transparent; transition: background-color .2s ease; }
+.dk-phbar { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 6px; min-height: 52px; margin: -12px -12px 6px; padding: 4px 8px 36px; margin-bottom: -20px; pointer-events: none; background: transparent; transition: background-color .2s ease; }
+.dk-phbar > * { pointer-events: auto; }
 .dk-phback { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 70%; padding: 0 10px 0 4px; border: 0; background: none; color: var(--gold-ink); font: 600 1rem system-ui, sans-serif; }
 .dk-phback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-phback svg { width: 22px; height: 22px; flex: none; }
@@ -2174,10 +2175,15 @@ html.dk-phsub .pgp { display: none !important; }
 .dk.dk-touch .dk-acct.dk-prs .pg-ava { transform: scale(.92); }
 
 /* touch: no band behind the header either. Phones ignore the page's fixed background, so the header's own copy of it
-   showed as a different-coloured strip with a hard edge. Now the header is clear at the top of the page, and once
-   something scrolls under it, it frosts and fades out at its lower edge */
+   showed as a different-coloured strip with a hard edge. Now the header is clear at the top of the page; as the page
+   scrolls it frosts in gradually, and the frost fades out softly over a long edge below it */
 .dk.dk-touch .dk-top, html[data-pgtheme] .dk.dk-touch .dk-top { background: transparent !important; }
-.dk.dk-touch .dk-top::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: -16px; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .2s ease; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
-html.dk-scrl .dk.dk-touch .dk-top::after { opacity: 1; }
-/* with a search or back bar right under it, the two frost as one piece: only the lower bar fades out */
-.dk.dk-touch:has(.dk-phtop, .dk-phbar) .dk-top::after { bottom: 0; -webkit-mask-image: none; mask-image: none; }
+.dk.dk-touch .dk-top::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: -44px; z-index: -2; pointer-events: none; opacity: var(--scrl, 0); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), rgba(0,0,0,.82) calc(100% - 48px), rgba(0,0,0,.5) calc(100% - 32px), rgba(0,0,0,.2) calc(100% - 16px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 64px), rgba(0,0,0,.82) calc(100% - 48px), rgba(0,0,0,.5) calc(100% - 32px), rgba(0,0,0,.2) calc(100% - 16px), transparent); }
+/* a page's back bar sits right under it: the two frost as one piece, and the back bar's lower edge fades the same soft way */
+.dk.dk-touch:has(.dk-phbar) .dk-top::after { bottom: 0; -webkit-mask-image: none; mask-image: none; }
+html.dk-scrl .dk-phbar { -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), rgba(0,0,0,.6) calc(100% - 24px), rgba(0,0,0,.2) calc(100% - 10px), transparent) !important; mask-image: linear-gradient(#000 calc(100% - 40px), rgba(0,0,0,.6) calc(100% - 24px), rgba(0,0,0,.2) calc(100% - 10px), transparent) !important; }
+/* the site's phone rule pushes every button in the moment a finger lands, even to scroll: on the Desk, only a resting finger or a tap does */
+html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act], .dr-x, .dk-mwx):active:not(.dk-prs) { transform: none !important; filter: none !important; }
+html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabled) { transform: scale(.96) !important; filter: brightness(.92); }

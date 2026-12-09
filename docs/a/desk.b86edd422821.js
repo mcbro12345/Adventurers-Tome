@@ -558,7 +558,7 @@ const dSince = ms => { const t0 = Date.now() - ms; let n = 0; for (let i = DHIST
 function dOpenHistory() {
   const lb = s => esc(String(s).replace(/^Edit: /, ''));
   const list = DHIST.slice().reverse().map((e, j) => `<li><span class="dk-htm" title="${esc(new Date(e.t).toLocaleString())}">${dTime(e.t)}</span><span class="dk-hl">${lb(e.label)} <small>· ${dAgo(e.t)}</small></span><button class="dk-btn sm" data-act="drewind" data-n="${j + 1}" title="Undo this change and everything after it">Rewind here</button></li>`).join('');
-  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. Undo and Redo also work with Ctrl+Z and Ctrl+Y. Notes keep their own undo while you type in a page.</p>
+  openModal(`<h2>Change history</h2><p class="dk-hint">Every change to the desk is recorded here, newest first (up to ${DHMAX}). Typing in one box counts as one change. ${ROOT && ROOT.classList.contains('dk-touch') ? '' : 'Undo and Redo also work with Ctrl+Z and Ctrl+Y.'} Notes keep their own undo while you type in a page.</p>
     <div class="dk-hrb"><b>Roll back the last</b>${[['1 min', 60000], ['5 min', 300000], ['15 min', 900000], ['1 hour', 3600000], ['Today', Date.now() - new Date().setHours(0, 0, 0, 0)]].map(([t, ms]) => `<button class="dk-chip" data-act="drbquick" data-ms="${ms}">${t} <small>${dSince(ms)}</small></button>`).join('')}</div>
     ${DHIST.length ? `<ol class="dk-hist">${list}</ol>` : '<p class="dk-hint">No changes recorded yet.</p>'}
     ${DREDO.length ? `<p class="dk-hint">${DREDO.length} undone change${DREDO.length === 1 ? '' : 's'} can be redone. <button class="dk-btn sm" data-act="dredoall">Redo all</button></p>` : ''}
@@ -1673,10 +1673,14 @@ let PAINTING = false, PAINT_AGAIN = false;
 // while a row is being carried (Encounters, Notes) the page isn't redrawn under it; it catches up when it's let go
 let DRAG_LOCK = false, DRAG_MISSED = false;
 const dragLock = on => { DRAG_LOCK = on; if (!on && DRAG_MISSED) { DRAG_MISSED = false; setTimeout(paint, 0); } };
+// (a page's name on a phone wraps onto more lines rather than being cut off)
+function ttlGrow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 function paint() {
   if (DRAG_LOCK) { DRAG_MISSED = true; return; }
   try { edFlush(); } catch (e) {}
   if (!ROOT) return; const pg = $('.dk-page'); if (!pg) return;
+  // (a creature open on a phone has its own bar at the bottom: the site's tab button steps aside for it)
+  document.documentElement.classList.toggle('dk-phsub', PH() && UI.tab === 'bestiary' && !!UI.bopen && !!getC(UI.best));
   if (PAINTING) { if (!PAINT_AGAIN) { PAINT_AGAIN = true; setTimeout(() => { PAINT_AGAIN = false; paint(); }, 0); } return; }
   PAINTING = true; try { paint0(pg); } finally { PAINTING = false; }
 }
@@ -1696,6 +1700,7 @@ function paint0(pg) {
   pg.innerHTML = UI.tab === 'bestiary' ? bestiaryHTML() : UI.tab === 'gen' ? genHTML() : UI.tab === 'loot' ? lootHTML() : UI.tab === 'tokens' ? tokensHTML() : UI.tab === 'notes' ? notesHTML() : sessionsHTML();
   if (edA) { const ed = document.getElementById(edA.id); if (ed) { ed.focus({ preventScroll: true }); if (edA.off >= 0) setCaretOffset(ed, edA.off); } }
   try { notesAfterPaint(); } catch (e) { console.warn(e); }
+  $$('.dk-ttl2').forEach(ttlGrow);
   if (UI.tab === 'tokens') try { tkMount(); } catch (e) { console.warn(e); }
   if (UI.tab === 'loot') try { lootWire(); } catch (e) { console.warn(e); }
   $$('[data-keep]').forEach(el => { const want = keep[el.dataset.keep]; if (!want) return; el.scrollTop = want;
@@ -1883,7 +1888,45 @@ function bestRows(L, c) {
     box.insertAdjacentHTML('beforeend', rest.splice(0, 120).map(x => bestRow(x, c)).join('')); if (rest.length) requestAnimationFrame(() => setTimeout(more, 0)); }, 0);
   return L.slice(0, 60).map(x => bestRow(x, c)).join('');
 }
-function bestiaryHTML() {
+// ===== Phones: Notes and the Bestiary get their own screens, built for a phone (a touch screen 640px wide or less).
+// Same features, same buttons underneath (the same actions and fields as on a computer), laid out like a phone app:
+// one thing on screen at a time, a back button, lists you scroll with the page, and the main action at your thumb.
+const PH = () => !!(ROOT && ROOT.classList.contains('dk-touch') && innerWidth <= 640);
+const PH_CHEV = '<svg class="dk-phchev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const PH_SEARCH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+const PH_FILT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const phBar = (backAct, backLabel, right, extra = '') => `<div class="dk-phbar"><button class="dk-phback" ${backAct}>${ICON.back}<span>${esc(backLabel)}</span></button><span class="dk-grow"></span>${right || ''}</div>${extra}`;
+// ----- the Bestiary on a phone -----
+function bestiaryPhoneHTML() {
+  const c = getC(UI.best);
+  if (UI.bopen && c) {
+    const grps = []; S.sessions.forEach(s => s.groups.forEach(g => grps.push({ s, g }))); const cur = curSession(), defG = cur ? cur.id + '|' + cur.groups[0].id : '';
+    const menu = `<div class="dk-menu"><button class="dk-phic" data-act="menu" aria-label="More for ${esc(c.name)}" aria-haspopup="menu">${ICON.dots}</button><div class="dk-mlist" role="menu"><button data-act="copyc" data-cid="${esc(c.id)}">Copy &amp; edit</button>${c.src !== 'SRD' ? `<button data-act="editc" data-cid="${esc(c.id)}">Edit</button><button class="red" data-act="delc" data-cid="${esc(c.id)}">Delete</button>` : ''}</div></div>`;
+    return `<div class="dk-bph dk-bphv" data-keep="bview-${esc(c.id)}">${phBar('data-act="bback"', 'Bestiary', menu)}
+      <div class="dk-sbcard dk-phsb">${statBlock(c)}</div><p class="dk-credit">${esc(TOK_CREDIT)}.</p>
+      <div class="dk-phadd" role="group" aria-label="Add ${esc(c.name)} to an encounter"><input class="dk-f dk-num" id="dk-bCount" type="number" inputmode="numeric" min="1" max="30" value="1" aria-label="How many"><select class="dk-f" id="dk-bEnc" aria-label="Add to"><option value="__new">A new encounter</option>${grps.map(({ s, g }) => `<option value="${esc(s.id)}|${esc(g.id)}"${s.id + '|' + g.id === defG ? ' selected' : ''}>${esc(s.title)}${s.groups.length > 1 ? ' › ' + esc(g.name) : ''}</option>`).join('')}</select><button class="dk-btn gold" data-act="badd" data-cid="${esc(c.id)}">${ICON.plus} Add</button></div></div>`;
+  }
+  const L = filteredCreatures(), nf = [UI.crMin !== '' && UI.crMin != null, UI.crMax !== '' && UI.crMax != null, !!UI.type, !!UI.size, !!UI.src].filter(Boolean).length;
+  const chip = (k, t) => `<button class="dk-phchip on" data-act="bclr1" data-k="${k}" aria-label="Remove filter: ${esc(t)}">${esc(t)}${ICON.x}</button>`;
+  const chips = [(UI.crMin !== '' && UI.crMin != null) || (UI.crMax !== '' && UI.crMax != null) ? chip('cr', `CR ${UI.crMin !== '' && UI.crMin != null ? crLabel(UI.crMin) : '0'}–${UI.crMax !== '' && UI.crMax != null ? crLabel(UI.crMax) : '30'}`) : '', UI.type ? chip('type', UI.type) : '', UI.size ? chip('size', UI.size) : '', UI.src ? chip('src', UI.src === 'srd' ? 'SRD' : 'My creatures') : ''].join('');
+  return `<div class="dk-bph">
+    <div class="dk-phtop"><label class="dk-phsearch">${PH_SEARCH}<input class="dk-f" id="dk-bq" type="search" enterkeyhint="search" value="${esc(UI.q)}" placeholder="Search" aria-label="Search creatures" autocomplete="off"></label>
+      <button class="dk-phic dk-phfbtn${nf ? ' on' : ''}" data-act="bfilters" aria-label="Filters${nf ? ' (' + nf + ' on)' : ''}">${PH_FILT}${nf ? `<i>${nf}</i>` : ''}</button>
+      <div class="dk-menu"><button class="dk-phic" data-act="menu" aria-label="New creature, paste or backup" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu"><button data-act="newc">New creature</button><button data-act="paste">Paste stat block</button><button data-act="backup">Backup</button></div></div></div>
+    <div class="dk-phchips">${chips}<span class="dk-phcount">${plural(L.length, 'creature')}</span><span class="dk-grow"></span><div class="dk-sort" role="group" aria-label="Sort"><button class="${UI.sort === 'name' ? 'on' : ''}" data-act="bsort" data-v="name">A–Z</button><button class="${UI.sort === 'cr' ? 'on' : ''}" data-act="bsort" data-v="cr">CR</button></div></div>
+    <div class="dk-mlist2 dk-phlist" data-keep="blist">${bestRows(L, c) || `<p class="dk-phnone">Nothing matches.${nf || UI.q ? ' <button class="dk-link" data-act="bclear">Clear the search and filters</button>' : ''}</p>`}</div></div>`;
+}
+// (the filters, in a sheet from the bottom: the same fields as on a computer)
+function bestFiltersSheet() {
+  const types = Array.from(new Set(allCreatures().map(c => (c.type || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/^swarm of .*/, 'swarm')))).filter(Boolean).sort(), mine = Object.keys(S.creatures).length;
+  openModal(`<h2>Filters</h2><div class="dk-phfilt">
+    <label><span class="dk-lbl">Challenge rating</span><span class="dk-row nowrap"><select class="dk-f" id="dk-bMin" aria-label="Lowest CR"><option value="">Any</option>${CRS.map(x => `<option value="${x}"${String(x) === String(UI.crMin) ? ' selected' : ''}>${crLabel(x)}</option>`).join('')}</select><span>to</span><select class="dk-f" id="dk-bMax" aria-label="Highest CR"><option value="">Any</option>${CRS.map(x => `<option value="${x}"${String(x) === String(UI.crMax) ? ' selected' : ''}>${crLabel(x)}</option>`).join('')}</select></span></label>
+    <label><span class="dk-lbl">Type</span><select class="dk-f" id="dk-bType"><option value="">All types</option>${types.map(t => `<option${t === UI.type ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+    <label><span class="dk-lbl">Size</span><select class="dk-f" id="dk-bSize"><option value="">All sizes</option>${SIZES.map(t => `<option${t === UI.size ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label><span class="dk-lbl">Source</span><select class="dk-f" id="dk-bSrc"><option value="">All sources</option><option value="srd"${UI.src === 'srd' ? ' selected' : ''}>SRD</option><option value="mine"${UI.src === 'mine' ? ' selected' : ''}>My creatures (${mine})</option></select></label></div>
+    <div class="dk-acts"><button class="dk-btn" data-act="bclear">Clear all</button><button class="dk-btn gold" data-act="close">Show results</button></div>`, { cls: 'dk-small', focus: false });
+}
+function bestiaryHTML() { if (PH()) return bestiaryPhoneHTML();
   const types = Array.from(new Set(allCreatures().map(c => (c.type || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/^swarm of .*/, 'swarm')))).filter(Boolean).sort();
   const L = filteredCreatures(), c = getC(UI.best), mine = Object.keys(S.creatures).length;
   const grps = []; S.sessions.forEach(s => s.groups.forEach(g => grps.push({ s, g })));
@@ -2222,7 +2265,22 @@ async function onClick(e) {
     case 'clearlog': return clearLog();
     case 'menu': { const m = b.closest('.dk-menu'), was = m.classList.contains('open'); closeMenus(); if (!was) m.classList.add('open'); return; }
     // (the page list can be put away on a computer, so the page gets the whole width)
-    case 'nhide': { UI.nhide = !UI.nhide; saveUI(); const v = $('.dk-notesv'); if (v) v.classList.toggle('dk-nhid', !!UI.nhide); const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
+    case 'nhide': { const v = $('.dk-notesv'); if (v && v._na) return; UI.nhide = !UI.nhide; saveUI();
+      // one swipe: the page list slides off to the left (or back in) and the page moves with it, in step, the whole way
+      if (v) { const hide = !!UI.nhide, m = v.querySelector(':scope > .dk-main'), rail = v.querySelector(':scope > .dk-rail'), split = v.querySelector(':scope > .dk-nsplit'), sb = v.querySelector(':scope > .dk-nshowb');
+        const box = () => { const r = m.getBoundingClientRect(), cs = getComputedStyle(m); return { l: r.left, w: r.width, p: parseFloat(cs.paddingLeft) || 0 }; };
+        if (!m || !rail || !v.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || getComputedStyle(rail).display === 'none' && hide) v.classList.toggle('dk-nhid', hide);
+        else { const from = box(); v.classList.add('dk-nhid'); const H = box(); v.classList.remove('dk-nhid'); const S = box(), rr = rail.getBoundingClientRect(), fin = hide ? H : S;
+          // during the swipe the layout is the one with the list showing; the page keeps the wider text width the whole way
+          // (so nothing re-wraps while it moves, and the part past the right edge is out of sight)
+          const pad = fin.p, w = (H.w - H.p) + pad, dx0 = (from.l + from.p) - (S.l + pad), dx1 = (fin.l + fin.p) - (S.l + pad);
+          v.style.overflow = 'hidden'; m.style.boxSizing = 'border-box'; m.style.setProperty('width', w + 'px', 'important'); m.style.setProperty('max-width', 'none', 'important'); m.style.setProperty('padding-left', pad + 'px', 'important');
+          const off = -(rr.right + 4), o = { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'both' };
+          const an = v._na = m.animate([{ transform: `translateX(${dx0}px)` }, { transform: `translateX(${dx1}px)` }], o);
+          const ra = [rail, split].filter(Boolean).map(e => e.animate(hide ? [{ transform: 'none' }, { transform: `translateX(${off}px)` }] : [{ transform: `translateX(${off}px)` }, { transform: 'none' }], o));
+          an.onfinish = an.oncancel = () => { if (v._na !== an) return; v._na = null; v.classList.toggle('dk-nhid', hide); v.style.overflow = ''; ['box-sizing', 'width', 'max-width', 'padding-left'].forEach(k => m.style.removeProperty(k)); an.cancel(); ra.forEach(x => x.cancel());
+            if (hide && sb) sb.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' }); }; } }
+      const f = $(UI.nhide ? '.dk-nshowb' : '.dk-nhideb'); if (f && document.activeElement === b) f.focus({ preventScroll: true }); return; }
     case 'tree': UI.tree = !UI.tree; ROOT.classList.toggle('dk-tree-open', UI.tree); return;
     case 'newsess': return askText('New encounter', 'Encounter ' + (S.sessions.length + 1), v => { newSession(v); UI.tab = 'sessions'; UI.tree = false; save(); paint(); setTimeout(() => { const q = $('#dk-addq'); if (q) q.focus(); }, 50); }, { okLabel: 'Create', hint: 'Name it after the night you’ll play, or the adventure.' });
     case 'toggle': { const sid = b.dataset.sid, cur = (curSession() || {}).id === sid; UI.open[sid] = !(cur ? UI.open[sid] !== false : !!UI.open[sid]); } saveUI(); return paint();
@@ -2270,7 +2328,9 @@ async function onClick(e) {
     case 'paste': return openPaste();
     case 'backup': return openBackup();
     case 'bsort': UI.sort = b.dataset.v; saveUI(); return paint();
-    case 'bclear': Object.assign(UI, { q: '', crMin: '', crMax: '', type: '', size: '', src: '' }); saveUI(); return paint();
+    case 'bclear': Object.assign(UI, { q: '', crMin: '', crMax: '', type: '', size: '', src: '' }); saveUI(); paint(); if ($('.dk-modal.open #dk-bMin')) bestFiltersSheet(); return;
+    case 'bfilters': return bestFiltersSheet();
+    case 'bclr1': { const k = b.dataset.k; if (k === 'cr') { UI.crMin = ''; UI.crMax = ''; } else UI[k] = ''; saveUI(); paint(); return; }
     case 'bback': UI.bopen = false; saveUI(); paint(); scrollTo(0, UI.bscroll || 0); return;
     case 'pickbest': UI.best = b.dataset.cid; if (innerWidth <= 640) { UI.bscroll = scrollY; UI.bopen = true; saveUI(); paint(); scrollTo(0, 0); return; } saveUI(); paint(); if (innerWidth < 900) { const v = $('.dk-bview'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return;
     case 'badd': {
@@ -2389,7 +2449,7 @@ function onKey(e) {
   }
   if (el && el.dataset && el.dataset.q && e.key === 'Enter') { e.preventDefault(); onClick({ target: $(`[data-act="${e.shiftKey || hpAmt(el.value).heal ? 'qheal' : 'qdmg'}"][data-iid="${el.dataset.q}"]`) }); return; }
   if (el && el.id === 'dk-hpAmt' && e.key === 'Enter') { e.preventDefault(); onClick({ target: $(`[data-act="${hpAmt(el.value).heal ? 'hpheal' : 'hpdmg'}"]`) }); return; }
-  if (el && el.matches && el.matches('input.dk-title, input.dk-gname, .dk-hp input, .dk-tin') && e.key === 'Enter') { el.blur(); return; }
+  if (el && el.matches && el.matches('input.dk-title, textarea.dk-ttl2, input.dk-gname, .dk-hp input, .dk-tin') && e.key === 'Enter') { e.preventDefault(); el.blur(); return; }
   if (e.key === 'Escape') { if ($('.dk-modal.open')) return closeModal(); if ($('.dk-menu.open')) return closeMenus(); if (UI.tree) { UI.tree = false; ROOT.classList.remove('dk-tree-open'); return; } if (UI.log) { UI.log = false; ROOT.classList.remove('dk-log-open'); } }
 }
 function onDocDown(e) {
@@ -2411,8 +2471,8 @@ function mount(root, ctx) {
   root.classList.add('dk');
   // (the party's characters, kept up to date: they're in each creature's Target list)
   PCS = []; if (CTX.partyPCs) try { let pq = 0; const off = CTX.partyPCs.watch(l => { PCS = (l || []).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (!pq) pq = setTimeout(() => { pq = 0; if (ROOT && UI.tab === 'sessions') paint(); }, 150); }); LISTEN.push([{ removeEventListener: () => { try { off(); } catch (e) {} } }, 'x', null]); } catch (e) {}
-  // Phones: only a party's page is available (see LITE below); the Desk on its own isn't
-  if (!CTX.partyHost && mobileDev()) { const b = CTX.back; root.innerHTML = `<div class="dk-nophone"><div class="dk-emblem">${ICON.folder}</div><h2>Not available on mobile devices</h2><p><em>Not all of the DM’s Desk is available on mobile devices. Open a party you run to manage it from here, or use a computer for everything else.</em></p>${b ? `<a class="dk-btn gold" href="${esc(b.href)}">${ICON.back}<span>${esc(b.label || 'Back')}</span></a>` : ''}</div>`; return { unmount: () => { root.innerHTML = ''; ROOT = null; } }; }
+  // Phones and tablets: the whole Desk, laid out for a touch screen
+  // (phones and tablets get the whole Desk: it used to send them away here)
   root.innerHTML = `<header class="dk-top"></header><div class="dk-page"></div>
     <div class="dk-modal" role="presentation"><div class="dk-mcard" role="dialog" aria-modal="true"></div></div>
     <div class="dk-rolls" aria-live="polite"></div><div class="dk-toasts" aria-live="polite"></div><input type="file" class="dk-impf" accept=".json,application/json" hidden><input type="file" class="dk-imgf" accept="image/*" hidden><input type="file" class="dk-tokf" accept="image/*" hidden><input type="file" class="dk-nimgf" accept="image/*" hidden><input type="file" class="dk-mapf" accept="image/*" hidden><input type="file" class="dk-nimpf" accept=".docx,.lk,.md,.markdown,.txt,.html,.htm,.zip,.textpack,.json,image/*" multiple hidden><input type="file" class="dk-ndirf" webkitdirectory multiple hidden><div class="dk-auto" hidden></div><input type="file" class="dk-notef" accept=".pdf,.docx,.txt,.md,.markdown,text/plain,application/pdf" multiple hidden>`;
@@ -2428,7 +2488,21 @@ function mount(root, ctx) {
   if (readTurnHP()) S.savedAt = Date.now();
   setSync(CTX.fs ? 'Loading…' : 'Saved on this device');
   // Phones: a party you run opens on its party page only (roller, turn order, and a button to open the full Desk)
-  LITE = !!(CTX.partyHost && mobileDev()); ROOT.classList.toggle('dk-lite', LITE); if (LITE) UI.tab = 'party';
+  // (phones and tablets get the whole Desk too, laid out for a touch screen: see .dk-touch)
+  on(ROOT, 'input', e => { const t = e.target; if (t && t.classList && t.classList.contains('dk-ttl2')) { if (/\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' '); ttlGrow(t); } });
+  // touch: show a press only after the finger rests (90ms) or on a quick tap, never while it's scrolling
+  { let pe = null, pt = 0, px = 0, py = 0; const PSEL = 'button, a, [data-act], .dk-phrow, .dk-phpin, .dk-mrow, .dk-ntrow';
+    const poff = () => { clearTimeout(pt); if (pe) { pe.classList.remove('dk-prs'); pe = null; } };
+    on(ROOT, 'touchstart', e => { poff(); if (e.touches.length !== 1 || !e.target.closest) return; const el = e.target.closest(PSEL); if (!el || el.disabled) return; pe = el; px = e.touches[0].clientX; py = e.touches[0].clientY; pt = setTimeout(() => el.classList.add('dk-prs'), 90); }, { passive: true });
+    on(ROOT, 'touchmove', e => { if (pe && (Math.abs(e.touches[0].clientX - px) > 8 || Math.abs(e.touches[0].clientY - py) > 8)) poff(); }, { passive: true });
+    on(ROOT, 'touchend', () => { if (!pe) return; const el = pe; clearTimeout(pt); pe = null; el.classList.add('dk-prs'); setTimeout(() => el.classList.remove('dk-prs'), 130); }, { passive: true });
+    on(ROOT, 'touchcancel', poff, { passive: true });
+    const scr = () => { poff(); const h = document.documentElement; h.classList.toggle('dk-scrl', scrollY > 2); h.style.setProperty('--scrl', Math.min(1, Math.max(0, scrollY) / 60).toFixed(2)); }; on(window, 'scroll', scr, { passive: true }); scr(); }
+  LITE = false; ROOT.classList.remove('dk-lite'); ROOT.classList.toggle('dk-touch', mobileDev());
+  // (turning a phone or tablet can cross into or out of the phone screens: draw again when it does)
+  { let wasPH = null; on(window, 'resize', () => { const n = PH(); if (wasPH !== null && n !== wasPH) paint(); wasPH = n; }); }
+  // (how much of the screen the keyboard covers: the notes formatting bar sits just above it)
+  if (window.visualViewport) { const vv = window.visualViewport, kb = () => { if (ROOT) ROOT.style.setProperty('--kbb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px'); }; on(vv, 'resize', kb); on(vv, 'scroll', kb); }
   if (CTX.partyHost) { const slot = document.createElement('div'); slot.className = 'dk-partyslot'; root.insertBefore(slot, root.querySelector('.dk-page').nextSibling); slot.appendChild(CTX.partyHost); }
   render();
   // each top-bar button stays lit while the window it opened is up
@@ -2453,7 +2527,6 @@ function mount(root, ctx) {
   on(window, 'message', onR20Msg); on(document, 'visibilitychange', onVis); on(window, 'storage', onStorage);
   setTimeout(r20Hello, 400);
   cloudBoot(); notesBoot().finally(() => { if (ROOT) nbkStart(); }); setTimeout(() => { if (ROOT) tokShrinkOld(); }, 3000);
-  if (LITE) setTimeout(phoneWarn, 700);
   return { unmount };
 }
 let LITE = false;
@@ -2468,7 +2541,7 @@ function phoneWarn() {
   const keep = () => { try { const c = $('#dk-pwNo'); if (c) { if (c.checked) localStorage.setItem('pg-party-phone-ok', '1'); else localStorage.removeItem('pg-party-phone-ok'); } } catch (e) {} };
   $('#dk-pwNo').onchange = keep; $('#dk-pwOk').onclick = () => { keep(); closeModal(true); };
 }
-function unmount() { LISTEN.splice(0).forEach(([t, ev, fn, o]) => t.removeEventListener(ev, fn, o)); if (CTX && CTX.partyHost && CTX.partyHost.parentNode && CTX.partyHost.parentNode.classList.contains('dk-partyslot')) CTX.partyHost.parentNode.removeChild(CTX.partyHost); if (CLOUD) flush(); if (NCLOUD) flushNotes(); if (ROOT) { ROOT.innerHTML = ''; ROOT.classList.remove('dk'); } ROOT = null; CLOUD = false; }
+function unmount() { document.documentElement.classList.remove('dk-phsub'); LISTEN.splice(0).forEach(([t, ev, fn, o]) => t.removeEventListener(ev, fn, o)); if (CTX && CTX.partyHost && CTX.partyHost.parentNode && CTX.partyHost.parentNode.classList.contains('dk-partyslot')) CTX.partyHost.parentNode.removeChild(CTX.partyHost); if (CLOUD) flush(); if (NCLOUD) flushNotes(); if (ROOT) { ROOT.innerHTML = ''; ROOT.classList.remove('dk'); } ROOT = null; CLOUD = false; }
 // Lists that scroll inside a panel show a divider with a soft shadow at an edge when there's more past it.
 const SHADE_SEL = '.dk-tree, .dk-mlist2, .dk-auto, .dk-itree, .dk-setwin .dk-setx, .dk-loglist';
 function shadeOne(el) { const t = el.scrollTop > 2, b = el.scrollTop + el.clientHeight < el.scrollHeight - 2; if (!el.classList.contains('dk-shade')) el.classList.add('dk-shade'); if (el.classList.contains('sc-t') !== t) el.classList.toggle('sc-t', t); if (el.classList.contains('sc-b') !== b) el.classList.toggle('sc-b', b); const can = el.scrollHeight > el.clientHeight + 2; if (el.classList.contains('sc-can') !== can) { el.classList.toggle('sc-can', can); const cs = getComputedStyle(el); el.style.setProperty('--sh-pl', (parseFloat(cs.paddingLeft) || 0) + 'px'); el.style.setProperty('--sh-pr', (parseFloat(cs.paddingRight) || 0) + 'px'); } } // (classes only touched when they change)
@@ -3418,7 +3491,26 @@ function notesRailHTML() {
       : (pagesList().length ? treeHTML('', 0) + '<div class="dk-ntdrop" data-dropend="1">Drop here to move to the top level</div>' : '<p class="dk-tnone">No pages yet</p>')}</div>
     <div class="dk-nrailft"><button class="dk-btn sm ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn sm ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn sm ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>`;
 }
-function notesHTML() {
+// ----- Notes on a phone: a home screen (search, pinned, recent, every page), and a page on its own screen -----
+function notesPhoneHTML() {
+  const p = pageById(UI.np);
+  if (p) { const par = p.parent ? pageById(p.parent) : null;
+    return `<div class="dk-nph dk-nphp">${phBar(par ? `data-act="nopen" data-id="${par.id}"` : 'data-act="nhome"', par ? par.title : 'Notes', '')}<main class="dk-main" data-keep="nmain-${UI.np}">${pageHTML(p)}</main></div>`; }
+  const all = pagesList(), res = notesFiltered(), f = UI.nf || 'all', tags = allTags(), q = String(UI.nq || '').trim();
+  const row = (x, sub) => `<button class="dk-phrow" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<span><b>${esc(x.title)}${dupName(x) ? ` <i class="dk-npath">in ${esc(pagePath(x))}</i>` : ''}</b><small>${sub}</small></span>${PH_CHEV}</button>`;
+  const fab = `<div class="dk-menu dk-phfab"><button class="dk-phfabb" data-act="menu" aria-label="New page, map or import" aria-haspopup="menu">${ICON.plus}</button><div class="dk-mlist" role="menu">${Object.entries(NTYPES).filter(([k]) => k === 'blank' || k === 'map').map(([k, t]) => `<button data-act="nnew" data-t="${k}">${nIcon(k)}<span>New ${esc(t.n.toLowerCase())}</span></button>`).join('')}<button data-act="nimport">${ICON.importIc}<span>Import…</span></button></div></div>`;
+  if (!all.length) return `<div class="dk-nph">${notesHomeHTML()}</div>`;
+  const top = `<div class="dk-phtop"><label class="dk-phsearch">${PH_SEARCH}<input class="dk-f" id="dk-nq" type="search" enterkeyhint="search" value="${esc(UI.nq || '')}" placeholder="Search ${plural(all.length, 'page')}" aria-label="Search notes" autocomplete="off"></label></div>
+    <div class="dk-phchips dk-phscroll">${[['all', 'All'], ['fav', '★ Pinned'], ['recent', 'Recent'], ['maps', 'Maps']].map(([k, n]) => `<button class="dk-phchip${f === k ? ' on' : ''}" data-act="nfilt" data-v="${k}">${n}</button>`).join('')}${tags.length ? `<select class="dk-phchip dk-f${f === 'tag' ? ' on' : ''}" id="dk-ntag" aria-label="Tag"><option value="">#tag</option>${tags.map(t => `<option${f === 'tag' && UI.ntag === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
+  if (res) return `<div class="dk-nph">${top}<div class="dk-phlist">${res.length ? res.map(x => row(x, q ? snippet(x, q) : relTime(x.edited))).join('') : '<p class="dk-phnone">Nothing found.</p>'}</div>${fab}</div>`;
+  const favs = all.filter(x => x.fav), recent = all.slice().sort((a, b) => N(b.edited) - N(a.edited)).slice(0, 5);
+  return `<div class="dk-nph">${top}
+    ${favs.length ? `<h2 class="dk-phh">Pinned</h2><div class="dk-phpins">${favs.map(x => `<button class="dk-phpin" data-act="nopen" data-id="${x.id}">${nIcon(x.type, '', x.color)}<b>${esc(x.title)}</b><small>${relTime(x.edited)}</small></button>`).join('')}</div>` : ''}
+    <h2 class="dk-phh">Recent</h2><div class="dk-phlist">${recent.map(x => row(x, `${esc(NTYPES[NKIND(x.type)].n)} · ${relTime(x.edited)}`)).join('')}</div>
+    <h2 class="dk-phh">All pages</h2><div class="dk-tree dk-ntree dk-phtree" data-keep="ntree">${treeHTML('', 0)}</div>
+    <div class="dk-phtools"><button class="dk-btn ghost" data-act="nimport">${ICON.importIc}<span>Import</span></button><button class="dk-btn ghost" data-act="nexport">${ICON.exportIc}<span>Export</span></button><button class="dk-btn ghost" data-act="nbackups">${ICON.hist}<span>Backups</span></button></div>${fab}</div>`;
+}
+function notesHTML() { if (PH()) return notesPhoneHTML();
   const p = pageById(UI.np);
   return `<div class="dk-sess dk-notesv${UI.nhide ? ' dk-nhid' : ''}" style="--nrw:${nrW()}px"><button class="dk-nshowb" data-act="nhide" title="Show the page list" aria-label="Show the page list">${ICON.panel}</button><div class="dk-scrim" data-act="tree"></div><nav class="dk-rail" aria-label="Notes">${notesRailHTML()}</nav><div class="dk-nsplit" role="separator" aria-orientation="vertical" aria-label="Page list width (drag, or use the arrow keys; double-click to reset)" tabindex="0" title="Drag to resize · double-click to reset"></div>
     <main class="dk-main" data-keep="nmain-${UI.np || ''}"><div class="dk-pbar"><button class="dk-btn" data-act="tree">${ICON.menu}<span>${p ? esc(pathOf(p).map(x => x.title).join(' › ')) : 'All pages'}</span></button></div>
@@ -3449,7 +3541,7 @@ function pageHTML(p) {
   const T = NTYPES[NKIND(p.type)], path = pathOf(p), back = backlinks(p), ks = kids(p.id);
   return `<article class="dk-card dk-page2" data-pid="${p.id}" style="--tc:${T.c}">
     <nav class="dk-crumbs">${path.slice(0, -1).map(x => `<button class="dk-link" data-act="nopen" data-id="${x.id}">${esc(x.title)}</button><span>›</span>`).join('')}</nav>
-    <header class="dk-phead">${nIcon(p.type, 'dk-nic big')}<input class="dk-title" id="dk-pt-${p.id}" data-nt="title" value="${esc(p.title)}" maxlength="120" aria-label="Page title">
+    <header class="dk-phead">${nIcon(p.type, 'dk-nic big')}${PH() ? `<textarea class="dk-title dk-ttl2" id="dk-pt-${p.id}" data-nt="title" rows="1" maxlength="120" enterkeyhint="done" aria-label="Page title">${esc(p.title)}</textarea>` : `<input class="dk-title" id="dk-pt-${p.id}" data-nt="title" value="${esc(p.title)}" maxlength="120" aria-label="Page title">`}
       <button class="dk-ix dk-fav${p.fav ? ' on' : ''}" data-act="nfav" title="${p.fav ? 'Unpin' : 'Pin'}" aria-pressed="${!!p.fav}">★</button>
       <div class="dk-menu"><button class="dk-btn icon sm" data-act="menu" aria-label="Page menu" aria-haspopup="menu">${ICON.dots}</button><div class="dk-mlist" role="menu"><button data-act="nsub">Add a subpage</button><button data-act="nmove">Move to…</button><button data-act="nalias">Other names…</button><button data-act="nmd">Export as Markdown</button><button class="red" data-act="ndel">Delete page</button></div></div></header>
     <div class="dk-pmeta">${(p.tags || []).map(t => `<span class="dk-chip tag">#${esc(t)}<button data-act="nrmtag" data-tag="${esc(t)}" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`).join('')}<input class="dk-tagin" id="dk-tag-${p.id}" placeholder="+ tag" maxlength="40" aria-label="Add a tag"><span class="dk-grow"></span><small class="dk-hint">Edited ${relTime(p.edited)}</small></div>
@@ -4349,6 +4441,7 @@ function onNotesAct(act, b, e) {
   switch (act) {
     case 'nnew': return makePage(b.dataset.t || 'blank', '');
     case 'nopen': return openPage(b.dataset.id);
+    case 'nhome': UI.np = ''; UI.nview = ''; saveUI(); paint(); scrollTo(0, 0); return true;
     case 'ntoggle': UI.nopen[b.dataset.id] = !UI.nopen[b.dataset.id]; saveUI(); paint(); return true;
     case 'nfilt': UI.nf = UI.nf === b.dataset.v && b.dataset.v !== 'all' ? 'all' : b.dataset.v; saveUI(); paint(); return true;
     case 'nimport': openImport(); return true;
@@ -4447,7 +4540,7 @@ function onNotesClick(e) {
       if (a.dataset.lid) { const it = lootById(a.dataset.lid); if (!it) { toastInfo(LOOT.list == null ? 'Loading your loot — try again in a moment.' : 'That item isn’t in your loot any more.'); if (LOOT.list == null) lootLoad(); return true; }
         openModal(`<h2>${esc(it.name || 'Item')}</h2>${mnItemInfo(it, true)}<div class="dk-acts"><button class="dk-btn" data-act="close">Close</button><button class="dk-btn gold" data-act="mnloot">Open in Loot</button></div>`, { focus: false }); return true; }
       const c = getC(a.dataset.cid) || allCreatures().find(z => z.name === a.textContent); if (c) openModal(`<div class="dk-sbmodal">${statBlock(c)}</div><div class="dk-acts"><button class="dk-btn" data-act="close">Close</button></div>`, { wide: true, focus: false }); return true; }
-    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
+    if (a.hasAttribute('href')) { if (e.ctrlKey || e.metaKey || !a.closest('.dk-ed')) { e.preventDefault(); window.open(a.href, '_blank', 'noopener,noreferrer'); } else if (ROOT && ROOT.classList.contains('dk-touch')) { const u = a.href; toastInfo('Open this link?', [{ label: 'Open', fn: () => window.open(u, '_blank', 'noopener,noreferrer') }]); } else toastInfo('Ctrl-click (or ⌘-click) to open the link.'); return true; }
     e.preventDefault(); edSave(true); const t = pageById(a.dataset.page) || pageByTitle(a.dataset.title);
     // a link to a page that doesn't exist (any more): make it, and point this link at it so the next click opens the same page
     if (t) openPage(t.id); else { const cur = pageById(UI.np), np = newPage({ type: 'blank', parent: cur ? parentOf(cur) : '', title: uniqueTitle(a.dataset.title || a.textContent.trim() || 'Untitled') }); nSave(np);
@@ -4781,6 +4874,8 @@ function diceRoller() {
   DR = DR || drLoad();
   w = document.createElement('div'); w.className = 'drwin' + (drPhone() ? ' phone' : ''); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Dice roller');
   ROOT.appendChild(w); ROOT.classList.add('dk-dropen'); drPaint(); setTop();
+  // (a phone shows one sheet at a time: the turn order folds down to its title bar while the roller's up)
+  if (w.classList.contains('phone') && typeof window.pgTurnFold === 'function') window.pgTurnFold();
   // a phone's sheet keeps the height it opened at: new rolls scroll inside it instead of pushing it up the screen
   if (w.classList.contains('phone')) w.style.height = w.offsetHeight + 'px';
   // on a phone, toasts sit just above the sheet so they never cover it or the header
