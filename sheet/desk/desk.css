@@ -2068,3 +2068,92 @@ body.dk-ntdragging, body.dk-ntdragging * { cursor: grabbing !important; user-sel
   .dk.dk-touch .dk-partyslot .pw.inbody { padding-left: 12px !important; padding-right: 12px !important; }
   .dk.dk-touch .dk-partyslot .pm-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* ===== Phones: Notes and the Bestiary as phone screens (see notesPhoneHTML / bestiaryPhoneHTML). These elements only
+   exist on a touch screen 640px wide or less, so nothing here reaches a computer or a tablet. ===== */
+.dk-phtop { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 8px; margin: -12px -12px 0; padding: 10px 12px 8px; background: var(--bg); }
+.dk-phsearch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); color: var(--soft); box-sizing: border-box; }
+.dk-phsearch:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.dk-phsearch svg { flex: none; }
+.dk .dk-phsearch input.dk-f { flex: 1; min-width: 0; height: 100%; min-height: 0 !important; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 16px; color: var(--ink); }
+.dk-phsearch input::-webkit-search-cancel-button { filter: grayscale(1); }
+.dk-phic { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.dk-phic.on { border-color: var(--gold); color: var(--gold-ink); background: var(--gold-soft); }
+.dk-phic i { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gold); color: #1b1406; font: 800 .7rem/18px system-ui, sans-serif; font-style: normal; box-sizing: border-box; }
+.dk-phtop .dk-menu .dk-mlist, .dk-phbar .dk-menu .dk-mlist { right: 0; left: auto; min-width: 200px; }
+.dk-phchips { display: flex; align-items: center; gap: 6px; margin: 2px -12px 6px; padding: 4px 12px; }
+.dk-phscroll { overflow-x: auto; scrollbar-width: none; } .dk-phscroll::-webkit-scrollbar { display: none; }
+.dk .dk-phchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px !important; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 .9rem system-ui, sans-serif; white-space: nowrap; width: auto; }
+.dk .dk-phchip.on { border-color: var(--gold); background: var(--gold-soft); color: var(--gold-ink); }
+.dk-phchip svg { width: 12px; height: 12px; }
+select.dk-phchip { padding-right: 28px !important; }
+.dk-phcount { color: var(--soft); font-size: .85rem; white-space: nowrap; }
+.dk-phchips .dk-sort { flex: none; display: flex; }
+.dk-phchips .dk-sort button { white-space: nowrap; min-width: 44px; min-height: 36px; padding: 0 10px; }
+.dk-nphp { padding-bottom: 96px; }
+.dk-phchips .dk-sort { flex: none; }
+.dk-phh { margin: 18px 4px 8px; font: 700 1.05rem var(--serif); color: var(--ink); }
+/* inset lists, like a phone's settings: rows with a divider between them, the whole list in one rounded card */
+.dk-phlist, .dk .dk-phtree { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.dk-phrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 12px 8px 14px; border: 0; border-bottom: 1px solid var(--line2); background: none; color: var(--ink); text-align: left; box-sizing: border-box; }
+.dk-phrow:last-child { border-bottom: 0; }
+.dk-phrow:active, .dk-phpin:active, .dk .dk-phlist .dk-mrow:active { background: var(--card2); }
+.dk-phrow > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.dk-phrow b { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-phrow small { color: var(--soft); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-phchev { flex: none; color: var(--soft); opacity: .7; }
+.dk-phnone { margin: 0; padding: 22px 16px; color: var(--soft); text-align: center; }
+.dk-phpins { display: flex; gap: 10px; overflow-x: auto; margin: 0 -12px; padding: 0 12px 4px; scrollbar-width: none; } .dk-phpins::-webkit-scrollbar { display: none; }
+.dk-phpin { flex: none; display: grid; align-content: start; gap: 6px; width: 140px; min-height: 96px; padding: 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-align: left; }
+.dk-phpin b { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dk-phpin small { color: var(--soft); font-size: .8rem; }
+/* every page, as a tree with finger-sized rows */
+.dk .dk-phtree { max-height: none !important; overflow: visible; padding: 4px 0; }
+.dk .dk-phtree .dk-ntrow { min-height: 48px; padding-right: 8px; }
+.dk .dk-phtree .dk-ntn { min-height: 46px; font-size: 1rem; }
+.dk .dk-phtree .dk-caret { width: 40px; min-height: 46px; }
+.dk-phtools { display: flex; justify-content: flex-start; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; padding-right: 72px; }
+.dk-nph:not(.dk-nphp) { padding-bottom: 84px; }
+/* the round + button, above the site's tab button */
+.dk-phfab { position: fixed !important; right: max(16px, env(safe-area-inset-right)); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 40; }
+.dk-phfabb { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; border: 0; background: linear-gradient(160deg, var(--gold2), var(--gold)); color: #1b1406; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+.dk-phfabb svg { width: 24px; height: 24px; }
+.dk-phfab .dk-mlist { top: auto !important; bottom: calc(100% + 10px); right: 0; left: auto !important; min-width: 210px; }
+html.dk-kb .dk-phfab { display: none; }
+/* a screen's own top bar: back on the left, its menu on the right */
+.dk-phbar { position: sticky; top: var(--toph, 0px); z-index: 20; display: flex; align-items: center; gap: 6px; min-height: 52px; margin: -12px -12px 6px; padding: 4px 8px; background: var(--bg); border-bottom: 1px solid var(--line2); }
+.dk-phback { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 70%; padding: 0 10px 0 4px; border: 0; background: none; color: var(--gold-ink); font: 600 1rem system-ui, sans-serif; }
+.dk-phback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-phback svg { width: 22px; height: 22px; flex: none; }
+.dk-phbar .dk-phic { border: 0; background: none; }
+/* a page: the page itself, edge to edge, no card around it */
+.dk-nphp .dk-page2 { background: none !important; border: 0 !important; box-shadow: none !important; padding: 6px 4px 140px !important; border-radius: 0; }
+.dk-nphp .dk-crumbs { display: none; }
+.dk-nphp .dk-phead { gap: 8px; }
+.dk-nphp .dk-phead .dk-title { font-size: 1.6rem !important; padding: 2px 0; }
+.dk-nphp .dk-phead { align-items: flex-start; }
+.dk-nphp .dk-phead .dk-nic { margin-top: 10px; }
+.dk .dk-ttl2 { flex: 1; min-width: 0; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; field-sizing: content; display: block; }
+.dk-nphp .dk-ed { min-height: 45vh; font-size: 17px; line-height: 1.6; padding: 4px 2px 24px; }
+.dk-nphp .dk-psub .dk-nhgrid { grid-template-columns: minmax(0, 1fr); }
+/* formatting: hidden until you're typing in the page, then one scrolling row just above the keyboard */
+.dk-nphp .dk-tools2 { display: none !important; }
+.dk .dk-nphp:has(.dk-ed:focus) .dk-tools2 { display: flex !important; position: fixed; top: auto; left: 0; right: 0; bottom: var(--kbb, 0px); max-width: none; z-index: 70; margin: 0; padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); flex-wrap: nowrap !important; overflow-x: auto !important; gap: 2px; border-radius: 0; border: 0; border-top: 1px solid var(--line); background: var(--card); box-shadow: 0 -6px 16px rgba(0,0,0,.18); scrollbar-width: none; }
+.dk-nphp:has(.dk-ed:focus) .dk-tools2::-webkit-scrollbar { display: none; }
+.dk-nphp .dk-tools2 button { flex: none; min-width: 44px !important; min-height: 44px !important; }
+.dk-nphp .dk-tools2 i { flex: none; align-self: stretch; width: 1px; margin: 8px 4px; background: var(--line); }
+/* the Bestiary: one list that scrolls with the page */
+.dk .dk-phlist.dk-mlist2 { max-height: none !important; overflow: visible !important; padding: 0; }
+.dk .dk-phlist .dk-mrow { min-height: 64px; padding: 9px 14px !important; border-radius: 0; border: 0; border-bottom: 1px solid var(--line2); }
+.dk .dk-phlist .dk-mrow:last-child { border-bottom: 0; }
+.dk .dk-phlist .dk-mn { font-size: 1rem; font-weight: 600; }
+.dk .dk-phlist .dk-mt { font-size: .8rem; }
+.dk-phfilt { display: grid; gap: 14px; margin: 6px 0 4px; }
+.dk-phfilt label { display: grid; gap: 6px; } .dk-phfilt .dk-row { align-items: center; gap: 8px; } .dk-phfilt .dk-row select { flex: 1; }
+/* a creature: its stat block, and adding it to an encounter in a bar at the bottom */
+.dk-bphv { padding-bottom: 96px; }
+.dk-bphv .dk-phsb { padding: 4px 4px 0; background: none; border: 0; box-shadow: none; }
+.dk-phadd { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(0,0,0,.18); }
+.dk .dk-phadd .dk-f, .dk .dk-phadd .dk-btn { height: 46px; min-height: 46px; }
+html.dk-kb .dk-phadd { position: static; margin-top: 12px; box-shadow: none; border-radius: 14px; border: 1px solid var(--line); }
+html.dk-phsub .pgp { display: none !important; }
