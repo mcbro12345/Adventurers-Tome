@@ -2247,3 +2247,9 @@ html.dk-kb .dk-phnav, .dk-nphp:has(.dk-ed:focus) .dk-phnav, .dk-nphp:has(.dk-tit
    on the narrowest phones the three go text-only so they still fit on one line */
 .dk-phtools { padding-right: 68px; }
 @media (max-width: 360px) { .dk-phtools .dk-btn svg { display: none; } .dk-phtools .dk-btn { padding-left: 9px; padding-right: 9px; } }
+/* touch screens: the Desk's background is a layer fixed behind everything, drawn the same way at all times. (Drawn on the
+   Desk itself as a "stay still" background, an iPhone draws it in different ways at different moments — brighter while a
+   screen slides — since it only partly supports that kind of background.) */
+.dk.dk-touch, html[data-pgtheme] .dk.dk-touch { background: transparent !important; }
+.dk.dk-touch::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 120% 80% at 50% 0%, #1f2a40 0%, #141b2b 45%, #0f1420 80%) #0f1420; }
+html[data-pgtheme="light"] .dk.dk-touch::before { background: radial-gradient(ellipse 120% 80% at 50% 0%, #fbf6ea 0%, #f4eee1 50%, #ebe2cf 100%) #f4eee1; }
