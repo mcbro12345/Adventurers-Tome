@@ -2179,6 +2179,9 @@ html.dk-phsub .pgp { display: none !important; }
 /* touch: nothing behind the header (phones ignore the page's fixed background, so its own copy of it showed as a strip): just the header card itself */
 .dk.dk-touch .dk-top, html[data-pgtheme] .dk.dk-touch .dk-top { background: transparent !important; }
 .dk.dk-touch .dk-top::after { content: none; }
+/* …except a frosted strip above the header card (under the clock and battery), always there; it fades out softly behind the card's top */
+.dk.dk-touch .dk-top::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(10px + env(safe-area-inset-top) + 22px); z-index: -2; pointer-events: none; background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+@media (max-width: 900px) { .dk.dk-touch .dk-top::after { height: calc(6px + env(safe-area-inset-top) + 22px); } }
 /* the site's phone rule pushes every button in the moment a finger lands, even to scroll: on the Desk, only a resting finger or a tap does */
 html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act], .dr-x, .dk-mwx):active:not(.dk-prs) { transform: none !important; filter: none !important; }
 html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabled) { transform: scale(.96) !important; filter: brightness(.92); }
