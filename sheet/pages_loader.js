@@ -3419,7 +3419,7 @@ function hub(fs, auth, G, ctx) {
     const SHOWN = {}, capR = (k, rows) => rows.slice(0, SHOWN[k] || 150), moreR = (k, rows) => rows.length > (SHOWN[k] || 150) ? `<button class="adm-btn adm-more" data-more="${k}">Show more <span class="adm-dim">(${(rows.length - (SHOWN[k] || 150)).toLocaleString()} left)</span></button>` : '';
     root.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-more]'); if (!b) return; const k = b.dataset.more; SHOWN[k] = (SHOWN[k] || 150) + 300; ({ au: () => paintAudit(), us: () => paintUsers(), ch: () => paintChars(), pt: () => window.__admPaintParties && window.__admPaintParties() })[k](); });
     const ddVals = sl => [...sl.options].filter(x => x.selected && x.dataset.g == null && x.value !== '').map(x => x.value);
-    const ddPill = w => { const sl = w.querySelector('select'), b = w.querySelector('.dd-b'), on = [...sl.options].filter(x => x.selected && x.dataset.g == null && x.value !== '');
+    const ddPill = w => { const sl = w.querySelector('select'), b = w.querySelector('.dd-b'); if (!sl || !b) return; /* (only the filter menus: other things can carry the class too) */ const on = [...sl.options].filter(x => x.selected && x.dataset.g == null && x.value !== '');
       w.classList.toggle('on', !!on.length);
       b.innerHTML = `<span class="dd-l">${esc(sl.dataset.label)}${on.length ? ':' : ''}</span>${on.length ? `<b>${esc(on[0].textContent.trim())}${on.length > 1 ? ` +${on.length - 1}` : ''}</b><span class="dd-x" role="button" aria-label="Clear ${esc(sl.dataset.label)}" title="Clear">${DD_X}</span>` : `<span class="dd-c">${DD_V}</span>`}`; };
     const ddFire = sl => { Object.keys(SHOWN).forEach(k => delete SHOWN[k]); sl.dispatchEvent(new Event('change')); };
@@ -3883,7 +3883,7 @@ function hub(fs, auth, G, ctx) {
       el.querySelectorAll('[data-rot]').forEach(c => c.onchange = async () => { const n = items.find(x => x.id === c.dataset.rot); if (!n) return; const on = c.checked;
         try { await NC.doc(n.id).update({ rot: on }); n.rot = on; c.closest('.nw-rot').classList.toggle('on', on); repaint(); pgLog('news_rot', { target: 'everyone', tName: 'everyone', detail: (on ? 'into the rotation: ' : 'out of the rotation: ') + n.t }); } catch (x) { c.checked = !on; fail(x, 'change that'); } });
       el.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { const n = items.find(x => x.id === b.dataset.rm); if (!n) return;
-        if (!await ask('Remove this update?', `“${n.t}” comes off What’s new for everyone.`, 'Remove', true)) return;
+        if (!await ask('Remove this update?', `“${esc(n.t)}” comes off What’s new for everyone.`, 'Remove', true)) return;
         try { await NC.doc(n.id).delete(); pgLog('news_remove', { target: 'everyone', tName: 'everyone', detail: n.t }); toast('Removed.'); } catch (x) { return fail(x, 'remove it'); } if (TAB === 'news') tabNews(); });
       el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const n = items.find(x => x.id === b.dataset.ed), row = b.closest('.nw-it'); if (!n) return;
         const w = document.createElement('div'); w.innerHTML = form(n, 'nw-ed'); const box = w.firstElementChild; row.replaceWith(box); box.querySelector('[data-f="t"]').focus();
