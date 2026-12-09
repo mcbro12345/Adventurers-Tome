@@ -1970,7 +1970,7 @@ const PH_OUT = 64; // (how far past the edge the sliding screen goes: its shadow
 // where everything is for a given q. The lower picture is seen only to the left of the sliding screen's edge: its box is
 // moved left so it ends at that edge, and what's inside it is moved back the same amount (plus a little drift)
 function phAt(q) { const W = innerWidth, e = q * (W + PH_OUT), cut = Math.min(0, e - W), drift = -(1 - q) * .28 * W;
-  return { top: `translateX(${e}px)`, sh: `translateX(${e}px)`, shO: 1 - q, box: `translateX(${cut}px)`, inn: `translateX(${drift - cut}px)`, dim: .28 * (1 - q) }; }
+  return { top: `translateX(${e}px)`, sh: `translateX(${e}px)`, shO: 1 - q, box: `translateX(${cut}px)`, inn: `translateX(${drift - cut}px)`, dim: 0 }; } // (no darkening of the screen behind: nothing changes colour)
 const phInn = L => L.querySelector(':scope > .dk-phin');
 function phSet(st, q) { const p = phAt(q); st.q = q; st.top.style.transform = p.top; st.sh.style.transform = p.sh; st.sh.style.opacity = String(p.shO); st.under.style.transform = p.box; st.uin.style.transform = p.inn; st.dim.style.opacity = String(p.dim); }
 function phTo(st, q1, ms, done, ease) {
