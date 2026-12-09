@@ -1953,7 +1953,7 @@ function phSnap() {
   // (rows of a long list that are off the screen go in the picture as blank space of the same height, without copying them)
   const H = innerHeight, skip = new Map();
   pg.querySelectorAll('.dk-phlist > *, .dk-phtree .dk-nt, .dk-ed > *, .dk-bview > *, .dk-page2 > *, .dk-nph > *').forEach(el => { if (skip.has(el.parentElement)) return; const r = el.getBoundingClientRect(); if (r.bottom < -80 || r.top > H + 80) skip.set(el, r.height); });
-  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; };
+  const copy = n => { if (n.nodeType !== 1) return n.cloneNode(false); if (skip.has(n)) { const sp = document.createElement('div'); sp.style.height = skip.get(n) + 'px'; return sp; } const k = n.cloneNode(false); if (k.classList.contains('dk-prs')) k.classList.remove('dk-prs'); for (let ch = n.firstChild; ch; ch = ch.nextSibling) k.appendChild(copy(ch)); return k; }; // (a row just tapped isn't pictured pressed)
   const c = copy(pg);
   c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); c.querySelectorAll(PH_FIXED + ', .dk-phnav, .dk-mlist').forEach(x => x.remove());
   const tail = document.createElement('div'); tail.style.height = innerHeight + 'px'; sc.append(sp, c, tail); L.append(sc);
