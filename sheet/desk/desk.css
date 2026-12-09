@@ -2176,13 +2176,11 @@ html.dk-phsub .pgp { display: none !important; }
 .dk.dk-touch .dk-hpi.dk-prs { transform: scale(.96); }
 .dk.dk-touch .dk-acct.dk-prs .pg-ava { transform: scale(.92); }
 
-/* touch: no band behind the header either. Phones ignore the page's fixed background, so the header's own copy of it
-   showed as a different-coloured strip with a hard edge. Now the header is clear at the top of the page; as the page
-   scrolls it frosts in gradually, and the frost fades out softly over a long edge below it */
+/* touch: nothing behind the header (phones ignore the page's fixed background, so its own copy of it showed as a strip): just the header card itself */
 .dk.dk-touch .dk-top, html[data-pgtheme] .dk.dk-touch .dk-top { background: transparent !important; }
-.dk.dk-touch .dk-top::after { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: -44px; z-index: -2; pointer-events: none; opacity: var(--scrl, 0); background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), rgba(0,0,0,.82) calc(100% - 48px), rgba(0,0,0,.5) calc(100% - 32px), rgba(0,0,0,.2) calc(100% - 16px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 64px), rgba(0,0,0,.82) calc(100% - 48px), rgba(0,0,0,.5) calc(100% - 32px), rgba(0,0,0,.2) calc(100% - 16px), transparent); }
+.dk.dk-touch .dk-top::after { content: none; }
 /* the site's phone rule pushes every button in the moment a finger lands, even to scroll: on the Desk, only a resting finger or a tap does */
 html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act], .dr-x, .dk-mwx):active:not(.dk-prs) { transform: none !important; filter: none !important; }
 html.mobile .dk.dk-touch :is(button, .chip, .tab, [data-act]).dk-prs:not(:disabled) { transform: scale(.96) !important; filter: brightness(.92); }
+/* the header card itself is frosted like the back pills, so page text passing under it never shows through its words */
+.dk.dk-touch .dk-top::before { background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
