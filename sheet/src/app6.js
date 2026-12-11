@@ -868,7 +868,9 @@ function fitToolbar() {
   if (!tight()) return;
   // Still too tight with icons only: the window is too narrow for the computer layout, so it switches to the phone layout
   // (unless the computer layout was picked by hand, or this is the phone preview)
-  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone()) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
+  // (only in a window that really is narrow: the bar stops growing at the page's full width, so in a big window a crowded
+  //  bar, e.g. a long name or a computer's wider fonts, would otherwise turn a computer into the phone layout for good)
+  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone() && window.innerWidth < 1180) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
   tb.classList.add('tb-compact');
   if (tight()) tb.classList.add('tb-wrap');  // very narrow windows: icons may take two rows inside the toolbar's own box
 }
