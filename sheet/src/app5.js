@@ -1641,7 +1641,7 @@ async function cloudText(d, partOf) {
   return str;
 }
 // Typing in a field or working in a popup: wait, then catch up (a re-render would steal focus or the popup's place).
-function busyEditing() { const a = document.activeElement; return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
+function busyEditing() { const a = document.activeElement; if (window.PG_AS) return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|color|range)$/.test(a.type)); /* (an admin's view of someone's Settings: always open, so only typing holds a change back) */ return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
 function adoptRemote(d, force) {
   let next; try { next = JSON.parse(d.sheet); } catch (e) { return; }
   if (!next || !next.created || !S.created) return;
@@ -1663,6 +1663,7 @@ function adoptRemote(d, force) {
   applySources(S.sources); applyTheme(); render();
   scrollTo(sx, sy);
   setSyncState('Live · synced ' + clock());
+  if (window.PG_AS && window.pgAsAfter) window.pgAsAfter();
 }
 setInterval(() => { if (!cloudPending || busyEditing()) return; if (CLOUD_BASE ? N(cloudPending.savedAt) > CLOUD_BASE_AT : N(cloudPending.savedAt) > N(S.savedAt)) adoptRemote(cloudPending); else cloudPending = null; }, 400);
 function cloudListen(ref, onFirst) {

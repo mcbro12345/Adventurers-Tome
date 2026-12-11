@@ -9,6 +9,18 @@
 // Every way of leaving a page fades it out first, so the next page's loading screen fades in instead of popping.
 // Anything with a drag handle shows the grabbing hand from the moment it's pressed until it's let go, wherever the
 // pointer goes in between.
+// An admin looking at someone's settings (admin page → a user → Edit settings): their character runs here in a frame,
+// set up like that person's own device, and only shows their settings. It never writes anything: not to the database
+// (every write is dropped, see below) and not to this browser's own storage (it gets a storage of its own, in memory,
+// holding just what that device had). What the admin changes is handed to the admin page, which passes it on.
+(() => { try { if (window.top === window || !/[?&]pgas=/.test(location.search) || !window.parent.PG_AS) return; } catch (e) { return; }
+  const AS = window.parent.PG_AS, mem = {}, snap = AS.snap || {}; window.PG_AS = AS;
+  if (snap.tablift != null) mem['dnd-tablift'] = String(snap.tablift); if (snap.mode) { mem['dnd-sheet-theme'] = snap.mode; mem['pg-theme'] = snap.mode; }
+  const st = { getItem: k => Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, clear: () => { Object.keys(mem).forEach(k => delete mem[k]); },
+    key: i => Object.keys(mem)[i] == null ? null : Object.keys(mem)[i], get length() { return Object.keys(mem).length; } };
+  try { Object.defineProperty(window, 'localStorage', { configurable: true, get: () => st }); } catch (e) {}
+  if (snap.mobile) window.PG_FORCE_MOBILE = true; window.PG_IN_PHONE = true; // (their layout, not this computer's)
+  document.documentElement.classList.add('pg-asview'); if (snap.mode) document.documentElement.setAttribute('data-theme', snap.mode); })();
 // Opened from the icon on someone's home screen: the icon's address carries ?app=home (manifest start_url). It's
 // remembered for this visit (the address is tidied straight away) so the Users list can tell, even where the phone
 // opens the icon in a browser tab rather than as its own app.
@@ -1042,6 +1054,11 @@ function wireDie(root) {
   pgHandIn(FBCFG.apiKey); // (before sign-in starts up: see below)
   try { firebase.initializeApp(FBCFG); if (appCheckKey && firebase.appCheck) firebase.appCheck().activate(new firebase.appCheck.ReCaptchaV3Provider(appCheckKey), true);
     fs = firebase.firestore(); auth = firebase.auth(); } catch (e) { console.error(e); }
+  // (an admin's view of someone's settings: nothing it does is saved, logged or shown to anyone — see the top of this file)
+  if (window.PG_AS && fs) { const F = firebase.firestore, ok = () => Promise.resolve();
+    F.DocumentReference.prototype.set = ok; F.DocumentReference.prototype.update = ok; F.DocumentReference.prototype.delete = ok;
+    F.CollectionReference.prototype.add = () => Promise.resolve({ id: 'x' }); F.WriteBatch.prototype.commit = ok;
+    F.Firestore.prototype.runTransaction = () => Promise.reject({ code: 'permission-denied' }); }
   if (!fs || !auth) { sayStatus({ icon: 'offline', title: 'Couldn’t start up', text: 'Adventurer’s Tome couldn’t connect. Check your internet connection, then try again.', btns: RELOAD + pgStBtn('Go back to the lobby', '/') }); return; }
   if (window.PG_EMU) { fs.useEmulator('localhost', 8080); auth.useEmulator('http://localhost:9099', { disableWarnings: true }); if (window.PG_EMU_USER) { await auth.signOut(); await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(window.PG_EMU_USER))); } } // tests only
 
@@ -1297,7 +1314,7 @@ function wireDie(root) {
   // A notice (to everyone) has its own slot beside the personal message, so neither replaces the other; they show one after the other.
   // A notice that's revoked or replaced while it's on screen closes.
   let PGU = null;
-  function pgMsg(u) { PGU = u; pgWelcome(u); const cur = document.getElementById('pg-msg');
+  function pgMsg(u) { if (window.PG_AS) return; PGU = u; pgWelcome(u); const cur = document.getElementById('pg-msg');
     if (cur && cur.dataset.k === 'notice' && !(u && u.notice && u.notice.id === cur.dataset.id)) { cur.classList.add('out'); setTimeout(() => cur.remove(), 200); }
     // a welcome (or the notice after it) taken back by an admin while it's open closes too
     if (cur && u && ((cur.dataset.k === 'welcome' && (u.welcomeRevoked || (u.welcomeSeen && !cur.dataset.mine))) || ((cur.dataset.k === 'flow' || cur.dataset.k === 'notice') && (u.noticeRevoked === cur.dataset.id || (u.noticeSeen === cur.dataset.id && !cur.dataset.mine))))) { cur.classList.add('out'); setTimeout(() => cur.remove(), 200); }
@@ -2239,6 +2256,23 @@ function wireDie(root) {
     pcol.onSnapshot(qs => { const me0 = seen[EMAIL]; seen = {}; qs.docs.forEach(d => { seen[d.id] = d.data(); }); if (!counted()) delete seen[EMAIL]; else if (!seen[EMAIL] && me0) seen[EMAIL] = me0; show(); }, () => {});
   };
   if (!NEW) startPres();
+  // This device's settings for this character, kept on the player's account (users/<email>/devs/<device>_<character>):
+  // what this device shows in Settings (its layout, light or dark, dice and Roll20 choices, which Settings tab), so an
+  // admin can see them as they are here, live while it's open and as they were left once it's closed. Changes an admin
+  // makes arrive in its "cmds" list and are put in quietly, as if they'd always been so.
+  if (!NEW && !window.PG_AS && OWNER === EMAIL) {
+    let DEV = lsGet('pg-devid'); if (!DEV || !/^[\w-]{8,40}$/.test(DEV)) { DEV = rid().slice(0, 16); lsSet('pg-devid', DEV); }
+    const dref = fs.collection('users').doc(EMAIL).collection('devs').doc(DEV + '_' + C); let last = '', lastAt = 0, cmdOn = false;
+    const kind = () => /iPad|Android(?!.*Mobile)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'tablet' : matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 ? 'phone' : 'computer';
+    const put = force => { if (!window.sheetDevSnap) return; let s; try { s = window.sheetDevSnap(); } catch (e) { return; } if (!s) return;
+      const j = JSON.stringify(s), now = Date.now(); if (!force && j === last && now - lastAt < 30000) return; last = j; lastAt = now;
+      dref.set({ c: C, cn: String(s.name || '').slice(0, 80), at: now, open: true, dev: pgDevName(), kind: kind(), snap: j.length < 200000 ? j : '{}' }).catch(() => {}); };
+    const take = () => { if (cmdOn || !window.sheetRemoteApply) return; cmdOn = true;
+      dref.collection('cmds').orderBy('at').onSnapshot(qs => { qs.docChanges().forEach(ch => { if (ch.type !== 'added') return; const d = ch.doc.data();
+        try { window.sheetRemoteApply(d); } catch (e) {} ch.doc.ref.delete().catch(() => {}); }); setTimeout(() => put(true), 300); }, () => {}); };
+    const tick = () => { put(false); take(); }; setTimeout(tick, 1500); setInterval(tick, 2000);
+    addEventListener('pagehide', () => { dref.update({ open: false, at: Date.now() }).catch(() => {}); });
+    addEventListener('pageshow', e => { if (e.persisted) put(true); }); }
   // Adding this page to a phone's home screen: the icon is the character's portrait (the party page uses the dice icon).
   const homeIcon = () => { try { const st = window.sheetState && window.sheetState(); if (!st || !st.created) return; document.title = (st.name || 'Character') + ' — Adventurer’s Tome';
     const set = (sel, mk) => { let e = document.head.querySelector(sel); if (!e) { e = mk(); document.head.appendChild(e); } return e; };
@@ -3499,7 +3533,7 @@ function hub(fs, auth, G, ctx) {
       const extCell = u => (u.ext ? `<span class="adm-tag ext-on${u.extInst === 'development' || u.extInst === 'two copies' ? ' ext-dev' : ''}" title="Roll20 companion extension seen ${esc(ago(u.extAt || 0))}${u.extInst === 'development' ? ' — a developer copy (loaded by hand)' : u.extInst === 'normal' ? ' — from the store' : u.extInst === 'two copies' ? ' — the store version, plus an old hand-loaded copy that still answers (rolls can post twice)' : ''}">Installed${/^[\d.]+$/.test(u.ext) ? ' · v' + esc(u.ext) : ''}${u.extInst === 'development' ? ' · dev' : u.extInst === 'two copies' ? ' · + old copy' : ''}</span>` : '<span class="adm-dim">—</span>') + (u.extNag ? ' <span class="adm-tag ext-nag" title="Asked to switch to the store version">Prompt on</span>' : '');
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t us-t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Last active</th><th>Extension</th><th>Home screen</th><th></th><th></th></tr></thead><tbody>${capR('us', rows).map(u => { const [rl, rc] = u.banned ? ['Blocked', 'r-blk'] : roleOf(u.id), open = UOPEN.has(u.id);
           return `<tr data-u="${esc(u.id)}"><td><span class="adm-who">${ava(u.name, u.id)}<span class="us-nm"><b>${esc(u.name || '—')}</b><small class="us-em">${esc(u.id)}</small></span></span></td><td class="adm-mail" title="${esc(u.id)}">${esc(u.id)}</td><td><span class="adm-tag ${rc}">${rl}</span></td><td>${when(u.createdAt)}</td><td>${seen(u)}</td><td>${extCell(u)}</td><td class="us-app">${appCell(u)}</td>
-            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab([['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])))}</td></tr>
+            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab([['editset', 'Edit their settings…', u.id], ['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])))}</td></tr>
             <tr class="adm-subrow" data-sub="${esc(u.id)}"${open ? '' : ' hidden'}><td colspan="9"></td></tr>`; }).join('')}</tbody></table></div>${moreR('us', rows)}`
         : `<p class="adm-empty">${UROWS.length ? 'Nobody matches these filters.' : 'No accounts yet.'}</p>`;
       const fill = async (em, cell, fresh) => { const show = cs => { cell.innerHTML = ctable(cs, false) + `<button class="adm-btn sm" data-newfor="${esc(em)}">＋ New character for ${esc(nameOf(em))}</button>`; wire(cell, () => fill(em, cell, true)); };
@@ -3533,9 +3567,56 @@ function hub(fs, auth, G, ctx) {
       for (const pth of new Set([c.path, ...(c.paths || [])])) if (pth && !pth.includes('/')) await fs.collection('slugs').doc(pth).delete().catch(() => {});
       for (let k = 1; k < n; k++) await sheets.doc(c.id + '_p' + k).delete().catch(() => {});
       if (s0 && s0.exists) await sheets.doc(c.id).delete().catch(() => {}); await charsCol.doc(c.id).delete().catch(() => {}); };
+    // --- Someone's settings, seen as they see them on one of their devices, and changed for them ---
+    // Each device keeps what its Settings showed for each of their characters (users/<email>/devs, written by the sheet):
+    // live while it's open there, as it was left once it's closed. Changes go to that device's "cmds" list; an open
+    // sheet puts them in straight away, a closed one the next time it's opened on that device. They aren't told.
+    async function editSettings(em) { const nm = nameOf(em);
+      modal.innerHTML = `<div class="hub-card es-card"><h2>${esc(nm)}’s settings</h2><div class="es-l"><div class="sk-auto" data-k="adm-chars-t" data-n="2"></div></div><div class="row"><button class="btn ghost" id="es-x">Close</button></div></div>`;
+      modal.classList.add('on'); modal.querySelector('#es-x').onclick = close; const box = modal.querySelector('.es-l');
+      let cs = [], ds = []; try { [cs, ds] = await Promise.all([charsCol.where('owner', '==', em).limit(100).get().then(docs), usersCol.doc(em).collection('devs').get().then(q => q.docs.map(d => Object.assign({ id: d.id, ref: d.ref }, d.data())))]); }
+      catch (x) { box.innerHTML = failMsg(x); return; }
+      if (!box.isConnected) return; const live = d => d.open && Date.now() - (Number(d.at) || 0) < 9e4;
+      const KIND = { phone: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>', tablet: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg>', computer: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.6"/><path d="M8 20h8M12 16v4"/></svg>' };
+      const byC = {}; ds.forEach(d => { (byC[d.c] = byC[d.c] || []).push(d); }); Object.keys(byC).forEach(id => { if (!cs.some(c => c.id === id)) cs.push({ id, name: byC[id][0].cn }); }); // (one that isn't in this group's list)
+      Object.values(byC).forEach(l => l.sort((a, b) => live(b) - live(a) || (Number(b.at) || 0) - (Number(a.at) || 0)));
+      cs.sort((a, b) => ((byC[b.id] || []).some(live) - (byC[a.id] || []).some(live)) || (Math.max(0, ...(byC[b.id] || []).map(d => Number(d.at) || 0)) - Math.max(0, ...(byC[a.id] || []).map(d => Number(d.at) || 0))) || (b.updatedAt || 0) - (a.updatedAt || 0));
+      box.innerHTML = cs.length ? cs.map(c => { const l = byC[c.id] || [];
+        return `<div class="es-c"><div class="es-cn"><b>${esc(c.name || 'Unnamed character')}</b><small>${esc([c.race, c.cls].filter(Boolean).join(' · '))}${c.level ? ' · level ' + esc(c.level) : ''}</small></div>
+          <div class="es-ds">${l.length ? l.map(d => `<button class="es-d${live(d) ? ' on' : ''}" data-dv="${esc(d.id)}">${KIND[d.kind] || KIND.computer}<span><b>${esc(devName(d))}</b><small>${live(d) ? '<i></i>Open now · live' : 'Last open ' + esc(ago(Number(d.at) || 0))}</small></span><span class="es-go">Edit</span></button>`).join('')
+            : '<p class="es-none">Not opened since device settings started being kept. They show up here once it’s opened.</p>'}</div></div>`; }).join('')
+        : '<p class="adm-empty">No characters.</p>';
+      box.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => { const d = ds.find(x => x.id === b.dataset.dv), c = cs.find(x => x.id === d.c); close(); asView(em, c || { id: d.c, name: d.cn }, d); }); }
+    const devName = d => String((d && d.dev) || 'a device').replace(/^(\w+) on an? /, '$1 on ');
+    function asView(em, c, d) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
+      const W = Math.max(320, Math.min(3840, Number(snap.w) || 1280)), H = Math.max(400, Math.min(2400, Number(snap.h) || 800));
+      const v = document.createElement('div'); v.className = 'asv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', nm + '’s settings');
+      v.innerHTML = `<div class="asv-bar"><div class="asv-t"><b>${esc(cn)}</b><span>${esc(nm)} · ${esc(devName(d))} · ${W}×${H}</span></div><span class="asv-st"></span><button class="asv-x" type="button">Close</button></div>
+        <div class="asv-stage"><div class="asv-fit"><div class="asv-dev" style="width:${W}px;height:${H}px"><iframe title="${esc(nm)}’s settings"></iframe></div></div></div>`;
+      document.body.appendChild(v); const st = v.querySelector('.asv-st'), fr = v.querySelector('iframe'), dev = v.querySelector('.asv-dev'), fit = v.querySelector('.asv-fit'), stage = v.querySelector('.asv-stage');
+      const size = () => { const k = Math.min(1, (stage.clientWidth - 24) / W, (stage.clientHeight - 24) / H); dev.style.transform = k < 1 ? `scale(${k})` : ''; fit.style.width = Math.round(W * k) + 'px'; fit.style.height = Math.round(H * k) + 'px'; };
+      let isLive = false; const paint = () => { isLive = d.open && Date.now() - (Number(d.at) || 0) < 9e4;
+        st.className = 'asv-st' + (isLive ? ' on' : ''); st.innerHTML = isLive ? '<i></i>Live · changes show on their screen now' : 'Closed · as they left it ' + esc(ago(Number(d.at) || 0)) + '. Changes go in the next time they open it there.'; };
+      paint(); size(); addEventListener('resize', size); const tk = setInterval(paint, 15000);
+      // what was changed goes in the activity log (only admins see it), a few seconds after the last change
+      let LOG = [], logT = null; const flushLog = () => { clearTimeout(logT); logT = null; if (!LOG.length) return; const k = [...new Set(LOG)]; LOG = [];
+        pgLog('user_settings', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') + ': ' + k.slice(0, 20).join(', ') + (k.length > 20 ? ', …' : '') }); };
+      const cmds = d.ref.collection('cmds');
+      window.PG_AS = { snap, close: () => shut(),
+        send: m => { m = JSON.parse(JSON.stringify(m || {})); /* (made in the frame: copied into this page's own objects, or the database turns it down) */ const o = { at: Date.now(), by: EMAIL }; if (m.set && Object.keys(m.set).length) o.set = m.set; if (m.del && m.del.length) o.del = m.del; if (m.ls) o.ls = m.ls; if (!o.set && !o.del && !o.ls) return;
+          cmds.add(o).catch(x => toast('Couldn’t change that: ' + (x && x.code === 'permission-denied' ? 'the new database rules need publishing' : (x && x.message) || x)));
+          LOG.push(...Object.keys(o.set || {}), ...(o.del || []), ...Object.keys(o.ls || {}).map(() => 'tab bar position')); clearTimeout(logT); logT = setTimeout(flushLog, 4000); } };
+      const un = d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); paint(); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
+        if (sn && n.snap !== JSON.stringify(window.PG_AS.snap)) { window.PG_AS.snap = sn; try { fr.contentWindow.pgAsSnap && fr.contentWindow.pgAsSnap(sn); } catch (e) {} } }, () => {});
+      const key = e => { if (e.key === 'Escape') shut(); }; document.addEventListener('keydown', key);
+      function shut() { flushLog(); un(); clearInterval(tk); removeEventListener('resize', size); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
+      v.querySelector('.asv-x').onclick = shut;
+      fr.src = (PRETTY ? '/c/' + encodeURIComponent(c.id) : LEG + '?c=' + encodeURIComponent(c.id)) + (PRETTY ? '?' : '&') + 'pgas=1';
+      pgLog('user_settings_view', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') }); }
     async function userAction(act, em) {
       const u = US[em] || { id: em }, nm = u.name || em, ref = usersCol.doc(em), done = () => { delete PICS[em]; delete PICQ[em]; tabUsersList(); };
       try {
+        if (act === 'editset') { editSettings(em); return; }
         if (act === 'quiet') { const on = !QUIET.has(em); await cfgCol.doc('quiet').set({ emails: on ? FV.arrayUnion(em) : FV.arrayRemove(em) }, { merge: true }); on ? QUIET.add(em) : QUIET.delete(em);
           toast(nm + (on ? ' is left out of' : ' is counted in') + ' notice and welcome numbers.'); done(); return; }
         if (act === 'welcome') { await ref.update({ welcomeSeen: FV.delete(), welcomeReset: Date.now(), welcomeRevoked: FV.delete() }); pgLog('welcome_reset', { target: em, tName: nm }); toast(nm + ' will see the welcome message again' + (await cfgCol.doc('welcome').get().then(d => d.exists && d.data().on, () => true) ? '.' : ' once you turn it on (Notice tab).')); return; }
@@ -3584,8 +3665,8 @@ function hub(fs, auth, G, ctx) {
     const ACTS = { signin: 'Signed in', account: 'Created their account', signout: 'Signed out', open: 'Opened', create: 'Created', edit: 'Edited', delete: 'Deleted', give: 'Gave away', remove: 'Removed from the lists',
       share: 'Shared', unshare: 'Stopped sharing', access: 'Changed access to', leave: 'Gave up access to', picture: 'Changed their picture',
       audit_clear: 'Cleared the audit log', rename_user: 'Renamed', admin_add: 'Made an admin:', admin_remove: 'Removed admin:', user_picture: 'Changed the picture of', user_signout: 'Signed out everywhere:', user_block: 'Blocked', user_unblock: 'Unblocked', user_delete: 'Deleted the account of', message: 'Sent a message to', notice: 'Sent a notice to', news_post: 'Posted to What’s new:', news_edit: 'Edited a What’s new update:', news_remove: 'Removed a What’s new update:', news_rot: 'Changed the What’s new rotation:', notice_revoke: 'Revoked the notice to', notice_revoke_one: 'Kept the notice from', notice_restore_one: 'Gave the notice back to', welcome_revoke_one: 'Kept the welcome message from', welcome_restore_one: 'Gave the welcome message back to', notice_mark_seen: 'Marked the notice seen for', welcome_mark_seen: 'Marked the welcome message seen for', notice_edit: 'Edited the notice to', notice_resend: 'Re-sent the notice to', welcome: 'Saved the welcome message for', welcome_off: 'Turned off the welcome message for', welcome_reset: 'Reset the welcome message for', user_reload: 'Refreshed the pages of', online: 'Came online', offline: 'Went offline',
-      party_create: 'Created the party', party_codm: 'Changed the co-DMs of', party_delete: 'Deleted the party', party_chat_clear: 'Cleared the chat of', party_add: 'Added a character to', party_npc: 'Added an NPC to', desk_open: 'Opened the DM’s Desk', party_hb: 'Added a homebrew item to', party_join: 'Joined the party', party_leave: 'Left the party', party_remove: 'Took a character out of', party_invite: 'Invited someone to', party_send: 'Used party actions in', party_access: 'Changed their access to', party_dm: 'Handed over', ext_install: 'Installed the Roll20 extension', pwa_add: 'Added Adventurer’s Tome to their home screen', ext_update: 'Updated the Roll20 extension', user_extnag: 'Asked to switch to the store Roll20 extension:', user_extnag_off: 'Stopped the extension prompt for', user_appclear: 'Cleared Home screen for' };
-    const AGROUPS = [['Signing in', ['signin', 'online', 'offline', 'account', 'signout']], ['Parties', ['party_create', 'party_delete', 'party_add', 'party_npc', 'party_join', 'party_leave', 'party_remove', 'party_invite', 'party_send', 'party_access', 'party_dm', 'party_codm', 'party_chat_clear', 'desk_open', 'party_hb']], ['Characters', ['open', 'create', 'edit', 'delete', 'give', 'remove']], ['Sharing', ['share', 'unshare', 'access', 'leave']], ['Pictures', ['picture', 'user_picture']], ['Roll20 extension', ['ext_install', 'ext_update']], ['Home screen', ['pwa_add']], ['Admin', ['audit_clear', 'rename_user', 'admin_add', 'admin_remove', 'user_signout', 'user_block', 'user_unblock', 'user_delete', 'message', 'notice', 'notice_resend', 'notice_revoke', 'notice_revoke_one', 'notice_restore_one', 'notice_mark_seen', 'notice_edit', 'welcome', 'welcome_off', 'welcome_reset', 'welcome_revoke_one', 'welcome_restore_one', 'welcome_mark_seen', 'news_post', 'news_edit', 'news_remove', 'news_rot', 'user_reload', 'user_extnag', 'user_extnag_off', 'user_appclear']]];
+      party_create: 'Created the party', party_codm: 'Changed the co-DMs of', party_delete: 'Deleted the party', party_chat_clear: 'Cleared the chat of', party_add: 'Added a character to', party_npc: 'Added an NPC to', desk_open: 'Opened the DM’s Desk', party_hb: 'Added a homebrew item to', party_join: 'Joined the party', party_leave: 'Left the party', party_remove: 'Took a character out of', party_invite: 'Invited someone to', party_send: 'Used party actions in', party_access: 'Changed their access to', party_dm: 'Handed over', ext_install: 'Installed the Roll20 extension', pwa_add: 'Added Adventurer’s Tome to their home screen', ext_update: 'Updated the Roll20 extension', user_extnag: 'Asked to switch to the store Roll20 extension:', user_extnag_off: 'Stopped the extension prompt for', user_appclear: 'Cleared Home screen for', user_settings: 'Changed the settings of', user_settings_view: 'Looked at the settings of' };
+    const AGROUPS = [['Signing in', ['signin', 'online', 'offline', 'account', 'signout']], ['Parties', ['party_create', 'party_delete', 'party_add', 'party_npc', 'party_join', 'party_leave', 'party_remove', 'party_invite', 'party_send', 'party_access', 'party_dm', 'party_codm', 'party_chat_clear', 'desk_open', 'party_hb']], ['Characters', ['open', 'create', 'edit', 'delete', 'give', 'remove']], ['Sharing', ['share', 'unshare', 'access', 'leave']], ['Pictures', ['picture', 'user_picture']], ['Roll20 extension', ['ext_install', 'ext_update']], ['Home screen', ['pwa_add']], ['Admin', ['audit_clear', 'rename_user', 'admin_add', 'admin_remove', 'user_signout', 'user_block', 'user_unblock', 'user_delete', 'message', 'notice', 'notice_resend', 'notice_revoke', 'notice_revoke_one', 'notice_restore_one', 'notice_mark_seen', 'notice_edit', 'welcome', 'welcome_off', 'welcome_reset', 'welcome_revoke_one', 'welcome_restore_one', 'welcome_mark_seen', 'news_post', 'news_edit', 'news_remove', 'news_rot', 'user_reload', 'user_extnag', 'user_extnag_off', 'user_appclear', 'user_settings', 'user_settings_view']]];
     const CHAR_ACTS = new Set(['open', 'create', 'edit', 'delete', 'give', 'remove', 'share', 'unshare', 'access', 'leave']);
     let AF = { who: [], act: [], q: '', from: '', to: '', range: '' }, AROWS, AOPEN = {} = [], ALAST = null, AFULL = false, APEOPLE = null;
     const auditCol = fs.collection('audit');

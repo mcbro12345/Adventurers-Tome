@@ -283,7 +283,7 @@ let LAYOUT_NOW = '';
 var MOBILE_AT = 0;
 // (a window narrower than the computer layout's top bar fits in gets the phone layout instead; the page's first-paint check in
 // the page head uses the same width)
-function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph); }
+function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph || !!(window.PG_AS && window.PG_AS.snap && window.PG_AS.snap.realphone)); }
 
 // ---------- Class / level math ----------
 const clsRows = () => S.classes || [];

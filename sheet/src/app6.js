@@ -514,6 +514,54 @@ function fitSettingsHeight(fresh) {
 }
 addEventListener('resize', () => { if (typeof settingsOpen === 'function' && settingsOpen()) fitSettingsHeight(true); });
 function settingsOpen() { return $('#modal').classList.contains('open') && !!$('.setx'); }
+
+// ---------- Settings, as an admin sees them (the admin page → a user → Edit settings) ----------
+// What this device shows in Settings: kept on the player's account by the site, so an admin sees exactly this device's view.
+// (The character's own settings travel with the character; these are what only this device has.)
+function devSnap() { if (!S || !S.created) return null; const loc = {}; LOCAL_SETTINGS.forEach(k => { if (S.settings && S.settings[k] !== undefined) loc[k] = S.settings[k]; });
+  return { name: S.name || '', w: innerWidth, h: innerHeight, mobile: isMobile(), realphone: document.documentElement.classList.contains('realphone'), mode: document.documentElement.getAttribute('data-theme') || 'dark',
+    tablift: tabLift(), local: loc, open: settingsOpen(), tab: SETTAB, r20: { ok: !!R20.ok, ver: R20.ver || '', dupes: !!R20.dupes, caps: (R20.caps || []).slice(0, 20), list: JSON.parse(JSON.stringify((R20.list || []).slice(0, 40))) } }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetDevSnap = devSnap;
+// A change an admin made to this player's settings: put in quietly — no message, nothing in the undo history or the
+// activity log — and shown straight away, in Settings too if it's open.
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
+  const set = d.set || {}, del = Array.isArray(d.del) ? d.del : [], ls = d.ls || {}, bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
+  let auto = false, srcs = false; const put = (p, v, rm) => { const a = String(p).split('.'); if (a.some(bad) || ['savedAt', 'id', 'created'].includes(a[0])) return;
+    let o = S; for (let i = 0; i < a.length - 1; i++) { if (!o[a[i]] || typeof o[a[i]] !== 'object') o[a[i]] = {}; o = o[a[i]]; }
+    if (rm) delete o[a[a.length - 1]]; else o[a[a.length - 1]] = v; if (a[0] === 'sources') srcs = true; else if (!['settings', 'theme', 'layout', 'spellFilter'].includes(a[0])) auto = true; };
+  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true));
+  if (ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(Math.max(0, Math.min(160, N(ls['dnd-tablift']))))); } catch (e) {} applyTabLift(); }
+  if (auto) try { rebuildAuto(); } catch (e) {} if (srcs) try { applySources(S.sources); } catch (e) {}
+  LAST = snapAll(); save(); // (nothing new for the undo history: it's taken as how things already were)
+  applyTheme(); render(); if (settingsOpen()) reopenSettings();
+  if ('settings.diceMode' in set) setTimeout(relayStatus, 50); if (set['settings.sheetToR20']) setTimeout(() => { r20Hello(); setTimeout(renderR20Box, 500); }, 50); };
+// The admin's side: this page is that player's character in a frame, made up like their device, showing only Settings.
+// Everything changed here is handed to the admin page (PG_AS.send), which passes it on to their device.
+if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
+  const look = sn => { sn = sn || {}; LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile;
+    S.settings = Object.assign({}, S.settings); LOCAL_SETTINGS.forEach(k => { if (sn.local && sn.local[k] !== undefined) S.settings[k] = sn.local[k]; else delete S.settings[k]; });
+    try { if (sn.tablift != null) localStorage.setItem('dnd-tablift', String(sn.tablift)); } catch (e) {}
+    if (sn.mode && !(S.settings.colorMode === 'dark' || S.settings.colorMode === 'light')) document.documentElement.setAttribute('data-theme', sn.mode);
+    const r = sn.r20 || {}; R20.ok = !!r.ok; R20.ver = r.ver || ''; R20.dupes = !!r.dupes; R20.caps = r.caps || []; R20.list = r.list || []; R20._asked = true;
+    applyLayout(); document.documentElement.classList.toggle('realphone', !!sn.realphone); };
+  // (no extension talk from here: what it says is what their device last heard)
+  r20Hello = () => {}; r20Refresh = () => renderR20Box();
+  const cur = () => { const o = {}; for (const k in S) if (k !== 'savedAt' && k !== 'settings' && k !== 'theme') o[k] = JSON.stringify(S[k]);
+    ['settings', 'theme'].forEach(k => { const v = S[k] || {}; Object.keys(v).forEach(x => { o[k + '.' + x] = JSON.stringify(v[x]); }); }); o['~tablift'] = String(tabLift()); return o; };
+  const rebase = () => { base = cur(); };
+  const show = fresh => { if (settingsOpen()) reopenSettings(); else openSettings(SETTAB); if (fresh) { const x = $('.setx'); if (x) x.scrollTop = 0; } };
+  window.pgAsSnap = sn => { AS.snap = sn; const was = SETTAB; look(sn); if (sn && sn.open && sn.tab && sn.tab !== was) SETTAB = sn.tab; applyTheme(); render(); rebase(); show(); };
+  window.pgAsAfter = () => { rebase(); show(); };
+  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab; applyTheme(); render(); rebase(); show(true);
+  setInterval(() => { if (!base) return; const now = cur(), set = {}, del = []; let n = 0;
+    Object.keys(now).forEach(k => { if (now[k] !== base[k]) { if (k !== '~tablift') { set[k] = now[k] === undefined ? null : JSON.parse(now[k]); n++; } } });
+    Object.keys(base).forEach(k => { if (!(k in now)) { del.push(k); n++; } });
+    const ls = now['~tablift'] !== base['~tablift'] ? { 'dnd-tablift': now['~tablift'] } : null; if (!n && !ls) return;
+    base = now; try { AS.send(Object.assign({ set, del }, ls ? { ls } : {})); } catch (e) {} }, 400);
+  // it always shows Settings: "Done" closes the view on the admin page; anything else that closes the window brings it back
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.sethead [data-act="close"]'); if (b) { e.stopPropagation(); e.preventDefault(); try { AS.close(); } catch (x) {} } }, true);
+  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; show(); } }, 150);
+}, 0);
 function setTabInk(anim) { const on = $('.stabs .stab.on'), ink = $('.stabs .stab-ink'); if (!on || !ink) return; ink.style.transition = anim ? '' : 'none'; ink.style.width = on.offsetWidth + 'px'; ink.style.transform = `translateX(${on.offsetLeft}px)`; if (anim) { const bar = on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); } const mb = $('#modal-body'); if (mb && mb.scrollLeft) mb.scrollLeft = 0; }
 // Phones: the tabs' pages sit side by side and you swipe between them; the gold line under the tabs follows your finger.
 // Tapping a tab slides over to its page.
@@ -868,7 +916,9 @@ function fitToolbar() {
   if (!tight()) return;
   // Still too tight with icons only: the window is too narrow for the computer layout, so it switches to the phone layout
   // (unless the computer layout was picked by hand, or this is the phone preview)
-  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone()) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
+  // (only in a window that really is narrow: the bar stops growing at the page's full width, so in a big window a crowded
+  //  bar, e.g. a long name or a computer's wider fonts, would otherwise turn a computer into the phone layout for good)
+  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone() && window.innerWidth < 1180) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
   tb.classList.add('tb-compact');
   if (tight()) tb.classList.add('tb-wrap');  // very narrow windows: icons may take two rows inside the toolbar's own box
 }

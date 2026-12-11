@@ -4689,7 +4689,9 @@ html.mobile .pcwin .ptychat-l.pg-shade::before, html.mobile .pcwin .ptychat-l.pg
 #pcwin #ptychat-in { border-bottom-style: solid !important; }
 
 /* pop-ups on a phone: scrolling stops dead at the ends instead of bouncing or carrying on into the page */
-:is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
+/* (touch screens only: with a mouse it stopped the wheel passing from a box that can't scroll to the window around it) */
+@media (pointer: coarse), (hover: none) { :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; } }
+html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]), html.mobile :is(.hub-modal, #modal, .modal-bg, .pg-out, .ptyask-bg, .wizard, .ha-sheet, .pg-crop, #pg-msg, .dk-modal, .drwin, .pcwin, [role=dialog]) * { overscroll-behavior: none; }
 
 /* ===== Roll cards (2026): the site's panel look, the math always showing, a × to close ===== */
 #rolls { top: max(16px, 18%); width: min(560px, calc(100vw - 24px)); }
@@ -12598,7 +12600,7 @@ let LAYOUT_NOW = '';
 var MOBILE_AT = 0;
 // (a window narrower than the computer layout's top bar fits in gets the phone layout instead; the page's first-paint check in
 // the page head uses the same width)
-function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph); }
+function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph || !!(window.PG_AS && window.PG_AS.snap && window.PG_AS.snap.realphone)); }
 
 // ---------- Class / level math ----------
 const clsRows = () => S.classes || [];
@@ -14920,7 +14922,8 @@ const DMGTYPES = DND.damageTypes.map(t => t.toLowerCase());
 // A damage-type list for "take damage" boxes. Bludgeoning, piercing and slashing also come as "(magical)": magical
 // weapons get past resistance to nonmagical attacks (Stoneskin, many monsters).
 // mine: your own damage box, where each type you resist, are immune to or are vulnerable to is marked in the list.
-const dmgTypeOpts = (none = 'Any', mine) => { const tag = v => { if (!mine || typeof ptyResist !== 'function') return ''; const w = ptyResist(10, v)[1]; const k = w === 'immune' ? 'imm' : w === 'resistant' ? 'res' : w === 'vulnerable' ? 'vul' : w ? 'mix' : ''; return k ? ` data-tag="${k}" title="${w}"` : ''; };
+// mine: true marks this character's own resistances; a defences object ({ resist, immune, vuln }) marks someone else's
+const dmgTypeOpts = (none = 'Any', mine) => { const tag = v => { if (!mine || typeof ptyResist !== 'function') return ''; const w = (mine === true ? ptyResist(10, v) : ptyResistD(mine, 10, v))[1]; const k = w === 'immune' ? 'imm' : w === 'resistant' ? 'res' : w === 'vulnerable' ? 'vul' : w ? 'mix' : ''; return k ? ` data-tag="${k}" title="${w}"` : ''; };
   return `<option value="">${none}</option>` + DND.damageTypes.map(t => { const v = t.toLowerCase(); return `<option value="${v}"${tag(v)}>${t}</option>` + (/^(bludgeoning|piercing|slashing)$/.test(v) ? `<option value="${v} (magical)"${tag(v + ' (magical)')}>${t} (magical)</option>` : ''); }).join(''); };
 function casterFor(key) { return casters().find(c => c.key === key); }
 const isPrepCaster = key => { const c = casterFor(key); return !!(c && c.prepared); };
@@ -18386,7 +18389,7 @@ let FIT_GEN = 0; const FIT_C = new Map();
 addEventListener('resize', () => { FIT_GEN++; FIT_C.clear(); });
 try { document.fonts.addEventListener('loadingdone', () => { FIT_GEN++; FIT_C.clear(); document.querySelectorAll('input.name[data-fit]').forEach(fitNameFont); }); } catch (e) {}
 function fitNameFont(el) {
-  const fk = (el.value || el.placeholder || '') + '|' + el.className + '|' + (UI && UI.editLayout ? 1 : 0) + '|' + (el.parentElement ? el.parentElement.clientWidth : 0) + '|' + document.documentElement.style.fontSize; // (and the room it has, and the text size setting) if (FIT_C.has(fk)) { const v = FIT_C.get(fk); if (el.style.fontSize !== v) el.style.fontSize = v; el.title = el.value || ''; return; }
+  const fk = (el.value || el.placeholder || '') + '|' + el.className + '|' + (UI && UI.editLayout ? 1 : 0) + '|' + (el.parentElement ? el.parentElement.clientWidth : 0) + '|' + document.documentElement.style.fontSize; /* (and the room it has, and the text size setting) */ if (FIT_C.has(fk)) { const v = FIT_C.get(fk); if (el.style.fontSize !== v) el.style.fontSize = v; el.title = el.value || ''; return; }
   fitNameFont0(el); if (el.clientWidth > 0) FIT_C.set(fk, el.style.fontSize);
 }
 function fitNameFont0(el) {
@@ -18875,6 +18878,54 @@ function fitSettingsHeight(fresh) {
 }
 addEventListener('resize', () => { if (typeof settingsOpen === 'function' && settingsOpen()) fitSettingsHeight(true); });
 function settingsOpen() { return $('#modal').classList.contains('open') && !!$('.setx'); }
+
+// ---------- Settings, as an admin sees them (the admin page → a user → Edit settings) ----------
+// What this device shows in Settings: kept on the player's account by the site, so an admin sees exactly this device's view.
+// (The character's own settings travel with the character; these are what only this device has.)
+function devSnap() { if (!S || !S.created) return null; const loc = {}; LOCAL_SETTINGS.forEach(k => { if (S.settings && S.settings[k] !== undefined) loc[k] = S.settings[k]; });
+  return { name: S.name || '', w: innerWidth, h: innerHeight, mobile: isMobile(), realphone: document.documentElement.classList.contains('realphone'), mode: document.documentElement.getAttribute('data-theme') || 'dark',
+    tablift: tabLift(), local: loc, open: settingsOpen(), tab: SETTAB, r20: { ok: !!R20.ok, ver: R20.ver || '', dupes: !!R20.dupes, caps: (R20.caps || []).slice(0, 20), list: JSON.parse(JSON.stringify((R20.list || []).slice(0, 40))) } }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetDevSnap = devSnap;
+// A change an admin made to this player's settings: put in quietly — no message, nothing in the undo history or the
+// activity log — and shown straight away, in Settings too if it's open.
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
+  const set = d.set || {}, del = Array.isArray(d.del) ? d.del : [], ls = d.ls || {}, bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
+  let auto = false, srcs = false; const put = (p, v, rm) => { const a = String(p).split('.'); if (a.some(bad) || ['savedAt', 'id', 'created'].includes(a[0])) return;
+    let o = S; for (let i = 0; i < a.length - 1; i++) { if (!o[a[i]] || typeof o[a[i]] !== 'object') o[a[i]] = {}; o = o[a[i]]; }
+    if (rm) delete o[a[a.length - 1]]; else o[a[a.length - 1]] = v; if (a[0] === 'sources') srcs = true; else if (!['settings', 'theme', 'layout', 'spellFilter'].includes(a[0])) auto = true; };
+  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true));
+  if (ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(Math.max(0, Math.min(160, N(ls['dnd-tablift']))))); } catch (e) {} applyTabLift(); }
+  if (auto) try { rebuildAuto(); } catch (e) {} if (srcs) try { applySources(S.sources); } catch (e) {}
+  LAST = snapAll(); save(); // (nothing new for the undo history: it's taken as how things already were)
+  applyTheme(); render(); if (settingsOpen()) reopenSettings();
+  if ('settings.diceMode' in set) setTimeout(relayStatus, 50); if (set['settings.sheetToR20']) setTimeout(() => { r20Hello(); setTimeout(renderR20Box, 500); }, 50); };
+// The admin's side: this page is that player's character in a frame, made up like their device, showing only Settings.
+// Everything changed here is handed to the admin page (PG_AS.send), which passes it on to their device.
+if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
+  const look = sn => { sn = sn || {}; LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile;
+    S.settings = Object.assign({}, S.settings); LOCAL_SETTINGS.forEach(k => { if (sn.local && sn.local[k] !== undefined) S.settings[k] = sn.local[k]; else delete S.settings[k]; });
+    try { if (sn.tablift != null) localStorage.setItem('dnd-tablift', String(sn.tablift)); } catch (e) {}
+    if (sn.mode && !(S.settings.colorMode === 'dark' || S.settings.colorMode === 'light')) document.documentElement.setAttribute('data-theme', sn.mode);
+    const r = sn.r20 || {}; R20.ok = !!r.ok; R20.ver = r.ver || ''; R20.dupes = !!r.dupes; R20.caps = r.caps || []; R20.list = r.list || []; R20._asked = true;
+    applyLayout(); document.documentElement.classList.toggle('realphone', !!sn.realphone); };
+  // (no extension talk from here: what it says is what their device last heard)
+  r20Hello = () => {}; r20Refresh = () => renderR20Box();
+  const cur = () => { const o = {}; for (const k in S) if (k !== 'savedAt' && k !== 'settings' && k !== 'theme') o[k] = JSON.stringify(S[k]);
+    ['settings', 'theme'].forEach(k => { const v = S[k] || {}; Object.keys(v).forEach(x => { o[k + '.' + x] = JSON.stringify(v[x]); }); }); o['~tablift'] = String(tabLift()); return o; };
+  const rebase = () => { base = cur(); };
+  const show = fresh => { if (settingsOpen()) reopenSettings(); else openSettings(SETTAB); if (fresh) { const x = $('.setx'); if (x) x.scrollTop = 0; } };
+  window.pgAsSnap = sn => { AS.snap = sn; const was = SETTAB; look(sn); if (sn && sn.open && sn.tab && sn.tab !== was) SETTAB = sn.tab; applyTheme(); render(); rebase(); show(); };
+  window.pgAsAfter = () => { rebase(); show(); };
+  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab; applyTheme(); render(); rebase(); show(true);
+  setInterval(() => { if (!base) return; const now = cur(), set = {}, del = []; let n = 0;
+    Object.keys(now).forEach(k => { if (now[k] !== base[k]) { if (k !== '~tablift') { set[k] = now[k] === undefined ? null : JSON.parse(now[k]); n++; } } });
+    Object.keys(base).forEach(k => { if (!(k in now)) { del.push(k); n++; } });
+    const ls = now['~tablift'] !== base['~tablift'] ? { 'dnd-tablift': now['~tablift'] } : null; if (!n && !ls) return;
+    base = now; try { AS.send(Object.assign({ set, del }, ls ? { ls } : {})); } catch (e) {} }, 400);
+  // it always shows Settings: "Done" closes the view on the admin page; anything else that closes the window brings it back
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.sethead [data-act="close"]'); if (b) { e.stopPropagation(); e.preventDefault(); try { AS.close(); } catch (x) {} } }, true);
+  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; show(); } }, 150);
+}, 0);
 function setTabInk(anim) { const on = $('.stabs .stab.on'), ink = $('.stabs .stab-ink'); if (!on || !ink) return; ink.style.transition = anim ? '' : 'none'; ink.style.width = on.offsetWidth + 'px'; ink.style.transform = `translateX(${on.offsetLeft}px)`; if (anim) { const bar = on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); } const mb = $('#modal-body'); if (mb && mb.scrollLeft) mb.scrollLeft = 0; }
 // Phones: the tabs' pages sit side by side and you swipe between them; the gold line under the tabs follows your finger.
 // Tapping a tab slides over to its page.
@@ -19229,7 +19280,9 @@ function fitToolbar() {
   if (!tight()) return;
   // Still too tight with icons only: the window is too narrow for the computer layout, so it switches to the phone layout
   // (unless the computer layout was picked by hand, or this is the phone preview)
-  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone()) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
+  // (only in a window that really is narrow: the bar stops growing at the page's full width, so in a big window a crowded
+  //  bar, e.g. a long name or a computer's wider fonts, would otherwise turn a computer into the phone layout for good)
+  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone() && window.innerWidth < 1180) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
   tb.classList.add('tb-compact');
   if (tight()) tb.classList.add('tb-wrap');  // very narrow windows: icons may take two rows inside the toolbar's own box
 }
@@ -22439,6 +22492,8 @@ window.partyCard = () => {
   if (!S.created) return null;
   return { name: S.name || '', race: S.raceName || '', cls: classLabel(), level: lvl(), hp: N(S.hp.cur), maxhp: maxHp(), temp: N(S.hp.temp), ac: acTotal(),
     form: S.form ? { name: S.form.name, hp: N(S.form.hp), maxhp: N(S.form.maxhp) } : null, speed: speedFt(), pp: passive(),
+    // their resistances, immunities and vulnerabilities, so the party's damage boxes can mark them the way their own sheet does
+    def: (D => ({ r: D.resist.map(x => x.k).slice(0, 30), i: D.immune.map(x => x.k).slice(0, 30), v: D.vuln.map(x => x.k).slice(0, 30) }))(defensesDetail()),
     conds: (S.conditions || []).filter(c => c !== 'Concentrating' && c !== 'Dodging'), exh: N(S.exhaustion), conc: S.concentration || '',
     dead: N(S.death.f) >= 3, stable: N(S.hp.cur) <= 0 && N(S.death.s) >= 3,
     fx: fxActive().filter(e => !e.ally && e.self !== false).map(e => e.name).slice(0, 14),
@@ -22467,7 +22522,7 @@ async function ptySend(ids, kind, data, text, quiet, grp) {
   if (grp && grp.entry) { grp.entry.pty = grp.entry.pty.concat(recs); persistHist(); } else { const e = ptyHistAdd(recs, text); if (grp) grp.entry = e; }
   let ok = 0; for (const r of recs) { try { await PTYX().send(r.to, kind, data, r.ref); ok++; } catch (e) { r.failed = true; console.warn('party send', e); } }
   // an item you give away is remembered until they answer, so it can come back if they say no
-  if (kind === 'item' && data && data.item) { const sent = recs.filter(r => !r.failed); if (sent.length) S.ptyGave = (S.ptyGave || []).concat(sent.map(r => ({ ref: r.ref, to: r.to, at: Date.now(), item: JSON.parse(JSON.stringify(data.item)) }))).slice(-40); }
+  if (kind === 'item' && data && data.item) { const sent = recs.filter(r => !r.failed), from = PTY_FROM.get(data) || null; if (sent.length) S.ptyGave = (S.ptyGave || []).concat(sent.map(r => Object.assign({ ref: r.ref, to: r.to, at: Date.now(), item: JSON.parse(JSON.stringify(data.item)) }, from ? { from } : {}))).slice(-40); }
   if (ok) { ptyLog('out', ptyNames(ids), text); save(); if (UI.tab === 'party') render('party'); if (!quiet) toast(`${esc(text)} → <b>${esc(ptyNames(ids))}</b>${ptyFreeKind(kind) || (PTYX().info() || {}).mgr ? '' : `<div class="det">${ids.length > 1 ? 'They’re' : 'They’re'} asked to accept it on their sheet.</div>`}`, '', 6000); }
   else toast('Couldn’t reach the party right now — check your connection.', 'fumble', 7000);
   return ok;
@@ -22493,7 +22548,7 @@ function ptyCardHTML(m) {
   const more = [['coins', 'Give coins'], ['help', 'Help (advantage on their next roll)'], down && !m.dead && !m.stable ? ['stab', 'Stabilize (Medicine, DC 10)'] : null, ['note', 'Send a message']].filter(Boolean);
   const hp = max ? `<div class="chp chp2"><div class="chp-ring"><div class="ring-svg">${hpRingSVG(cur, max, m.temp, f ? ' form' : '')}</div>
       <div class="chp-center"><div class="curline"><b class="ptym-cur">${cur}</b>${N(m.temp) ? `<span class="tmpbadge">+${N(m.temp)}</span>` : ''}</div><div class="hp-max">of ${max}</div></div></div>
-      ${act ? `<div class="chp-side"><select class="f ptyqt sel-dmg" id="ptyqt-${esc(id)}" aria-label="Damage type for ${esc(m.name)}" title="Damage type: their resistances and immunities apply">${dmgTypeOpts()}</select><input class="f" id="ptyq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(m.name)}: -20 (or 20) for damage, +20 to heal, then Enter">
+      ${act ? `<div class="chp-side"><select class="f ptyqt sel-dmg" id="ptyqt-${esc(id)}" aria-label="Damage type for ${esc(m.name)}" title="Damage type: their resistances and immunities apply">${dmgTypeOpts('Any', m.def ? ptyDefD(m.def) : null)}</select><input class="f" id="ptyq-${esc(id)}" autocomplete="off" placeholder="Amount" aria-label="Amount for ${esc(m.name)}: -20 (or 20) for damage, +20 to heal, then Enter">
         <div class="chp-btns"><button class="btn hpi dmg" data-pa="qdmg" data-id="${esc(id)}" title="Damage ${esc(m.name)}" aria-label="Damage">${ICON.hpDmg}</button><button class="btn hpi heal" data-pa="qheal" data-id="${esc(id)}" title="Heal ${esc(m.name)}" aria-label="Heal">${ICON.hpHeal}</button><button class="btn hpi tmp" data-pa="qtemp" data-id="${esc(id)}" title="Give ${esc(m.name)} temporary HP" aria-label="Temporary HP">${ICON.hpTemp}</button></div></div>` : ''}</div>` : '';
   return `<div class="panel comp2 ptym${down ? ' ' + down : ''}" data-mid="${esc(id)}"><div class="comp-h2">${m.thumb ? `<span class="picth"${/^#[0-9a-f]{6}$/i.test(m.acc || '') ? ` style="border-color:${m.acc}"` : ''}><img src="${esc(m.thumb)}" alt=""></span>` : `<span class="picadd">${esc(String(m.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))}</span>`}
       <div class="grow"><b class="cname${String(m.name || '').length > 26 ? ' n3' : String(m.name || '').length > 17 ? ' n2' : ''}" title="${esc(m.name || '')}">${esc(m.name || 'A character')}</b>${m.player ? `<div class="ptym-pl">${esc(m.player)}</div>` : ''}</div>
@@ -22698,7 +22753,7 @@ function ptyAmount(kind, ids) {
   PTY_AMT = { kind, ids };
   const T = { heal: 'Heal', temp: 'Temporary HP for', dmg: 'Damage' }[kind];
   openModal(`<h3>${T} ${esc(ptyNames(ids))}</h3>
-    <div class="row">${fld('Amount, or a roll like 2d4+2', `<input class="f" id="ptyAmt" autofocus placeholder="${kind === 'dmg' ? 'e.g. 7' : 'e.g. 1d8+3'}">`)}${kind === 'dmg' ? fld('Type', `<select class="f sel-dmg" id="ptyType">${dmgTypeOpts('—')}</select>`) : ''}</div>
+    <div class="row">${fld('Amount, or a roll like 2d4+2', `<input class="f" id="ptyAmt" autofocus placeholder="${kind === 'dmg' ? 'e.g. 7' : 'e.g. 1d8+3'}">`)}${kind === 'dmg' ? fld('Type', `<select class="f sel-dmg" id="ptyType">${dmgTypeOpts('—', ids.length === 1 && (ptyMember(ids[0]) || {}).def ? ptyDefD(ptyMember(ids[0]).def) : null)}</select>`) : ''}</div>
     ${fld('From what (they see this)', `<input class="f" id="ptyWhy" placeholder="${kind === 'heal' ? 'e.g. a potion, first aid' : kind === 'dmg' ? 'e.g. my fireball' : 'e.g. inspiring words'}">`)}
     <div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-pa="amt" data-k="${kind}">${kind === 'heal' ? 'Heal' : kind === 'temp' ? 'Give temp HP' : 'Deal damage'}</button></div>`);
 }
@@ -22730,6 +22785,9 @@ function ptyGive(id) {
     $('#modal-body .ptyg-none').hidden = n > 0; };
   sb.oninput = flt; flt(); if (!matchMedia('(pointer:coarse)').matches) { sb.focus(); sb.setSelectionRange(sb.value.length, sb.value.length); }
 }
+// Where a given item came from, so if they say no it goes back exactly there: into the stack it was split from, or (a
+// whole stack or single item) back in its old place in the list, as it was (equipped, attuned, in its bag) with its attacks.
+const PTY_FROM = new WeakMap();
 function ptyGiveGo(i, mode, one) {
   const to = PTY_GIVE, it = S.inventory[i]; if (!to || !it) return;
   if (mode === 'feed') { const r = rollExpr(it.heal, { need: true, label: it.name + ': healing for ' + ptyNm(to) }); if (r.skipped) return;
@@ -22738,10 +22796,11 @@ function ptyGiveGo(i, mode, one) {
     ptySend([to], 'heal', { amt: r.total, why: it.name + ' (from ' + (S.name || 'an ally') + ')' }, `${it.name}: healed ${r.total} HP`); return; }
   const qi = $(`#modal-body [data-gq="${i}"]`), q = Math.max(1, Math.min(N(it.qty) || 1, qi ? N(qi.value) || 1 : N(it.qty) || 1));
   const c = JSON.parse(JSON.stringify(it)); ['equipped', 'attuned', 'bag', 'offhand', 'hbKnown', 'forge'].forEach(k => delete c[k]); c.qty = q;
+  const from = q >= (N(it.qty) || 1) ? { idx: i, it: JSON.parse(JSON.stringify(it)), atk: S.attacks.map((a, k) => a.item === it.id ? { k, a: JSON.parse(JSON.stringify(a)) } : null).filter(Boolean) } : { id: it.id };
   if (q >= (N(it.qty) || 1)) { S.inventory.splice(i, 1); S.attacks = S.attacks.filter(a => a.item !== it.id); if ((it.spells || []).length || it.hb) rebuildAuto(); }
   else it.qty = N(it.qty) - q;
   pendingLabel = `Give ${q > 1 ? q + ' × ' : ''}${it.name} to ${ptyNm(to)}`; save(); render();
-  ptySend([to], 'item', { item: c }, `Gave ${q > 1 ? q + ' × ' : ''}${it.name}`);
+  const msg = { item: c }; PTY_FROM.set(msg, from); ptySend([to], 'item', msg, `Gave ${q > 1 ? q + ' × ' : ''}${it.name}`);
   if (one) closeModal(true); else if (S.inventory.length) ptyGive(to); else closeModal(true);
 }
 // From an item's ⇄ menu in Inventory: give it to one party member (asks how many when it's a stack).
@@ -23076,7 +23135,14 @@ function ptyAnswer(ref, ok) {
   save(); render(); ptyAskShow();
 }
 // anything still waiting when the sheet opens
-setTimeout(() => { if ((S.ptyAsk || []).length && S.created) ptyAskShow(); }, 3500);
+// (only on the copy that answers for this character: not a DM looking at a player's sheet)
+const ptyAskHere = () => { const I = PTYX() && PTYX().info(); return !I || I.inbox !== false; };
+setTimeout(() => { if ((S.ptyAsk || []).length && S.created && ptyAskHere()) ptyAskShow(); }, 3500);
+// A request that reaches this character on another of the player's devices (or one an older copy put away) arrives
+// with the synced sheet: ask about it here too, once, as soon as it shows up.
+const PTY_ASKED = new Set();
+setInterval(() => { const A = S.ptyAsk || []; if (!A.length || !S.created || !ptyAskHere()) return; const fresh = A.filter(a => !PTY_ASKED.has(a.ref));
+  A.forEach(a => PTY_ASKED.add(a.ref)); if (fresh.length && !$('#ptyask-ov')) ptyAskShow(); }, 2000);
 function ptyGot(m, before, text) { if (!m.ref || m.kind === 'undo') return; const rev = PTYX().diff(before, S); if (!Object.keys(rev).length) return;
   S.ptyGot = (S.ptyGot || []).filter(x => x.ref !== m.ref).concat([{ ref: m.ref, rev, text: text || (S.ptyLog && S.ptyLog[0] && S.ptyLog[0].text) || m.kind }]).slice(-80); }
 const PTY_CANCEL = new Set();
@@ -23093,7 +23159,10 @@ function ptyCatchUp() {
 }
 setTimeout(ptyCatchUp, 2500); setInterval(ptyCatchUp, 20000);
 // Damage after resistances and immunities this sheet knows about.
-function ptyResist(n, type) { type = String(type || '').toLowerCase(); if (!type) return [n, '']; const magical = /\(magical\)/.test(type); type = type.replace(/\s*\(magical\)/, '').trim(); const D = defensesDetail(), hits = x => !(magical && /non-?magical|aren['’]t (?:silvered|adamantine|magical)/.test(x.k)), has = arr => arr.filter(hits).some(x => /^all damage/.test(x.k) ? !new RegExp('except[^.]*\\b' + type + '\\b').test(x.k) : x.k.includes(type)); // ("all damage except psychic": every type but that one)
+function ptyResist(n, type) { return ptyResistD(defensesDetail(), n, type); }
+// (the same for another party member, from the resistances their card shares: { r, i, v } lists of names)
+const ptyDefD = d => ({ resist: ((d && d.r) || []).map(k => ({ k })), immune: ((d && d.i) || []).map(k => ({ k })), vuln: ((d && d.v) || []).map(k => ({ k })) });
+function ptyResistD(D, n, type) { type = String(type || '').toLowerCase(); if (!type) return [n, '']; const magical = /\(magical\)/.test(type); type = type.replace(/\s*\(magical\)/, '').trim(); const hits = x => !(magical && /non-?magical|aren['’]t (?:silvered|adamantine|magical)/.test(x.k)), has = arr => arr.filter(hits).some(x => /^all damage/.test(x.k) ? !new RegExp('except[^.]*\\b' + type + '\\b').test(x.k) : x.k.includes(type)); // ("all damage except psychic": every type but that one)
   const vul = (D.vuln || []).filter(hits).some(x => x.k.includes(type));
   if (has(D.immune)) return [0, 'immune']; if (has(D.resist)) return vul ? [n, 'resistant and vulnerable'] : [Math.floor(n / 2), 'resistant']; if (vul) return [n * 2, 'vulnerable']; return [n, '']; }
 function ptyApply(m) {
@@ -23148,7 +23217,7 @@ function ptyApply(m) {
     case 'inspire': { S.insp = Math.min(inspMax(), Math.max(0, N(S.insp)) + 1); pendingLabel = 'Inspiration from ' + who; note('Inspiration'); toast(`<div><b>Inspiration!</b><div class="det">From ${esc(who)}${ST('inspiration') ? '' : ' (turn on Inspiration in Settings → Rules to see it on the sheet)'}</div></div>`, 'crit', 8000); return true; }
     case 'reply': { if (!d.ok && m.from && S.ptyAuras) Object.keys(S.ptyAuras).forEach(n => { if (String(d.text || '').includes(n)) { S.ptyAuras[n] = (S.ptyAuras[n] || []).filter(x => x !== m.from); R20A.no[n + '|' + m.from] = true; } });
       // an item they turned down goes back into your inventory (only one you actually sent them, from your own record)
-      let back = ''; { const g = (S.ptyGave || []).find(x => d.ref && x.ref === d.ref && x.to === m.from); if (g) { S.ptyGave = S.ptyGave.filter(x => x !== g); if (!d.ok) { const it = Object.assign({}, g.item); it.id = uid(); it.equipped = false; ptyAddItem(it); back = `${N(it.qty) > 1 ? N(it.qty) + ' × ' : ''}${it.name} is back in your inventory.`; } } }
+      let back = ''; { const g = (S.ptyGave || []).find(x => d.ref && x.ref === d.ref && x.to === m.from); if (g) { S.ptyGave = S.ptyGave.filter(x => x !== g); if (!d.ok) { const it = Object.assign({}, g.item); ptyTakeBack(it, g.from); back = `${N(it.qty) > 1 ? N(it.qty) + ' × ' : ''}${it.name} is back in your inventory.`; } } }
       note(`${d.ok ? 'They said yes' : 'They said no'}: ${d.text || ''}${back ? ' — ' + back : ''}`); toast(`<div><b>${esc(d.n || who)}</b> ${d.ok ? 'said yes' : 'said no'}<div class="det">${esc(d.text || '')}</div>${back ? `<div class="det">${esc(back)}</div>` : ''}</div>`, d.ok ? '' : 'alert', 6000); return true; }
     case 'note': { note(String(d.text || '')); ptyMsgShow(who, String(d.text || '')); return true; }
     case 'undo': { const g = (S.ptyGot || []).find(x => x.ref === d.ref); if (!g) { PTY_CANCEL.add(d.ref); return false; }
@@ -23157,6 +23226,15 @@ function ptyApply(m) {
   }
   return false;
 }
+// A gift they said no to comes back where it was (see PTY_FROM); anything else, or if that spot's gone, is added as usual.
+function ptyTakeBack(it, f) {
+  const stack = f && f.id && S.inventory.find(x => x.id === f.id);
+  if (stack) { stack.qty = N(stack.qty) + (N(it.qty) || 1); pendingLabel = 'Returned ' + it.name; return; }
+  if (f && f.it && f.it.id && !S.inventory.some(x => x.id === f.it.id)) { const o = JSON.parse(JSON.stringify(f.it));
+    S.inventory.splice(Math.max(0, Math.min(N(f.idx), S.inventory.length)), 0, o);
+    (f.atk || []).slice().sort((a, b) => a.k - b.k).forEach(x => { if (x.a && !S.attacks.some(y => y.id && y.id === x.a.id)) S.attacks.splice(Math.max(0, Math.min(N(x.k), S.attacks.length)), 0, x.a); });
+    if ((o.spells || []).length || o.hb) rebuildAuto(); pendingLabel = 'Returned ' + o.name; return; }
+  it.id = uid(); it.equipped = false; ptyAddItem(it); }
 function ptyAddItem(it) {
   const same = !it.weapon && !it.armor && !it.magic && !it.charges && !it.hb && S.inventory.find(x => !x.equipped && !x.bag && x.name === it.name && !x.weapon && !x.armor && !x.magic && !x.charges && !x.hb);
   if (same) same.qty = N(same.qty) + (N(it.qty) || 1); else addInventoryItem(it, true);
@@ -25579,7 +25657,7 @@ async function cloudText(d, partOf) {
   return str;
 }
 // Typing in a field or working in a popup: wait, then catch up (a re-render would steal focus or the popup's place).
-function busyEditing() { const a = document.activeElement; return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
+function busyEditing() { const a = document.activeElement; if (window.PG_AS) return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|color|range)$/.test(a.type)); /* (an admin's view of someone's Settings: always open, so only typing holds a change back) */ return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
 function adoptRemote(d, force) {
   let next; try { next = JSON.parse(d.sheet); } catch (e) { return; }
   if (!next || !next.created || !S.created) return;
@@ -25601,6 +25679,7 @@ function adoptRemote(d, force) {
   applySources(S.sources); applyTheme(); render();
   scrollTo(sx, sy);
   setSyncState('Live · synced ' + clock());
+  if (window.PG_AS && window.pgAsAfter) window.pgAsAfter();
 }
 setInterval(() => { if (!cloudPending || busyEditing()) return; if (CLOUD_BASE ? N(cloudPending.savedAt) > CLOUD_BASE_AT : N(cloudPending.savedAt) > N(S.savedAt)) adoptRemote(cloudPending); else cloudPending = null; }, 400);
 function cloudListen(ref, onFirst) {
