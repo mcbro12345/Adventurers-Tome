@@ -1246,6 +1246,8 @@ function castExtrasHTML(sp, base) {
   const pt = typeof ptyCastPicker === 'function' ? ptyCastPicker(sp, base) : null;
   if (pt) h += pt.html;
   if (a.ask && !(pt && pt.self)) h += `<label class="checkline big"><input type="checkbox" id="castSelf" checked> ${esc(a.ask)}</label>`;
+  // (Toll the Dead: bigger dice against a target that's already hurt)
+  if (a.altDie && a.altAsk) h += `<label class="checkline big"><input type="checkbox" id="castAlt"> ${esc(a.altAsk)}</label>`;
   if (a.summon) { const d = DND.summons[a.summon]; h += fld('Spirit type', `<select class="f" id="castKind">${d.kinds.map(k => `<option>${esc(k)}</option>`).join('')}</select>`); }
   const crSel = (list, id, label, keep) => fld(label, `<select class="f" id="${id}">${(keep ? list : list.slice().sort((x, y) => y.cr - x.cr || x.name.localeCompare(y.name))).map(c => `<option value="${esc(c.name)}">${esc(c.name)} (CR ${DND.crLabel(c.cr)}, AC ${c.ac}, HP ${c.hp})</option>`).join('')}</select>`);
   if (a.familiar) h += crSel(DND.creatures.filter(c => c.tags.includes('familiar') || (hasFeature('Pact of the Chain') && c.tags.includes('chain'))), 'castCr', 'Familiar form', true);
@@ -1268,7 +1270,7 @@ function castGo(b) {
   // closed, so the choices made in it are remembered on the button.
   if (!b.__cast) {
     if (!CASTING) return;
-    b.__cast = { i: CASTING.i, col: CASTING.col, x: { tgts: typeof ptyPicked === 'function' ? ptyPicked() : null, pick: $('#ptyPick') ? $('#ptyPick').value : '', self: $('#castSelf') ? $('#castSelf').checked : true, kind: $('#castKind') && $('#castKind').value, cr: $('#castCr') && $('#castCr').value, wpn: $('#castWpn') ? $('#castWpn').value : '' } };
+    b.__cast = { i: CASTING.i, col: CASTING.col, x: { tgts: typeof ptyPicked === 'function' ? ptyPicked() : null, pick: $('#ptyPick') ? $('#ptyPick').value : '', self: $('#castSelf') ? $('#castSelf').checked : true, kind: $('#castKind') && $('#castKind').value, cr: $('#castCr') && $('#castCr').value, wpn: $('#castWpn') ? $('#castWpn').value : '', alt: !!($('#castAlt') && $('#castAlt').checked) } };
   }
   const { i, col, x } = b.__cast; CASTING = null; closeModal(true);
   executeCast(i, b.dataset.k, N(b.dataset.l), col, x);
@@ -1301,6 +1303,7 @@ function executeCast(i, how, L, col, x) {
   const eff = { name: sp.name, conc: !!sp.conc, rounds: rounds === 0 ? null : rounds, slot: L };
   let needEffect = rounds !== 0 || !!sp.conc;
   const sm = spellMath(sp, L);
+  if (x.alt && a.altDie && sm && sm.dice) { const d0 = (String(a.dmg || '').match(/d(\d+)/) || [])[1]; if (d0) sm.dice = sm.dice.replace(new RegExp('d' + d0 + '(?!\\d)'), 'd' + a.altDie); }
   if (sm && sm.dice && !sm.heal && fxActive().some(e => e.buff && e.buff.maxNext && !e.ally)) { MAXDMG = true; lines.push('Maximized magic: every damage die rolls its maximum'); }
   // Supreme Healing (Life domain, 17th): healing dice from your spells use their highest number
   if (sm && sm.heal && S.features.some(f => f.key === 'cleric:life:Supreme Healing')) { MAXDMG = true; lines.push('Supreme Healing: every healing die uses its highest number'); }
