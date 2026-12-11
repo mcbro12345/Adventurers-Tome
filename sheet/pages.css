@@ -4280,3 +4280,38 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 /* people-search boxes: a little room before the text so the typing cursor isn't drawn over the first letter */
 .pg-bug-l .pg-bfor-in input { padding: 6px 2px 6px 3px; caret-color: #e7bd5c; }
 .tq-rpk-in input { padding-left: 3px; caret-color: #e7bd5c; }
+
+/* Admin → a user → Edit their settings: their characters, and the devices each was last open on */
+.es-card { width: 100%; max-width: 560px; }
+.es-l { display: flex; flex-direction: column; gap: 10px; max-height: min(62vh, 560px); overflow: auto; margin: 4px -4px 0; padding: 0 4px; }
+.es-c { border: 1px solid rgba(201,150,43,.22); border-radius: 12px; padding: 10px 12px; }
+.es-cn { display: flex; flex-direction: column; gap: 1px; margin-bottom: 8px; }
+.es-cn small { opacity: .7; font-size: .8rem; }
+.es-ds { display: flex; flex-direction: column; gap: 6px; }
+.es-d { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(201,150,43,.18); background: rgba(201,150,43,.05); color: inherit; font: inherit; cursor: pointer; }
+.es-d:hover, .es-d:focus-visible { border-color: rgba(201,150,43,.6); background: rgba(201,150,43,.12); }
+.es-d > svg { flex: none; opacity: .75; }
+.es-d > span:first-of-type { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.es-d b { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.es-d small { font-size: .78rem; opacity: .72; display: inline-flex; align-items: center; gap: 6px; }
+.es-d.on small { opacity: 1; color: #3fae6a; font-weight: 700; }
+.es-d small i, .asv-st i { width: 8px; height: 8px; border-radius: 50%; background: #3fae6a; box-shadow: 0 0 0 3px rgba(63,174,106,.2); flex: none; }
+.es-go { flex: none; font-weight: 700; font-size: .82rem; color: #c9962b; }
+.es-none { margin: 0; font-size: .82rem; opacity: .65; }
+/* the view itself: their device's screen, scaled to fit */
+.asv { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; background: #0b0f18; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; animation: hFadeIn .18s ease; }
+.asv.out { opacity: 0; transition: opacity .18s ease; }
+.asv-bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: #f3e7c6; border-bottom: 1px solid rgba(201,150,43,.2); flex-wrap: wrap; }
+.asv-t { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.asv-t b { font-size: 1rem; }
+.asv-t span { font-size: .8rem; opacity: .7; }
+.asv-st { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; color: #cfc6b0; max-width: 520px; }
+.asv-st.on { color: #6fd39a; font-weight: 700; }
+.asv-x { padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(201,150,43,.55); background: rgba(15,22,38,.8); color: #f3e7c6; font: 700 .85rem system-ui, sans-serif; cursor: pointer; }
+.asv-x:hover { background: #c9962b; color: #1b1406; }
+.asv-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.asv-fit { position: relative; flex: none; }
+.asv-dev { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(201,150,43,.35), 0 18px 50px rgba(0,0,0,.5); background: #0f1420; }
+.asv-dev iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 640px) { .asv-bar { padding: 8px 12px; gap: 8px; } .asv-st { order: 3; width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .asv { animation: none; } .asv.out { transition: none; } }
