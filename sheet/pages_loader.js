@@ -72,6 +72,13 @@ try { const q = new URLSearchParams(location.search); if (q.get('app') === 'home
     const look = () => { if (last !== w && Date.now() - w.t > 700) return; const nb = refind(b, at), ns = nb && ringFor(nb); if (ns && sig(ns) !== before) { play(ns, kind); return true; } };
     let n = 0; const tick = () => { if (look() || ++n > 40) return; setTimeout(tick, n < 6 ? 60 : 250); }; requestAnimationFrame(() => setTimeout(tick, 0)); };
   addEventListener('pointerdown', start, true); addEventListener('click', start, true);
+  // A sheet's own HP, however it changed — a box asking how much, Uncanny Dodge, a rest, the DM, another device: its ring
+  // answers too (a press already answered just above isn't played twice: see RECENT).
+  let HPW = null; setInterval(() => { if (window.PG_AS || !window.sheetState) return; let st = null; try { st = window.sheetState(); } catch (e) {} const h = st && st.created && st.hp; if (!h) { HPW = null; return; }
+    const v = { id: st.id, cur: Number(h.cur) || 0, temp: Number(h.temp) || 0, max: (Number(h.base) || 0) + (Number(h.adj) || 0) }, o = HPW; HPW = v;
+    if (!o || o.id !== v.id || o.max !== v.max) return; // (a level up or a new maximum isn't a hit or a heal)
+    const kind = v.cur + v.temp < o.cur + o.temp ? 'dmg' : v.cur > o.cur ? 'heal' : v.temp > o.temp ? 'temp' : ''; if (!kind) return;
+    const b = document.querySelector('button.hpi[data-act="dmg"]'), sv = b && b.offsetParent ? ringFor(b) : null; if (sv) setTimeout(() => play(sv, kind), 30); }, 150);
   const st = document.createElement('style'); st.id = 'pg-hpfx-css'; st.textContent = `
 .pg-hpfx { position: fixed; z-index: 2147483000; pointer-events: none; }
 .pg-hpfx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }

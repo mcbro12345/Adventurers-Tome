@@ -114,7 +114,7 @@ function askRoll(req, why) {
     const done = v => { box.classList.remove('on'); box.innerHTML = ''; res(v); };
     $('#raCancel').onclick = () => done(null);
     if ($('#raSheet')) $('#raSheet').onclick = () => { const r = rollLocal(req.expr, req.opts || {}); done({ total: r.total, d20: r.d20, detail: r.detail, src: 'sheetroll' }); };
-    const ok = () => { if (inp.value === '') { inp.focus(); return; } const n20 = $('#raN20') && $('#raN20').checked, n1 = $('#raN1') && $('#raN1').checked; done({ total: N(inp.value), d20: n20 ? 20 : n1 ? 1 : d20 ? Math.max(2, Math.min(19, N(inp.value))) : null, src: 'manual' }); };
+    const ok = () => { if (inp.value === '') { if (req.optional) done({ blank: true }); else inp.focus(); return; } const n20 = $('#raN20') && $('#raN20').checked, n1 = $('#raN1') && $('#raN1').checked; done({ total: N(inp.value), d20: n20 ? 20 : n1 ? 1 : d20 ? Math.max(2, Math.min(19, N(inp.value))) : null, src: 'manual' }); };
     $('#raOk').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') done(null); };
   });
 }

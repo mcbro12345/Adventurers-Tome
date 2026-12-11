@@ -561,8 +561,8 @@ const spItem = sp => sp && sp.item ? S.inventory.find(it => it.id === sp.item) :
 
 // Uncanny Dodge and the like: ask how much damage the attack did, then take half.
 function askHalfDamage(name) {
-  askRoll({ label: name, expr: '' }, 'How much damage did the attack deal? You take half (rounded down).').then(r => {
-    if (!r) return;
+  askRoll({ label: name, expr: '', optional: true }, 'How much damage did the attack deal? You take half (rounded down). Or just press OK to leave your HP as it is.').then(r => {
+    if (!r || r.blank) return; // (OK with no number: the reaction is used, the damage is left to them)
     const full = Math.max(0, N(r.total)), half = Math.floor(full / 2);
     pendingLabel = `${name}: took ${half} of ${full} damage`; takeDamage(half); save(); render();
     toast(`<b>${esc(name)}</b> — you take <b>${half}</b> instead of ${full} damage.`, '', 7000, { label: 'Undo', fn: () => undo(1) });
