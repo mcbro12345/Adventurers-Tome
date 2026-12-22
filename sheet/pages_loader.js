@@ -2277,7 +2277,11 @@ function wireDie(root) {
     const take = () => { if (cmdOn || !window.sheetRemoteApply) return; cmdOn = true;
       dref.collection('cmds').orderBy('at').onSnapshot(qs => { qs.docChanges().forEach(ch => { if (ch.type !== 'added') return; const d = ch.doc.data();
         try { window.sheetRemoteApply(d); } catch (e) {} ch.doc.ref.delete().catch(() => {}); }); setTimeout(() => put(true), 300); }, () => {}); };
-    const tick = () => { put(false); take(); }; setTimeout(tick, 1500); setInterval(tick, 2000);
+    // settings an admin set up before this character was ever opened: whichever device opens it first takes them
+    let firstOn = false; const takeFirst = () => { if (firstOn || !window.sheetRemoteApply) return; firstOn = true;
+      fs.collection('users').doc(EMAIL).collection('devs').doc('first_' + C).collection('cmds').orderBy('at').get().then(qs => { if (qs.empty) return;
+        qs.docs.forEach(x => { try { window.sheetRemoteApply(x.data()); } catch (e) {} x.ref.delete().catch(() => {}); }); setTimeout(() => put(true), 300); }).catch(() => {}); };
+    const tick = () => { put(false); take(); takeFirst(); }; setTimeout(tick, 1500); setInterval(tick, 2000);
     addEventListener('pagehide', () => { dref.update({ open: false, at: Date.now() }).catch(() => {}); });
     addEventListener('pageshow', e => { if (e.persisted) put(true); }); }
   // Adding this page to a phone's home screen: the icon is the character's portrait (the party page uses the dice icon).
@@ -3541,7 +3545,7 @@ function hub(fs, auth, G, ctx) {
       const extCell = u => (u.ext ? `<span class="adm-tag ext-on${u.extInst === 'development' || u.extInst === 'two copies' ? ' ext-dev' : ''}" title="Roll20 companion extension seen ${esc(ago(u.extAt || 0))}${u.extInst === 'development' ? ' — a developer copy (loaded by hand)' : u.extInst === 'normal' ? ' — from the store' : u.extInst === 'two copies' ? ' — the store version, plus an old hand-loaded copy that still answers (rolls can post twice)' : ''}">Installed${/^[\d.]+$/.test(u.ext) ? ' · v' + esc(u.ext) : ''}${u.extInst === 'development' ? ' · dev' : u.extInst === 'two copies' ? ' · + old copy' : ''}</span>` : '<span class="adm-dim">—</span>') + (u.extNag ? ' <span class="adm-tag ext-nag" title="Asked to switch to the store version">Prompt on</span>' : '');
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t us-t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Last active</th><th>Extension</th><th>Home screen</th><th></th><th></th></tr></thead><tbody>${capR('us', rows).map(u => { const [rl, rc] = u.banned ? ['Blocked', 'r-blk'] : roleOf(u.id), open = UOPEN.has(u.id);
           return `<tr data-u="${esc(u.id)}"><td><span class="adm-who">${ava(u.name, u.id)}<span class="us-nm"><b>${esc(u.name || '—')}</b><small class="us-em">${esc(u.id)}</small></span></span></td><td class="adm-mail" title="${esc(u.id)}">${esc(u.id)}</td><td><span class="adm-tag ${rc}">${rl}</span></td><td>${when(u.createdAt)}</td><td>${seen(u)}</td><td>${extCell(u)}</td><td class="us-app">${appCell(u)}</td>
-            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab([['editset', 'Edit their settings…', u.id], ['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])))}</td></tr>
+            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab(userMenu(u))}</td></tr>
             <tr class="adm-subrow" data-sub="${esc(u.id)}"${open ? '' : ' hidden'}><td colspan="9"></td></tr>`; }).join('')}</tbody></table></div>${moreR('us', rows)}`
         : `<p class="adm-empty">${UROWS.length ? 'Nobody matches these filters.' : 'No accounts yet.'}</p>`;
       const fill = async (em, cell, fresh) => { const show = cs => { cell.innerHTML = ctable(cs, false) + `<button class="adm-btn sm" data-newfor="${esc(em)}">＋ New character for ${esc(nameOf(em))}</button>`; wire(cell, () => fill(em, cell, true)); };
@@ -3550,11 +3554,7 @@ function hub(fs, auth, G, ctx) {
       l.querySelectorAll('tr.adm-subrow:not([hidden])').forEach(sub => fill(sub.dataset.sub, sub.firstElementChild));
       l.querySelectorAll('[data-uc]').forEach(b => b.onclick = () => { const em = b.dataset.uc, sub = l.querySelector(`[data-sub="${CSS.escape(em)}"]`); if (!sub) return;
         if (UOPEN.has(em)) { UOPEN.delete(em); sub.hidden = true; b.textContent = 'Characters ▸'; return; } UOPEN.add(em); sub.hidden = false; b.textContent = 'Characters ▾'; fill(em, sub.firstElementChild, true); });
-      l.querySelectorAll('[data-mi]').forEach(b => b.onclick = async () => { const em = b.dataset.id; closeAdmMenus();
-        if (b.dataset.mi === 'mkadmin' || b.dataset.mi === 'unadmin') { const add = b.dataset.mi === 'mkadmin', cfg = fs.collection('config').doc('admins');
-          if (add && !await ask('Make ' + esc(nameOf(em)) + ' an admin?', 'They’ll be able to open and change every character, manage users and see the audit log.', 'Make admin')) return;
-          cfg.set({ emails: add ? FV.arrayUnion(em) : FV.arrayRemove(em) }, { merge: true }).then(() => { ADMINS = add ? [...new Set(ADMINS.concat(em))] : ADMINS.filter(x => x !== em); toast(nameOf(em) + (add ? ' is now an admin.' : ' is no longer an admin.')); pgLog(add ? 'admin_add' : 'admin_remove', { target: em, tName: nameOf(em) }); paintUsers(); }, x => toast('Couldn’t change that: ' + (x.message || x))); return; }
-        if (b.dataset.mi === 'newfor') pgGo(URLS.newChar(G, em, nameOf(em))); else if (b.dataset.mi === 'rename') renameUser(em); else userAction(b.dataset.mi, em); });
+      l.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => userMenuDo(b));
     }
     const tabUsersList = () => paintUsers();
     // --- Managing someone's account: picture, sign out everywhere, block, delete ---
@@ -3589,17 +3589,22 @@ function hub(fs, auth, G, ctx) {
       const byC = {}; ds.forEach(d => { (byC[d.c] = byC[d.c] || []).push(d); }); Object.keys(byC).forEach(id => { if (!cs.some(c => c.id === id)) cs.push({ id, name: byC[id][0].cn }); }); // (one that isn't in this group's list)
       Object.values(byC).forEach(l => l.sort((a, b) => live(b) - live(a) || (Number(b.at) || 0) - (Number(a.at) || 0)));
       cs.sort((a, b) => ((byC[b.id] || []).some(live) - (byC[a.id] || []).some(live)) || (Math.max(0, ...(byC[b.id] || []).map(d => Number(d.at) || 0)) - Math.max(0, ...(byC[a.id] || []).map(d => Number(d.at) || 0))) || (b.updatedAt || 0) - (a.updatedAt || 0));
+      const PEND = {}; await Promise.all(cs.filter(c => !(byC[c.id] || []).length).map(c => usersCol.doc(em).collection('devs').doc('first_' + c.id).collection('cmds').get().then(q => { PEND[c.id] = q.size; }).catch(() => {})));
+      if (!box.isConnected) return;
       box.innerHTML = cs.length ? cs.map(c => { const l = byC[c.id] || [];
         return `<div class="es-c"><div class="es-cn"><b>${esc(c.name || 'Unnamed character')}</b><small>${esc([c.race, c.cls].filter(Boolean).join(' · '))}${c.level ? ' · level ' + esc(c.level) : ''}</small></div>
           <div class="es-ds">${l.length ? l.map(d => `<button class="es-d${live(d) ? ' on' : ''}" data-dv="${esc(d.id)}">${KIND[d.kind] || KIND.computer}<span><b>${esc(devName(d))}</b><small>${live(d) ? '<i></i>Open now · live' : 'Last open ' + esc(ago(Number(d.at) || 0))}</small></span><span class="es-go">Edit</span></button>`).join('')
-            : '<p class="es-none">Not opened since device settings started being kept. They show up here once it’s opened.</p>'}</div></div>`; }).join('')
+            : `<button class="es-d first" data-first="${esc(c.id)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg><span><b>Its first opening</b><small>${PEND[c.id] ? PEND[c.id] + ' change' + (PEND[c.id] === 1 ? '' : 's') + ' waiting · ' : ''}Not opened yet: set what they’ll see the first time</small></span><span class="es-go">Edit</span></button>`}</div></div>`; }).join('')
         : '<p class="adm-empty">No characters.</p>';
+      box.querySelectorAll('[data-first]').forEach(b => b.onclick = async () => { const c = cs.find(x => x.id === b.dataset.first); if (!c) return; b.disabled = true;
+        const ref = usersCol.doc(em).collection('devs').doc('first_' + c.id); let pending = []; try { pending = (await ref.collection('cmds').orderBy('at').get()).docs.map(x => x.data()); } catch (e) {}
+        close(); asView(em, c, { id: 'first_' + c.id, ref, c: c.id, cn: c.name, snap: '{}', dev: 'its first opening', first: true }, pending); });
       box.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => { const d = ds.find(x => x.id === b.dataset.dv), c = cs.find(x => x.id === d.c); close(); asView(em, c || { id: d.c, name: d.cn }, d); }); }
     const devName = d => String((d && d.dev) || 'a device').replace(/^(\w+) on an? /, '$1 on ');
     // Their settings for one character on one device, as a Settings window over this page (the window is that device's
     // sheet in a see-through frame, so every option, value and phone-only setting is theirs). Changes go to the device:
     // straight away if it's open there, otherwise the next time it opens. Closing the window closes it.
-    function asView(em, c, d) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
+    function asView(em, c, d, pending) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
       const v = document.createElement('div'); v.className = 'asv simple'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', cn + '’s Settings');
       v.innerHTML = `<div class="asv-wait"><span></span></div><iframe title="${esc(cn)}’s Settings" allowtransparency="true"></iframe>`;
       document.body.appendChild(v); const fr = v.querySelector('iframe'); fr.style.colorScheme = getComputedStyle(document.documentElement).colorScheme || 'normal';
@@ -3608,17 +3613,32 @@ function hub(fs, auth, G, ctx) {
       let LOG = [], logT = null; const flushLog = () => { clearTimeout(logT); logT = null; if (!LOG.length) return; const k = [...new Set(LOG)]; LOG = [];
         pgLog('user_settings', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') + ': ' + k.slice(0, 20).join(', ') + (k.length > 20 ? ', …' : '') }); };
       const cmds = d.ref.collection('cmds');
-      window.PG_AS = { snap, simple: true, close: () => shut(),
+      window.PG_AS = { snap, simple: true, pending: pending || [], close: () => shut(),
         send: m => { m = JSON.parse(JSON.stringify(m || {})); /* (made in the frame: copied into this page's own objects, or the database turns it down) */ const o = { at: Date.now(), by: EMAIL }; if (m.set && Object.keys(m.set).length) o.set = m.set; if (m.del && m.del.length) o.del = m.del; if (m.ls) o.ls = m.ls; if (!o.set && !o.del && !o.ls) return;
           cmds.add(o).catch(x => toast('Couldn’t change that: ' + (x && x.code === 'permission-denied' ? 'the new database rules need publishing' : (x && x.message) || x)));
           LOG.push(...Object.keys(o.set || {}), ...(o.del || []), ...Object.keys(o.ls || {}).map(() => 'tab bar position')); clearTimeout(logT); logT = setTimeout(flushLog, 4000); } };
-      const un = d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
+      const un = d.first ? () => {} : d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
         if (sn && n.snap !== JSON.stringify(window.PG_AS.snap)) { window.PG_AS.snap = sn; try { fr.contentWindow.pgAsSnap && fr.contentWindow.pgAsSnap(sn); } catch (e) {} } }, () => {});
       const key = e => { if (e.key === 'Escape') shut(); }; document.addEventListener('keydown', key);
       let gone = false; function shut() { if (gone) return; gone = true; flushLog(); un(); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
       v.addEventListener('click', e => { if (e.target === v) shut(); });
       fr.src = (PRETTY ? '/c/' + encodeURIComponent(c.id) : LEG + '?c=' + encodeURIComponent(c.id)) + (PRETTY ? '?' : '&') + 'pgas=1';
       pgLog('user_settings_view', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') }); }
+    // a user's ⋯ menu (Users table, and right-clicking someone in the audit log)
+    function userMenu(u) { return [['editset', 'Edit their settings…', u.id], ['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])); }
+    async function userMenuDo(b) { const em = b.dataset.id; closeAdmMenus();
+        if (b.dataset.mi === 'mkadmin' || b.dataset.mi === 'unadmin') { const add = b.dataset.mi === 'mkadmin', cfg = fs.collection('config').doc('admins');
+          if (add && !await ask('Make ' + esc(nameOf(em)) + ' an admin?', 'They’ll be able to open and change every character, manage users and see the audit log.', 'Make admin')) return;
+          cfg.set({ emails: add ? FV.arrayUnion(em) : FV.arrayRemove(em) }, { merge: true }).then(() => { ADMINS = add ? [...new Set(ADMINS.concat(em))] : ADMINS.filter(x => x !== em); toast(nameOf(em) + (add ? ' is now an admin.' : ' is no longer an admin.')); pgLog(add ? 'admin_add' : 'admin_remove', { target: em, tName: nameOf(em) }); paintUsers(); }, x => toast('Couldn’t change that: ' + (x.message || x))); return; }
+        if (b.dataset.mi === 'newfor') pgGo(URLS.newChar(G, em, nameOf(em))); else if (b.dataset.mi === 'rename') renameUser(em); else userAction(b.dataset.mi, em); }
+    // right-click a person in the audit log: their user menu, right there
+    document.addEventListener('contextmenu', e => { if (!document.body.classList.contains('adminbody') || !e.target.closest) return; const who = e.target.closest('[data-uem]'); if (!who) return;
+      const em = who.dataset.uem; if (!em || !/@/.test(em)) return; e.preventDefault(); e.stopPropagation(); closeAdmMenus();
+      const u = (typeof UROWS !== 'undefined' && UROWS.find(x => x.id === em)) || { id: em }; document.querySelectorAll('.adm-mwrap.uctx').forEach(x => x.remove());
+      const w = document.createElement('div'); w.className = 'adm-mwrap uctx'; w.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'; w.innerHTML = kebab(userMenu(u)).replace(/^<div class="adm-mwrap">|<\/div>$/g, '');
+      document.body.appendChild(w); (w.querySelector('.adm-mlist') || w).querySelectorAll('[data-mi]').forEach(b => b.onclick = () => userMenuDo(b));
+      const nm = document.createElement('div'); nm.className = 'uctx-h'; nm.textContent = nameOf(em); const l = w.querySelector('.adm-mlist'); if (l) l.prepend(nm);
+      openAdmMenu(w, { x: e.clientX, y: e.clientY }); if (MENU) MENU.at = true; }, true);
     async function userAction(act, em) {
       const u = US[em] || { id: em }, nm = u.name || em, ref = usersCol.doc(em), done = () => { delete PICS[em]; delete PICQ[em]; tabUsersList(); };
       try {
@@ -3791,14 +3811,14 @@ function hub(fs, auth, G, ctx) {
         if (e.act === 'picture' || e.act === 'user_picture') d = 'Now using ' + (PICM[d] || d);
         if (e.act === 'party_dm') d = d.replace(/^DM is now /, 'New DM: ');
         d = d.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, em => NAMES[em] || em); return d[0].toUpperCase() + d.slice(1); };
-      const det = e => `<dl class="au-dl"><dt>Date</dt><dd>${esc(new Date(e.at).toLocaleString())}</dd><dt>Actor</dt><dd>${esc(actorName(e) || '—')} <span class="adm-dim">${esc(e.by)}</span></dd>
-          <dt>Activity</dt><dd>${esc(ACTS[e.act] || e.act)} <span class="au-cat">${esc(grpOf(e.act))}</span></dd>${e.target ? `<dt>${CHAR_ACTS.has(e.act) ? 'Character' : 'Target'}</dt><dd>${CHAR_ACTS.has(e.act) && e.act !== 'delete' && e.act !== 'remove' ? `<a href="${esc(URLS.byId(e.target))}">${esc(e.tName || e.target)}</a>` : esc(e.tName || e.target)}</dd>` : ''}
+      const det = e => `<dl class="au-dl"><dt>Date</dt><dd>${esc(new Date(e.at).toLocaleString())}</dd><dt>Actor</dt><dd data-uem="${esc(e.by || '')}">${esc(actorName(e) || '—')} <span class="adm-dim">${esc(e.by)}</span></dd>
+          <dt>Activity</dt><dd>${esc(ACTS[e.act] || e.act)} <span class="au-cat">${esc(grpOf(e.act))}</span></dd>${e.target ? `<dt>${CHAR_ACTS.has(e.act) ? 'Character' : 'Target'}</dt><dd${!CHAR_ACTS.has(e.act) && /@/.test(e.target) ? ` data-uem="${esc(e.target)}"` : ''}>${CHAR_ACTS.has(e.act) && e.act !== 'delete' && e.act !== 'remove' ? `<a href="${esc(URLS.byId(e.target))}">${esc(e.tName || e.target)}</a>` : esc(e.tName || e.target)}</dd>` : ''}
           ${e.detail ? `<dt>Details</dt><dd class="au-dd">${esc(nice(e))}</dd>` : ''}<dt>Event ID</dt><dd class="adm-dim au-id">${esc(e.id)}</dd></dl>`;
       const cnt = B().querySelector('#au-q-n'); if (cnt) cnt.textContent = rows.length + ' of ' + AROWS.length + ' event' + (AROWS.length === 1 ? '' : 's');
       if (!B().querySelector('#au-sels .au-pop')) paintAuSels();
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t au-t2"><thead><tr><th>Date</th><th>Actor</th><th>Activity</th><th>Category</th><th></th></tr></thead><tbody>${capR('au', rows).map(e => `<tr class="au-r${AOPEN[e.id] ? ' open' : ''}" data-id="${esc(e.id)}" tabindex="0" aria-expanded="${!!AOPEN[e.id]}">
           <td class="au-c-d"><span title="${esc(new Date(e.at).toLocaleString())}">${esc(ago(e.at))}</span><small>${esc(dt(e.at))}</small></td>
-          <td><span class="adm-who">${ava(actorName(e), e.by)}<b>${esc(actorName(e))}</b></span></td>
+          <td><span class="adm-who" data-uem="${esc(e.by || "")}">${ava(actorName(e), e.by)}<b>${esc(actorName(e))}</b></span></td>
           <td class="au-c-w"><div class="au-what">${what(e)}</div>${e.detail ? `<div class="au-sub">${esc(nice(e))}</div>` : ''}</td>
           <td><span class="adm-tag au-cat">${esc(grpOf(e.act))}</span></td>
           <td class="au-c-x"><button class="adm-btn sm" tabindex="-1">Details ${AOPEN[e.id] ? '▾' : '▸'}</button></td></tr>

@@ -4354,3 +4354,6 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .asv.simple.out { opacity: 0; transition: opacity .18s; }
 .asv.simple { background: rgba(6,9,16,.4); }
 .asv.simple .asv-wait { background: transparent; }
+
+/* right-clicking someone in the audit log: their user menu, headed with their name */
+.adm-mlist .uctx-h { padding: 6px 12px 7px; font: 700 .78rem system-ui, sans-serif; color: var(--adm-dim); border-bottom: 1px solid var(--adm-line); margin-bottom: 4px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }

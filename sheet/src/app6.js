@@ -524,12 +524,14 @@ function devSnap() { if (!S || !S.created) return null; const loc = {}; LOCAL_SE
 if (window.SHEET_PAGES && !window.PG_AS) window.sheetDevSnap = devSnap;
 // A change an admin made to this player's settings: put in quietly — no message, nothing in the undo history or the
 // activity log — and shown straight away, in Settings too if it's open.
-if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
-  const set = d.set || {}, del = Array.isArray(d.del) ? d.del : [], ls = d.ls || {}, bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
+// Puts an admin's settings change into this sheet's data ({ set: {path: value}, del: [path] }); says what needs redoing.
+function sheetSetPaths(d) { const set = (d && d.set) || {}, del = Array.isArray(d && d.del) ? d.del : [], bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
   let auto = false, srcs = false; const put = (p, v, rm) => { const a = String(p).split('.'); if (a.some(bad) || ['savedAt', 'id', 'created'].includes(a[0])) return;
     let o = S; for (let i = 0; i < a.length - 1; i++) { if (!o[a[i]] || typeof o[a[i]] !== 'object') o[a[i]] = {}; o = o[a[i]]; }
     if (rm) delete o[a[a.length - 1]]; else o[a[a.length - 1]] = v; if (a[0] === 'sources') srcs = true; else if (!['settings', 'theme', 'layout', 'spellFilter'].includes(a[0])) auto = true; };
-  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true));
+  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true)); return { auto, srcs }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
+  const set = d.set || {}, ls = d.ls || {}, { auto, srcs } = sheetSetPaths(d);
   if (ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(Math.max(0, Math.min(160, N(ls['dnd-tablift']))))); } catch (e) {} applyTabLift(); }
   if (auto) try { rebuildAuto(); } catch (e) {} if (srcs) try { applySources(S.sources); } catch (e) {}
   LAST = snapAll(); save(); // (nothing new for the undo history: it's taken as how things already were)
@@ -552,7 +554,11 @@ if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
   const show = fresh => { if (settingsOpen()) reopenSettings(); else openSettings(SETTAB); if (fresh) { const x = $('.setx'); if (x) x.scrollTop = 0; } };
   window.pgAsSnap = sn => { AS.snap = sn; const was = SETTAB; look(sn); if (sn && sn.open && sn.tab && sn.tab !== was) SETTAB = sn.tab; applyTheme(); render(); rebase(); show(); };
   window.pgAsAfter = () => { rebase(); show(); };
-  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab; applyTheme(); render(); rebase(); show(true);
+  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab;
+  // (setting up a character before its first opening: the changes already waiting for it are shown as made)
+  if ((AS.pending || []).length) { let au = false, sr = false; AS.pending.forEach(d => { const r = sheetSetPaths(d); au = au || r.auto; sr = sr || r.srcs; if (d.ls && d.ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(d.ls['dnd-tablift'])); } catch (e) {} } });
+    if (au) try { rebuildAuto(); } catch (e) {} if (sr) try { applySources(S.sources); } catch (e) {} try { applyTabLift(); } catch (e) {} }
+  applyTheme(); render(); rebase(); show(true);
   setInterval(() => { if (!base) return; const now = cur(), set = {}, del = []; let n = 0;
     Object.keys(now).forEach(k => { if (now[k] !== base[k]) { if (k !== '~tablift') { set[k] = now[k] === undefined ? null : JSON.parse(now[k]); n++; } } });
     Object.keys(base).forEach(k => { if (!(k in now)) { del.push(k); n++; } });
