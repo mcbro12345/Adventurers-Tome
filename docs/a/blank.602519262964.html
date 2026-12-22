@@ -5185,6 +5185,22 @@ html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; displ
   *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }
 
+/* typing an amount of coins to add or take away */
+.coinask { position: fixed; z-index: 9000; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.coinask label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; font-weight: 700; }
+.coinask input { width: 120px; box-sizing: border-box; padding: 6px 8px; border-radius: 7px; font: 700 1rem system-ui, sans-serif; color: var(--ink); outline: none; -moz-appearance: textfield; }
+.coinask input::-webkit-outer-spin-button, .coinask input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.coinask.add span { color: var(--heal-ink, var(--green)); }
+.coinask.add input { border: 2px solid var(--heal, var(--green)); background: var(--heal-soft, rgba(60,160,90,.12)); }
+.coinask.sub span { color: var(--dmg-ink, var(--red)); }
+.coinask.sub input { border: 2px solid var(--dmg, var(--red)); background: var(--dmg-soft, var(--red-soft)); }
+.purse button[data-act="coin"] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* the admin's view of a player's settings: only the Settings window shows, over the admin page */
+html.pg-asview-s, html.pg-asview-s body { background: transparent !important; background-image: none !important; }
+html.pg-asview-s body > *:not(#modal):not(#tipbox):not(#wizard):not(#toasts):not(.sel-pop):not(#rollask):not(#ictx) { visibility: hidden !important; }
+html.pg-asview-s body::before, html.pg-asview-s body::after, html.pg-asview-s::before, html.pg-asview-s::after { display: none !important; }
+
 </style>
 </head>
 <body>
@@ -7141,6 +7157,366 @@ MI('Wings of Flying', 'SRD', 'wondrous', 'rare', true, 'Wings grant 60 ft flying
 [['Amethyst Lodestone', 'Control gravity around you.'], ['Crystal Blade', 'Radiant blade that heals.'], ['Dragon Vessel', 'Produce liquids and dragon breath.'], ['Dragon Wing Bow', 'Arrows deal extra elemental damage.'], ["Dragon's Wrath Weapon", 'Extra elemental damage and a breath burst.'], ['Dragon-Touched Focus', 'Spellcasting focus with draconic powers; advantage on initiative.'], ['Emerald Pen', 'Writes illusions; cast illusory script.'], ['Hide of the Feral Guardian', 'Studded leather +1 that lets you polymorph.'], ['Platinum Scarf', 'Pull scales that heal or protect.'], ['Ruby Weave Gem', 'Learn and cast extra spells.'], ['Sapphire Buckler', 'Shield that grants thunder resistance and locates creatures.'], ['Scaled Ornament', 'Grows in power; resistance and flight at higher stages.'], ['Topaz Annihilator', 'Firearm that deals necrotic damage.'], ['Wyrmreaver Gauntlets', 'Deal extra damage to dragons; heal.'], ['Dragonlance', 'Legendary lance that slays dragons.']]
   .forEach(([n, s]) => MI(n, 'FTD', n.includes('Bow') || n.includes('Weapon') || n.includes('Blade') || n === 'Dragonlance' || n.includes('Annihilator') ? 'weapon' : 'wondrous', 'varies', true, s, n.includes('Bow') || n.includes('Weapon') || n.includes('Blade') || n === 'Dragonlance' ? { base: 'weapon' } : {}));
 
+// How each magic item works on the sheet, beyond the bonuses in magic.js: the homebrew-automation settings it starts
+// with (hb: the same fields the ⚙ Homebrew automation form fills in; hb.px is passed straight through as passive
+// effects and hb.effBuff straight into the effect it starts), the spells it casts (spellCharges: how many of its
+// charges each one costs; spellDC / spellHit: its own fixed save DC / attack bonus; spellLv: the level it casts at),
+// its charges ([max, 'long' | 'short' | 'none']), and whether it works while merely carried.
+// Applied when the item is added, and once to copies already in an inventory (see magicFxApply).
+DND.magicFx = {};
+const MFX = (names, o) => [].concat(names).forEach(n => { DND.magicFx[n] = o; });
+const ACT = 'action', BON = 'bonus', REA = 'reaction';
+
+// ---------------- SRD wondrous items ----------------
+MFX('Adamantine Armor', { hb: { px: { advNote: ['Critical hits against you are normal hits'] } } });
+MFX('Amulet of Proof against Detection and Location', { hb: { px: { advNote: ['Hidden from divination magic: you can’t be targeted by it or seen through magical scrying sensors'] } } });
+MFX('Amulet of the Planes', { spells: ['Plane Shift'], hb: { text: 'Action: name a familiar plane and make a DC 15 Intelligence check. Success: you cast plane shift. Failure: you and every creature within 15 ft go to a random destination (roll a d100: 1–60 a random location on the plane you named, 61–100 a randomly determined plane).' } });
+MFX('Armor of Invulnerability', { hb: { resist: 'nonmagical bludgeoning, piercing and slashing', col: ACT, effName: 'Armor of Invulnerability', effRounds: 100, effBuff: { immune: ['nonmagical bludgeoning, piercing and slashing'] }, effNote: 'Immune to nonmagical damage for 10 minutes', text: 'Action: for 10 minutes you are immune to nonmagical damage. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Armor of Vulnerability', { hb: { px: { advNote: ['Cursed: resistant to one of bludgeoning, piercing or slashing (set by the armor) but vulnerable to the other two'] } } });
+MFX('Arrow-Catching Shield', { hb: { col: REA, text: 'Reaction: when an attacker you can see targets a creature within 5 ft of you with a ranged attack, you become the target instead.', px: { advNote: ['+2 AC against ranged attacks (on top of the shield)'] } } });
+MFX('Arrow of Slaying', { hb: { text: 'When it hits the creature type it’s made for, the target makes a DC 17 Constitution save: 6d10 extra piercing damage on a fail, half on a success. Then it’s just an arrow.', saveAb: 'con', dc: '17', roll: '6d10', rollNote: 'Extra piercing damage against the creature type it slays (DC 17 CON for half)' } });
+MFX('Bag of Beans', { hb: { col: ACT, consume: true, roll: '1d100', rollNote: 'Plant a bean in soil and water it: check the Bag of Beans table for what sprouts', text: 'Pull out a bean and plant it: roll d100 on the table for what grows. Dumping the bag out makes every bean explode: 5d4 fire, DC 15 DEX for half.' } });
+MFX('Bag of Tricks', { hb: { col: ACT, roll: '1d8', rollNote: 'Pull a fuzzy ball out and throw it: 1 Weasel, 2 Giant Rat, 3 Badger, 4 Boar, 5 Panther, 6 Giant Badger, 7 Brown Bear, 8 Giant Elk. It obeys you until the next dawn', text: 'Action: pull out a fuzzy object and throw it up to 20 ft; it becomes a random creature (d8) that obeys you.' } });
+MFX('Bead of Force', { hb: { text: 'Action: throw it up to 60 ft. Each creature within 10 ft of where it lands: DC 15 DEX save or take 5d4 force; a sphere of force traps them for 1 minute.' } });
+MFX('Belt of Dwarvenkind', { hb: { resist: 'poison', sense: 'Darkvision 60 ft', px: { abil: { con: 2 }, abilMax: 20 }, adv: 'Saving throws against poison; Charisma (Persuasion) checks with dwarves' } });
+MFX('Boots of Elvenkind', { hb: { skillAdv: 'Stealth', px: { advNote: ['Your steps make no sound'] } } });
+MFX('Boots of Levitation', { spells: ['Levitate'], spellAtWill: true });
+MFX('Boots of Striding and Springing', { hb: { px: { advNote: ['Walking speed at least 30 ft and not reduced by encumbrance or armor', 'Jump three times as far as normal'] } } });
+MFX('Boots of the Winterlands', { hb: { resist: 'cold', px: { advNote: ['Ignore difficult terrain from ice or snow', 'Comfortable down to −50 °F without extra clothing'] } } });
+MFX('Bowl of Commanding Water Elementals', { spells: ['Conjure Elemental'], spellOnce: true, hb: { text: 'Fill it with water and spend 1 minute: a water elemental appears, as if you cast conjure elemental. Once per dawn.' } });
+MFX('Brazier of Commanding Fire Elementals', { spells: ['Conjure Elemental'], spellOnce: true, hb: { text: 'Light a fire in it and spend 1 minute: a fire elemental appears, as if you cast conjure elemental. Once per dawn.' } });
+MFX('Censer of Controlling Air Elementals', { spells: ['Conjure Elemental'], spellOnce: true, hb: { text: 'Light incense in it and spend 1 minute: an air elemental appears, as if you cast conjure elemental. Once per dawn.' } });
+MFX('Stone of Controlling Earth Elementals', { spells: ['Conjure Elemental'], spellOnce: true, hb: { text: 'Touch it to the ground and spend 1 minute: an earth elemental appears, as if you cast conjure elemental. Once per dawn.' } });
+MFX('Bracers of Archery', { hb: { px: { bowDmg: 2, advNote: ['Proficient with longbows and shortbows'] } } });
+MFX('Brooch of Shielding', { hb: { resist: 'force', immune: '', px: { advNote: ['Immune to damage from the magic missile spell'] } } });
+MFX('Broom of Flying', { carried: true, hb: { col: ACT, effName: 'Riding the Broom of Flying', effFly: 50, effNote: 'Flying speed 50 ft (30 ft if carrying over 200 lb; it won’t fly carrying over 400 lb)', text: 'Sit astride it and speak its command word: it flies at 50 ft.' } });
+MFX('Candle of Invocation', { spells: ['Gate'], hb: { text: 'Light it: for 4 hours creatures of its alignment have advantage on attack rolls, saves and checks nearby, and clerics and druids of that alignment can cast 1st-level spells without a slot. Or use it once to cast gate (then it’s consumed).' } });
+MFX('Cape of the Mountebank', { spells: ['Dimension Door'], spellOnce: true });
+MFX('Carpet of Flying', { hb: { col: ACT, effName: 'Riding the Carpet of Flying', effFly: 80, effNote: 'Flying speed depends on its size (80 ft for 3×5 ft, slower for larger carpets or heavy loads)', text: 'Speak its command word: it hovers and flies under your control.' } });
+MFX('Chime of Opening', { hb: { col: ACT, text: 'Action: strike it at an object within 120 ft — one lock or latch on it opens (silence stops it).' } });
+MFX('Circlet of Blasting', { spells: ['Scorching Ray'], spellOnce: true, spellHit: 5 });
+MFX('Cloak of Arachnida', { spells: ['Web'], spellOnce: true, spellDC: 13, hb: { resist: 'poison', climb: 'walk', px: { advNote: ['Climb on ceilings and upside down hands-free', 'Can’t be caught in webs; move through them as difficult terrain'] } } });
+MFX('Cloak of Elvenkind', { hb: { skillAdv: 'Stealth', px: { advNote: ['Perception checks to see you have disadvantage (hood up)'] } } });
+MFX('Cloak of the Bat', { spells: ['Polymorph'], spellOnce: true, hb: { skillAdv: 'Stealth', col: ACT, effName: 'Cloak of the Bat flight', effFly: 40, effNote: 'Flying speed 40 ft in dim light or darkness (hold the cloak’s edges with both hands)', text: 'In dim light or darkness, hold its edges to fly at 40 ft. Once per dawn, polymorph into a bat.' } });
+MFX('Cloak of the Manta Ray', { hb: { swim: 60, px: { advNote: ['Breathe underwater (hood up)'] } } });
+MFX('Crystal Ball', { spells: ['Scrying'], spellDC: 17 });
+MFX('Cube of Force', { hb: { col: ACT, text: 'Action: press a face to make a 15-ft cube of force around you (each face spends charges: 1 gases/wind, 2 nonliving matter, 3 living matter, 4 spell effects, 5 everything, 0 deactivates). Regains 1d20 charges at dawn.' } });
+MFX('Cubic Gate', { spells: ['Gate', 'Plane Shift'], spellCharges: { Gate: 1, 'Plane Shift': 1 }, charges: [3, 'long'], spellDC: 15 });
+MFX('Decanter of Endless Water', { hb: { col: ACT, text: 'Action: stream (1 gallon), fountain (5 gallons) or geyser (30 gallons; a creature in the 30-ft line makes a DC 13 STR save or takes 1d4 bludgeoning and is knocked prone).' } });
+MFX('Deck of Illusions', { hb: { col: ACT, text: 'Action: throw a card up to 30 ft; it becomes an illusion of a creature until dispelled.' } });
+MFX('Dimensional Shackles', { hb: { col: ACT, text: 'Action: shackle an incapacitated Small to Large creature. It can’t teleport or travel between planes. DC 30 STR check to break free (one try every 30 days).' } });
+MFX('Dust of Disappearance', { hb: { col: ACT, consume: true, cond: 'Invisible', effName: 'Dust of Disappearance', effRounds: 20, effNote: 'Invisible for 2d4 minutes (attacking or casting ends it)', text: 'Throw it in the air: you and everyone within 10 ft turn invisible for 2d4 minutes.' } });
+MFX('Dust of Dryness', { hb: { col: ACT, consume: true, text: 'Sprinkle a pinch on water: up to a 15-ft cube becomes a marble-sized pellet. Thrown at a water elemental: DC 13 CON save or 10d6 necrotic (half on success).', saveAb: 'con', dc: '13', roll: '10d6', rollNote: 'Necrotic damage to a water elemental (half on a successful save)' } });
+MFX('Dust of Sneezing and Choking', { hb: { col: ACT, consume: true, saveAb: 'con', dc: '15', text: 'Throw it: each creature within 30 ft (you too) makes a DC 15 CON save or can’t breathe and is incapacitated, sneezing, for 5 minutes (repeating the save each turn).' } });
+MFX('Efficient Quiver', { hb: { px: { advNote: ['Holds 60 arrows, 18 javelins and 6 bows or staffs, and you can draw from it like a normal quiver'] } } });
+MFX('Efreeti Bottle', { hb: { col: ACT, roll: '1d100', rollNote: '01–10: the efreeti attacks you; 11–90: it serves you for 1 hour; 91–100: it grants three wishes', text: 'Action: open it and an efreeti appears. Roll d100 for what it does.' } });
+MFX('Elemental Gem', { spells: ['Conjure Elemental'], hb: { consume: true, text: 'Action: break it: an elemental appears as if you cast conjure elemental, and the gem is gone.' } });
+MFX('Eversmoking Bottle', { hb: { col: ACT, text: 'Action: unstopper it: thick smoke pours out, spreading 10 ft each minute to a 120-ft radius, heavily obscuring the area.' } });
+MFX('Eyes of Charming', { spells: ['Charm Person'], spellCharges: { 'Charm Person': 1 }, spellDC: 13 });
+MFX('Eyes of Minute Seeing', { hb: { px: { advNote: ['Investigation checks that rely on sight, within 1 ft'] } } });
+MFX('Eyes of the Eagle', { hb: { px: { advNote: ['Perception checks that rely on sight', 'See clearly up to 1 mile in clear conditions'] } } });
+MFX('Folding Boat', { hb: { col: ACT, text: 'Action: speak a command word to unfold it into a rowboat (4 people) or a ship (15 people), or fold it back into a box.' } });
+MFX('Gauntlets of Ogre Power', {});
+MFX('Gem of Brightness', { hb: { col: ACT, text: 'Action, by command word: shed light (no charge); 1 charge: a beam at one creature within 60 ft — DC 15 CON save or blinded for 1 minute; 5 charges: a 30-ft cone — DC 15 CON save or blinded for 1 minute.', saveAb: 'con', dc: '15' }, charges: [50, 'none'] });
+MFX('Gem of Seeing', { hb: { col: ACT, effName: 'Gem of Seeing', effRounds: 100, effNote: 'Truesight 120 ft while you look through the gem (10 minutes)', text: 'Action, 1 charge: truesight out to 120 ft when you peer through it, for 10 minutes.' }, charges: [3, 'long'] });
+MFX('Gloves of Missile Snaring', { hb: { col: REA, roll: '1d10', rollNote: 'Damage reduced by 1d10 + your DEX modifier (if it drops to 0, catch the missile)', text: 'Reaction: when a ranged weapon attack hits you, reduce the damage by 1d10 + your DEX modifier.' } });
+MFX('Gloves of Swimming and Climbing', { hb: { climb: 'walk', swim: 'walk', skillBonus: 'Athletics 5', px: { advNote: ['+5 to Athletics checks made to climb or swim'] } } });
+MFX('Goggles of Night', { hb: { sense: 'Darkvision 60 ft' } });
+MFX('Handy Haversack', { carried: true, hb: { px: { advNote: ['Retrieving an item from it is a bonus action'] } } });
+MFX('Hat of Disguise', { spells: ['Disguise Self'], spellAtWill: true });
+MFX('Helm of Brilliance', { spells: ['Daylight', 'Fireball', 'Prismatic Spray', 'Wall of Fire'], spellDC: 18, hb: { resist: 'fire', text: 'Gems power its spells: daylight (opal), fireball (fire opal), prismatic spray (diamond), wall of fire (ruby); each gem used is destroyed. Your weapon deals +1d6 fire while it’s on fire.' } });
+MFX('Helm of Comprehending Languages', { spells: ['Comprehend Languages'], spellAtWill: true });
+MFX('Helm of Telepathy', { spells: ['Detect Thoughts', 'Suggestion'], spellAtWill: false, spellDC: 13, hb: { text: 'Action: cast detect thoughts (DC 13) at will. While focused on someone, cast suggestion on them once per dawn.' } });
+MFX('Helm of Teleportation', { spells: ['Teleport'], spellCharges: { Teleport: 1 }, charges: [3, 'long'] });
+MFX('Horn of Blasting', { hb: { col: ACT, saveAb: 'con', dc: '15', roll: '5d6', rollNote: 'Thunder damage in a 30-ft cone (DC 15 CON for half; on a fail also deafened for 1 minute). 20% chance it explodes: 10d6 fire to you', text: 'Action: blow it in a 30-ft cone.' } });
+MFX('Horn of Valhalla', { hb: { col: ACT, roll: '2d4', rollNote: 'That many berserkers appear and fight for you for 1 hour', text: 'Action: blow it to summon warrior spirits. Once per 7 days.' } });
+MFX('Horseshoes of Speed', { hb: { px: { advNote: ['The horse wearing them gets +30 ft walking speed'] } } });
+MFX('Horseshoes of a Zephyr', { hb: { px: { advNote: ['The horse wearing them floats 4 inches off the ground: no tracks, can cross liquids, and travels 12 hours a day without tiring'] } } });
+MFX('Immovable Rod', { hb: { col: ACT, text: 'Action: press its button to fix it in place; it holds up to 8,000 lb. DC 30 STR check to move it 10 ft.' } });
+MFX('Instant Fortress', { hb: { col: ACT, text: 'Action: set it down and speak the command word: it grows into a 20-ft square, 30-ft tall tower. Creatures in the way take 10d10 bludgeoning (DC 15 DEX for half).' } });
+MFX('Ioun Stone (Absorption)', { hb: { col: REA, text: 'Reaction: cancel a spell of 4th level or lower that targets only you (it absorbs up to 20 levels in all, then burns out).' } });
+MFX('Ioun Stone (Agility)', { hb: { px: { abil: { dex: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Awareness)', { hb: { px: { advNote: ['You can’t be surprised'] } } });
+MFX('Ioun Stone (Fortitude)', { hb: { px: { abil: { con: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Insight)', { hb: { px: { abil: { wis: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Intellect)', { hb: { px: { abil: { int: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Leadership)', { hb: { px: { abil: { cha: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Mastery)', { hb: { px: { advNote: ['Your proficiency bonus is 1 higher (add it where it counts)'] } } });
+MFX('Ioun Stone (Protection)', {});
+MFX('Ioun Stone (Regeneration)', { hb: { px: { advNote: ['Regain 15 HP at the end of each hour while you have at least 1 HP'] } } });
+MFX('Ioun Stone (Reserve)', { hb: { text: 'Stores up to 3 levels of spells cast into it; you can cast them (at their original DC) while it orbits you.' } });
+MFX('Ioun Stone (Strength)', { hb: { px: { abil: { str: 2 }, abilMax: 20 } } });
+MFX('Ioun Stone (Sustenance)', { hb: { px: { advNote: ['You don’t need to eat or drink'] } } });
+MFX('Iron Bands of Bilarro', { hb: { col: ACT, text: 'Action: throw it at a Huge or smaller creature within 60 ft. Ranged attack (your DEX + proficiency): on a hit it’s restrained until you free it. DC 20 STR check to break free. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Iron Flask', { hb: { col: ACT, text: 'Action: target a creature within 60 ft from another plane — DC 17 WIS save or it’s trapped inside. Open it to release it to serve you for 1 hour.', saveAb: 'wis', dc: '17' } });
+MFX('Lantern of Revealing', { hb: { px: { advNote: ['Its light makes invisible creatures and objects within 30 ft visible'] } } });
+MFX('Mantle of Spell Resistance', { hb: { px: { advNote: ['Saving throws against spells'] } } });
+MFX('Manual of Bodily Health', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Constitution score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Manual of Gainful Exercise', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Strength score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Manual of Quickness of Action', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Dexterity score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Tome of Clear Thought', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Intelligence score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Tome of Leadership and Influence', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Charisma score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Tome of Understanding', { hb: { consume: true, text: 'Spend 48 hours over 6 days studying it: your Wisdom score and maximum increase by 2 (raise it in Abilities). It then loses its magic for a century.' } });
+MFX('Manual of Golems', { hb: { text: 'Lets a spellcaster with at least two 5th-level slots build a golem (clay, flesh, iron or stone) over weeks and thousands of gold.' } });
+MFX('Marvelous Pigments', { hb: { col: ACT, text: 'Paint objects up to 1,000 cubic ft (10 min per 100 sq ft) and they become real when finished. Nothing worth more than 25 gp.' } });
+MFX('Medallion of Thoughts', { spells: ['Detect Thoughts'], spellCharges: { 'Detect Thoughts': 1 }, spellDC: 13 });
+MFX('Mirror of Life Trapping', { hb: { text: 'A creature (not you) that sees its reflection within 30 ft: DC 15 CHA save or it’s trapped in one of the 12 cells.', saveAb: 'cha', dc: '15' } });
+MFX('Necklace of Adaptation', { hb: { px: { advNote: ['Saving throws against harmful gases and vapors (cloudkill, stinking cloud, inhaled poisons, some breath weapons)', 'You can breathe normally in any environment'] } } });
+MFX('Necklace of Fireballs', {});
+MFX('Necklace of Prayer Beads', { spells: ['Bless', 'Cure Wounds', 'Lesser Restoration', 'Greater Restoration', 'Branding Smite', 'Planar Ally', 'Wind Walk'], spellOnce: true, hb: { text: 'Each bead casts its spell once per dawn as a bonus action (with your spell save DC): blessing (bless), curing (cure wounds at 2nd level or lesser restoration), favor (greater restoration), smiting (branding smite), summons (planar ally), wind walking (wind walk). The necklace has 1d4 + 2 beads.' } });
+MFX('Oil of Etherealness', { hb: { col: ACT, consume: true, effName: 'Oil of Etherealness', effRounds: 600, effNote: 'You are on the Ethereal Plane for 1 hour (as the etherealness spell)', text: 'Spend 10 minutes rubbing it on yourself: you enter the Ethereal Plane for 1 hour.' } });
+MFX('Oil of Sharpness', { hb: { col: ACT, consume: true, effName: 'Oil of Sharpness', effRounds: 600, effNote: 'The coated slashing or piercing weapon (or 5 pieces of ammunition) is +3 for 1 hour', effBuff: { atk: 3, dmg: 3 }, text: 'Spend 1 minute coating a slashing or piercing weapon: it’s +3 for 1 hour.' } });
+MFX('Oil of Slipperiness', { hb: { col: ACT, consume: true, effName: 'Oil of Slipperiness', effRounds: 480, effNote: 'Freedom of movement for 8 hours: unaffected by difficult terrain, magic can’t slow, paralyze or restrain you', text: 'Spend 10 minutes rubbing it on: you get the benefit of freedom of movement for 8 hours. Or pour it on the ground for grease.' } });
+MFX('Pearl of Power', { hb: { col: ACT, text: 'Action: speak its command word to regain one expended spell slot of up to 3rd level. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Periapt of Health', { hb: { condImmune: 'Disease' } });
+MFX('Periapt of Proof against Poison', { hb: { immune: 'poison', condImmune: 'Poisoned' } });
+MFX('Periapt of Wound Closure', { hb: { px: { advNote: ['You stabilize whenever you’re dying at the start of your turn', 'Whenever you roll a Hit Die to regain hit points, double the hit points it restores'] } } });
+MFX('Philter of Love', { hb: { col: ACT, consume: true, cond: 'Charmed', effName: 'Philter of Love', effRounds: 600, effNote: 'Charmed for 1 hour by the next creature you see within 10 minutes', text: 'Drink it: the next creature you see within 10 minutes charms you for 1 hour.' } });
+MFX('Pipes of Haunting', { hb: { col: ACT, saveAb: 'wis', dc: '15', text: 'Action, 1 charge: play it — each creature within 30 ft that hears it makes a DC 15 WIS save or is frightened of you for 1 minute.' } });
+MFX('Pipes of the Sewers', { hb: { col: ACT, text: 'Action: play to call 1d3 swarms of rats within half a mile (if any). While playing, the rats don’t attack you; DC 15 WIS contests to control swarms.' } });
+MFX('Plate Armor of Etherealness', { hb: { col: ACT, effName: 'Plate Armor of Etherealness', effRounds: 100, effNote: 'You are on the Ethereal Plane (as the etherealness spell) for up to 10 minutes', text: 'Action: speak its command word to become ethereal for 10 minutes. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Portable Hole', { carried: true, hb: { col: ACT, text: 'Action: unfold it on a surface: a 10-ft-deep extradimensional hole. Putting it inside a bag of holding (or vice versa) destroys both and sends everything to the Astral Plane.' } });
+MFX('Restorative Ointment', { hb: { col: ACT, heal: '2d8+2', text: 'Action, 1 charge (a dose): you or a creature you touch regains 2d8 + 2 HP and is cured of poison and disease.' }, charges: [5, 'none'] });
+MFX('Robe of Eyes', { spells: [], hb: { sense: 'Darkvision 120 ft', px: { advNote: ['Perception checks that rely on sight', 'See invisible and ethereal creatures within 120 ft', 'You can’t be surprised by creatures you can see'] } } });
+MFX('Robe of Scintillating Colors', { hb: { col: ACT, effName: 'Robe of Scintillating Colors', effRounds: 10, effNote: 'Bright light 30 ft; creatures that can see you have disadvantage on attacks against you; anyone within 30 ft who sees you must make a DC 15 WIS save or be stunned', text: 'Action, 1 charge: until the end of your next turn the robe dazzles (DC 15 WIS or stunned).', saveAb: 'wis', dc: '15' } });
+MFX('Robe of Stars', { spells: ['Magic Missile'], spellCharges: { 'Magic Missile': 1 }, spellLv: { 'Magic Missile': 5 }, charges: [6, 'long'], hb: { text: 'Remove a star (1 charge) to cast magic missile at 5th level. Action: enter the Astral Plane until you choose to return.' } });
+MFX('Robe of the Archmagi', { hb: { px: { advNote: ['Saving throws against spells and other magical effects'] } } });
+MFX('Rope of Climbing', { hb: { col: ACT, text: 'Action: command it to fasten, unfasten, knot or coil; it moves 10 ft per turn. AC 20, 20 HP, regains 1 HP every 5 minutes.' } });
+MFX('Rope of Entanglement', { hb: { col: ACT, text: 'Action: a creature within 20 ft makes a DC 15 DEX save or is restrained. Escape: DC 15 STR (Athletics) or DEX (Acrobatics).', saveAb: 'dex', dc: '15' } });
+MFX('Scarab of Protection', { hb: { px: { advNote: ['Saving throws against spells', 'An attack or save against necromancy: spend 1 charge to turn a failed save into a success (12 charges; it crumbles when they run out)'] } }, charges: [12, 'none'] });
+MFX('Sovereign Glue', { hb: { col: ACT, consume: true, text: 'Spend 1 minute: a permanent bond. Only universal solvent, oil of etherealness or a wish undoes it.' } });
+MFX('Sphere of Annihilation', { hb: { text: 'Control it as an action: DC 25 INT (Arcana) check to move it 10 ft + 5 ft per point over. Anything it touches is obliterated (4d10 force each round for creatures).' } });
+MFX('Talisman of Pure Good', { hb: { col: ACT, saveAb: 'dex', dc: '20', text: 'Action, 1 charge: a fissure opens beneath a fiend or undead within 120 ft; it must make a DC 20 DEX save or be destroyed.' }, charges: [7, 'none'] });
+MFX('Talisman of Ultimate Evil', { hb: { col: ACT, saveAb: 'dex', dc: '20', text: 'Action, 1 charge: a fissure opens beneath a good creature within 120 ft; it must make a DC 20 DEX save or be destroyed.' }, charges: [6, 'none'] });
+MFX('Talisman of the Sphere', { hb: { px: { advNote: ['Double your proficiency bonus on Arcana checks to control a sphere of annihilation'] } } });
+MFX('Universal Solvent', { hb: { col: ACT, consume: true, text: 'Action: pour it out to dissolve any adhesive it touches, even sovereign glue.' } });
+MFX('Well of Many Worlds', { hb: { col: ACT, text: 'Action: unfold it to open a two-way portal to another world or plane (random). Once per 1d8 hours.' } });
+MFX('Wings of Flying', { hb: { col: ACT, effName: 'Wings of Flying', effFly: 60, effRounds: 600, effNote: 'Flying speed 60 ft for 1 hour (then 1d12 hours before they work again)', text: 'Action: the cloak becomes bat or bird wings for 1 hour.' }, charges: [1, 'long'] });
+MFX('Apparatus of the Crab', { hb: { text: 'A Large iron vehicle for two (AC 20, 200 HP). Levers move it, open its hatch, and swing its claws (+8 to hit, 2d6 bludgeoning, grapple DC 15).' } });
+MFX('Animated Shield', {});
+MFX('Dancing Sword', { hb: { col: BON, effName: 'Dancing Sword', effRounds: 40, effNote: 'The sword flies up to 30 ft and attacks one creature within 5 ft of it (your attack and damage), up to 4 times', text: 'Bonus action: toss it into the air — it flies and attacks on its own (up to 4 attacks), then returns to you.' } });
+
+// ---------------- SRD weapons and armor ----------------
+MFX('Berserker Axe', { hb: { maxHp: 'lvl', px: { advNote: ['Cursed: when a hostile creature damages you, DC 15 WIS save or go berserk'] } } });
+MFX('Dagger of Venom', { hb: { col: ACT, on: 'self', onDmg: '2d10', onType: 'poison', onSave: 'con', onDC: '15', onCond: 'Poisoned', onCondDur: 10, onAsk: true, onCost: 'charge', text: 'Action: the blade drips poison until your next hit. That hit: DC 15 CON save or +2d10 poison and poisoned for 1 minute. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Defender', { hb: { col: BON, text: 'At the start of each of your turns, move any of its +3 bonus from attack to AC (shown as a +3 weapon; adjust your AC while you do).' } });
+MFX('Dragon Scale Mail', { hb: { px: { advNote: ['Saving throws against a dragon’s frightful presence and breath weapons'] }, text: 'Choose its resistance in the Manage window (the type of dragon it came from). Action: sense the nearest dragon of that kind within 30 miles, once per dawn.' } });
+MFX('Dragon Slayer', { hb: { on: 'self', onDmg: '3d6', onType: 'slashing', onAsk: true, onCost: 'none' } });
+MFX('Dwarven Plate', { hb: { col: REA, text: 'Reaction: when an effect would push you along the ground, reduce the distance by up to 10 ft.' } });
+MFX('Dwarven Thrower', { hb: { on: 'self', onDmg: '1d8', onType: 'bludgeoning', onAsk: false, onCost: 'none', px: { advNote: ['Thrown (20/60 ft), and flies back to your hand. +2d8 instead against giants when thrown'] } } });
+MFX('Elven Chain', { hb: { px: { advNote: ['You count as proficient with it even without medium armor proficiency'] } } });
+MFX('Flame Tongue', { hb: { col: BON, on: 'self', onDmg: '2d6', onType: 'fire', onAsk: true, onCost: 'none', text: 'Bonus action: speak its command word — flames burst from the blade (+2d6 fire on a hit) until you sheathe it or use another bonus action.' } });
+MFX('Frost Brand', { hb: { resist: 'fire', on: 'self', onDmg: '1d6', onType: 'cold', onAsk: false, onCost: 'none', text: 'Once per dawn in freezing temperatures it can extinguish all nonmagical flames within 30 ft.' } });
+MFX('Giant Slayer', { hb: { on: 'self', onDmg: '2d6', onSave: 'str', onDC: '15', onCond: 'Prone', onAsk: true, onCost: 'none', onMsg: 'Against giants only' } });
+MFX('Glamoured Studded Leather', { hb: { col: BON, text: 'Bonus action: make the armor look like any set of clothing.' } });
+MFX('Hammer of Thunderbolts', { hb: { on: 'self', onSave: 'con', onDC: '17', onMsg: 'Against a giant, on a 20: it dies on a failed save', onAsk: true, onCost: 'none', col: ACT, text: 'While attuned (with a belt of giant strength and gauntlets of ogre power): STR +4 (max 30). Action, 1 charge: thrown, a thunderclap — each creature within 30 ft makes a DC 17 CON save or is stunned until the end of your next turn.' } });
+MFX('Holy Avenger', { hb: { on: 'self', onDmg: '2d10', onType: 'radiant', onAsk: true, onCost: 'none', onMsg: 'Against fiends and undead', px: { advNote: ['You and friendly creatures within 10 ft (30 ft from 17th level) have advantage on saves against spells and magical effects'] } } });
+MFX('Javelin of Lightning', { hb: { col: ACT, saveAb: 'dex', dc: '13', roll: '4d6', rollNote: 'Lightning damage to each creature in the 5-ft-wide line to the target (DC 13 DEX for half); the target takes it too if the javelin hits', text: 'Throw it and speak its command word: it becomes a bolt of lightning. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Luck Blade', { spells: ['Wish'], spellCharges: { Wish: 1 }, charges: [3, 'none'], hb: { px: { advNote: ['Once per dawn: reroll one attack roll, ability check or saving throw'] } } });
+MFX('Mace of Disruption', { hb: { on: 'self', onDmg: '2d6', onType: 'radiant', onAsk: true, onCost: 'none', onSave: 'wis', onDC: '15', onMsg: 'Against fiends and undead; at 25 HP or fewer after the hit it’s destroyed on a failed save', px: { advNote: ['Sheds bright light 20 ft'] } } });
+MFX('Mace of Smiting', { hb: { on: 'self', onDmg: '2d6', onType: 'bludgeoning', onAsk: true, onCost: 'none', onMsg: 'Only against constructs (+7 attack and damage total against them; a crit deals 2d6 more)' } });
+MFX('Mace of Terror', { hb: { col: ACT, saveAb: 'wis', dc: '15', cond: 'Frightened', text: 'Action, 1 charge: each creature of your choice within 30 ft makes a DC 15 WIS save or is frightened of you for 1 minute.' } });
+MFX('Nine Lives Stealer', { charges: [9, 'none'], hb: { on: 'self', onSave: 'con', onDC: '15', onAsk: true, onCost: 'charge', onMsg: 'On a critical hit against a creature with fewer than 100 HP: it dies on a failed save' } });
+MFX('Oathbow', { hb: { col: ACT, on: 'self', onDmg: '3d6', onType: 'piercing', onAsk: true, onCost: 'none', onMsg: 'Against your sworn enemy (advantage on attacks against it too)', text: 'When you nock an arrow, whisper “Swift defeat to my enemy”: the target is your sworn enemy until it dies or for 7 days.' } });
+MFX('Scimitar of Speed', { hb: { px: { advNote: ['Make one attack with it as a bonus action on each of your turns'] } } });
+MFX('Sun Blade', { hb: { col: BON, on: 'self', onDmg: '1d8', onType: 'radiant', onAsk: true, onCost: 'none', onMsg: 'Against undead', text: 'Bonus action: the radiant blade appears or vanishes. It sheds bright sunlight 15 ft (adjustable by 5 ft each bonus action).' } });
+MFX('Sword of Life Stealing', { hb: { on: 'self', onDmg: '3d6', onType: 'necrotic', onAsk: true, onCost: 'none', onMsg: 'On a critical hit against a creature that isn’t a construct or undead; you gain temporary HP equal to the extra damage' } });
+MFX('Sword of Sharpness', { hb: { on: 'self', onDmg: '4d6', onType: 'slashing', onAsk: true, onCost: 'none', onMsg: 'On a 20 to hit; on a 20 against a creature roll another d20 — on a 20, cut off a limb', px: { advNote: ['Its damage to objects is maximized'] } } });
+MFX('Sword of Wounding', { hb: { on: 'self', onDmg: '1d4', onType: 'necrotic', onAsk: true, onCost: 'none', onMsg: 'Once per turn on a hit: the wound bleeds 1d4 necrotic at the start of each of the target’s turns (stacking), until a DC 15 CON save or a DC 15 Medicine check stops it' } });
+MFX('Trident of Fish Command', { spells: ['Dominate Beast'], spellCharges: { 'Dominate Beast': 1 }, charges: [3, 'long'], spellDC: 15 });
+MFX('Vicious Weapon', { hb: { on: 'self', onDmg: '7', onAsk: true, onCost: 'none', onMsg: 'On a 20 to hit (7 extra damage of the weapon’s type)' } });
+MFX('Vorpal Sword', { hb: { on: 'self', onDmg: '6d8', onType: 'slashing', onAsk: true, onCost: 'none', onMsg: 'On a 20 to hit: cut off the creature’s head (it dies) unless it doesn’t need one, is immune to slashing, or its legendary actions stop it — then 6d8 extra slashing instead' } });
+MFX('Shield of Missile Attraction', { hb: { resist: 'piercing', px: { advNote: ['Resistant to damage from ranged weapon attacks', 'Cursed: ranged attacks at creatures within 10 ft of you target you instead'] } } });
+MFX('Spellguard Shield', { hb: { px: { advNote: ['Saving throws against spells and other magical effects', 'Spell attacks have disadvantage against you'] } } });
+MFX('Demon Armor', { hb: { px: { advNote: ['Your unarmed strikes are magical, +1, and deal 1d8 slashing', 'You understand and speak Abyssal', 'Cursed: disadvantage on attacks against demons and on saves against their spells'] } } });
+MFX('Mithral Armor', {});
+MFX('Armor of Resistance', {});
+
+// ---------------- Potions ----------------
+MFX('Potion of Animal Friendship', { spells: ['Animal Friendship'], spellLv: { 'Animal Friendship': 3 }, spellDC: 13, hb: { consume: true, col: ACT, text: 'Drink it: for 1 hour you can cast animal friendship (DC 13) at will.' } });
+MFX('Potion of Clairvoyance', { spells: ['Clairvoyance'], hb: { consume: true, col: ACT, text: 'Drink it: you gain the effect of clairvoyance.' } });
+MFX('Potion of Climbing', { hb: { consume: true, col: ACT, effName: 'Potion of Climbing', effRounds: 600, effBuff: { climb: 'walk' }, effSkillAdv: 'Athletics', effNote: 'Climbing speed equal to your walking speed; advantage on Athletics checks to climb (1 hour)' } });
+MFX('Potion of Diminution', { hb: { consume: true, col: ACT, effName: 'Potion of Diminution', effRounds: 'x', effNote: 'Reduced (as enlarge/reduce) for 1d4 hours: half size, disadvantage on STR checks and saves, weapon damage −1d4', effBuff: { checkDis: ['str'], saveDis: ['str'] } } });
+MFX('Potion of Flying', { hb: { consume: true, col: ACT, effName: 'Potion of Flying', effRounds: 600, effFly: 'walk', effNote: 'Flying speed equal to your walking speed for 1 hour (you fall if it ends mid-air)' } });
+MFX('Potion of Gaseous Form', { hb: { consume: true, col: ACT, effName: 'Potion of Gaseous Form', effRounds: 600, effFly: 10, effNote: 'Gaseous form for 1 hour: fly 10 ft, resistance to nonmagical damage, advantage on STR, DEX and CON saves', effBuff: { resist: ['nonmagical bludgeoning, piercing and slashing'], saveAdv: ['str', 'dex', 'con'] } } });
+MFX('Potion of Giant Strength', { hb: { consume: true, col: ACT, effName: 'Potion of Giant Strength', effRounds: 600, effNote: 'Strength becomes 21 (hill), 23 (stone/frost), 25 (fire), 27 (cloud) or 29 (storm) for 1 hour', effBuff: { abilSet: { str: 21 } } } });
+MFX('Potion of Growth', { hb: { consume: true, col: ACT, effName: 'Potion of Growth', effRounds: 'x', effNote: 'Enlarged (as enlarge/reduce) for 1d4 hours: double size, advantage on STR checks and saves, weapon damage +1d4', effBuff: { checkAdv: ['str'], saveAdv: ['str'], dmgDice: '1d4' } } });
+MFX('Potion of Heroism', { hb: { consume: true, col: ACT, temp: '10', effName: 'Potion of Heroism', effRounds: 600, effNote: '10 temporary HP and the bless effect for 1 hour (+1d4 to attacks and saves)', effBuff: { bless: true } } });
+MFX('Potion of Invisibility', { hb: { consume: true, col: ACT, cond: 'Invisible', effName: 'Potion of Invisibility', effRounds: 600, effNote: 'Invisible for 1 hour (ends early if you attack or cast a spell)' } });
+MFX('Potion of Mind Reading', { spells: ['Detect Thoughts'], spellDC: 13, hb: { consume: true, col: ACT, text: 'Drink it: you gain the effect of detect thoughts (DC 13).' } });
+MFX('Potion of Poison', { hb: { consume: true, col: ACT, roll: '3d6', rollNote: 'Poison damage to you (DC 13 CON save or also poisoned; repeat the save each turn, the damage drops by 1d6 each success)', saveAb: 'con', dc: '13', selfDmg: true } });
+MFX('Potion of Resistance', { hb: { consume: true, col: ACT, effName: 'Potion of Resistance', effRounds: 600, effNote: 'Resistance to its damage type for 1 hour (set when you get it)' } });
+MFX('Potion of Speed', { hb: { consume: true, col: ACT, effName: 'Potion of Speed', effRounds: 10, effX2: true, effAc: 2, effNote: 'Haste for 1 minute: speed doubled, +2 AC, advantage on DEX saves, an extra limited action each turn', effBuff: { saveAdv: ['dex'] } } });
+MFX('Potion of Water Breathing', { hb: { consume: true, col: ACT, effName: 'Potion of Water Breathing', effRounds: 600, effNote: 'You can breathe underwater for 1 hour' } });
+MFX('Perfume of Bewitching', { hb: { consume: true, col: ACT, effName: 'Perfume of Bewitching', effRounds: 600, effNote: 'Advantage on Charisma checks directed at humanoids of CR 1 or lower for 1 hour' } });
+
+// ---------------- Rings ----------------
+MFX('Ring of Animal Influence', { spells: ['Animal Friendship', 'Fear', 'Speak with Animals'], spellCharges: { 'Animal Friendship': 1, Fear: 1, 'Speak with Animals': 1 }, charges: [3, 'long'], spellDC: 13 });
+MFX('Ring of Djinni Summoning', { hb: { col: ACT, text: 'Action: speak its command word to summon its djinni, which serves you for up to 1 hour (concentration). Once per day.' }, charges: [1, 'long'] });
+MFX('Ring of Elemental Command', { hb: { px: { advNote: ['Advantage on attacks against elementals of its kind; they have disadvantage against you', 'Can cast its element’s dominate monster (DC 18) and other spells with its 5 charges'] } } });
+MFX('Ring of Evasion', { hb: { col: REA, text: 'Reaction, 1 charge: when you fail a DEX saving throw, succeed instead.' }, charges: [3, 'long'] });
+MFX('Ring of Feather Falling', { hb: { px: { advNote: ['When you fall, you descend 60 ft per round and take no falling damage'] } } });
+MFX('Ring of Free Action', { hb: { px: { advNote: ['Difficult terrain doesn’t cost you extra movement', 'Magic can’t reduce your speed or make you paralyzed or restrained'] } } });
+MFX('Ring of Invisibility', { hb: { col: ACT, cond: 'Invisible', effName: 'Ring of Invisibility', effNote: 'Invisible until you attack, cast a spell, or use a bonus action to become visible', text: 'Action: turn invisible.' } });
+MFX('Ring of Jumping', { spells: ['Jump'], spellAtWill: true });
+MFX('Ring of Mind Shielding', { hb: { px: { advNote: ['Immune to magic that reads your thoughts, tells if you’re lying, or knows your alignment or creature type', 'Telepathy only reaches you if you allow it'] } } });
+MFX('Ring of Regeneration', { hb: { px: { advNote: ['Regain 1d6 HP every 10 minutes (if you have at least 1 HP); a lost body part regrows in 1d6 + 1 days'] } } });
+MFX('Ring of Shooting Stars', { spells: ['Dancing Lights', 'Light', 'Faerie Fire'], spellCharges: { 'Faerie Fire': 1 }, charges: [6, 'long'], spellDC: 15, hb: { col: ACT, text: 'Only in darkness or dim light. Dancing lights and light at will; faerie fire 1 charge. Ball lightning (2 charges): 1–4 spheres, 2d4 to 4d12 lightning (DC 15 DEX). Shooting stars (1–3 charges): one 4d4 fire burst each (DC 15 DEX for half).', saveAb: 'dex', dc: '15' } });
+MFX('Ring of Spell Turning', { hb: { px: { advNote: ['Saving throws against spells that target only you; on a 7th-level or lower spell you can turn it back on the caster'] } } });
+MFX('Ring of Telekinesis', { spells: ['Telekinesis'], spellAtWill: true });
+MFX('Ring of the Ram', { hb: { col: ACT, roll: '2d10', rollNote: 'Force damage per charge spent (1–3) if the ram hits: it attacks at +7 to hit; the target is pushed 5 ft per charge', text: 'Action, 1–3 charges: a spectral ram’s head attacks a creature within 60 ft.' }, charges: [3, 'long'] });
+MFX('Ring of Three Wishes', { spells: ['Wish'], spellCharges: { Wish: 1 }, charges: [3, 'none'] });
+MFX('Ring of Water Walking', { hb: { px: { advNote: ['You can stand on and move across any liquid surface as if it were solid ground'] } } });
+MFX('Ring of X-ray Vision', { hb: { col: ACT, effName: 'X-ray vision', effRounds: 10, effNote: 'See through solid matter within 30 ft for 1 minute', text: 'Action: x-ray vision for 1 minute. Using it again before a long rest: DC 15 CON save or a level of exhaustion.' } });
+
+// ---------------- Rods, staffs and wands ----------------
+MFX('Rod of Absorption', { hb: { col: REA, text: 'Reaction: absorb a spell targeting only you (its levels become charges, up to 50). Spend those charges to cast spells you know from your own slots’ worth.' } });
+MFX('Rod of Alertness', { spells: ['Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'See Invisibility'], spellAtWill: true, hb: { px: { advNote: ['Perception checks and initiative rolls'], initAdv: true } } });
+MFX('Rod of Lordly Might', { hb: { on: 'self', onDmg: '', onSave: 'con', onDC: '17', onAsk: true, onCost: 'none', onMsg: 'Once per dawn per property: paralyze (DC 17 STR) / terrify (DC 17 WIS, 30 ft) / drain 4d6 necrotic and heal half (DC 17 CON)', px: { advNote: ['Buttons turn it into a flame tongue, battleaxe, spear, climbing pole, battering ram or compass'] } } });
+MFX('Rod of Rulership', { hb: { col: ACT, saveAb: 'wis', dc: '15', cond: 'Charmed', text: 'Action: each creature of your choice within 120 ft makes a DC 15 WIS save or is charmed by you for 8 hours. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Rod of Security', { hb: { col: ACT, text: 'Action: you and up to 199 willing creatures go to an extraplanar paradise for up to 200 days (divided among you). Once per 10 days.' } });
+MFX('Staff of Charming', { spells: ['Charm Person', 'Command', 'Comprehend Languages'], spellCharges: { 'Charm Person': 1, Command: 1, 'Comprehend Languages': 1 }, charges: [10, 'long'], hb: { col: REA, text: 'Reaction, 1 charge: when you succeed on a save against an enchantment that targets only you, turn the spell back on its caster.' } });
+MFX('Staff of Fire', { spells: ['Burning Hands', 'Fireball', 'Wall of Fire'], spellCharges: { 'Burning Hands': 1, Fireball: 3, 'Wall of Fire': 4 }, charges: [10, 'long'], hb: { resist: 'fire' } });
+MFX('Staff of Frost', { spells: ['Cone of Cold', 'Fog Cloud', 'Ice Storm', 'Wall of Ice'], spellCharges: { 'Cone of Cold': 5, 'Fog Cloud': 1, 'Ice Storm': 4, 'Wall of Ice': 4 }, charges: [10, 'long'], hb: { resist: 'cold' } });
+MFX('Staff of Healing', { spells: ['Cure Wounds', 'Lesser Restoration', 'Mass Cure Wounds'], spellCharges: { 'Cure Wounds': 1, 'Lesser Restoration': 2, 'Mass Cure Wounds': 5 }, charges: [10, 'long'] });
+MFX('Staff of Power', { spells: ['Cone of Cold', 'Fireball', 'Globe of Invulnerability', 'Hold Monster', 'Levitate', 'Lightning Bolt', 'Magic Missile', 'Ray of Enfeeblement', 'Wall of Force'], spellCharges: { 'Cone of Cold': 5, Fireball: 5, 'Globe of Invulnerability': 6, 'Hold Monster': 5, Levitate: 2, 'Lightning Bolt': 5, 'Magic Missile': 1, 'Ray of Enfeeblement': 1, 'Wall of Force': 5 }, spellLv: { Fireball: 5, 'Lightning Bolt': 5 }, charges: [20, 'long'], hb: { on: 'self', onDmg: '1d6', onType: 'force', onAsk: true, onCost: 'charge', onMsg: 'Power strike: 1 charge' } });
+MFX('Staff of Striking', { hb: { on: 'self', onDmg: '1d6', onType: 'force', onAsk: true, onCost: 'charge', onMsg: 'Spend up to 3 charges, +1d6 force each' } });
+MFX('Staff of Swarming Insects', { spells: ['Giant Insect', 'Insect Plague'], spellCharges: { 'Giant Insect': 4, 'Insect Plague': 5 }, charges: [10, 'long'], hb: { col: ACT, text: 'Action, 1 charge: a 30-ft swarm of flying insects surrounds you for 10 minutes (heavily obscured for others).' } });
+MFX('Staff of the Magi', { spells: ['Conjure Elemental', 'Dispel Magic', 'Fireball', 'Flaming Sphere', 'Ice Storm', 'Invisibility', 'Knock', 'Lightning Bolt', 'Passwall', 'Plane Shift', 'Telekinesis', 'Wall of Fire', 'Web', 'Arcane Lock', 'Detect Magic', 'Enlarge/Reduce', 'Light', 'Mage Hand', 'Protection from Evil and Good'], spellCharges: { 'Conjure Elemental': 7, 'Dispel Magic': 3, Fireball: 7, 'Flaming Sphere': 2, 'Ice Storm': 4, Invisibility: 2, Knock: 2, 'Lightning Bolt': 7, Passwall: 5, 'Plane Shift': 7, Telekinesis: 5, 'Wall of Fire': 4, Web: 2 }, spellLv: { Fireball: 7, 'Lightning Bolt': 7 }, charges: [50, 'long'], hb: { px: { advNote: ['Saving throws against spells'] }, col: REA, text: 'Reaction: absorb a spell targeting only you (its level in charges). Retributive strike (action): break it for an explosion.' } });
+MFX('Staff of the Python', { hb: { col: ACT, summon: 'Giant Constrictor Snake', text: 'Action: throw it to the ground within 10 ft — it becomes a giant constrictor snake under your command. If the snake drops to 0 HP the staff is destroyed.' } });
+MFX('Staff of the Woodlands', { spells: ['Animal Friendship', 'Awaken', 'Barkskin', 'Locate Animals or Plants', 'Speak with Animals', 'Speak with Plants', 'Wall of Thorns', 'Pass without Trace'], spellCharges: { 'Animal Friendship': 1, Awaken: 5, Barkskin: 2, 'Locate Animals or Plants': 2, 'Speak with Animals': 1, 'Speak with Plants': 3, 'Wall of Thorns': 6 }, charges: [10, 'long'], hb: { col: ACT, text: 'Pass without trace costs no charges. Action: plant it to grow a 60-ft tree (it reverts with another action).' } });
+MFX('Staff of Thunder and Lightning', { hb: { on: 'self', onDmg: '2d6', onType: 'lightning', onAsk: true, onCost: 'none', onMsg: 'Lightning (once per dawn)', col: ACT, saveAb: 'con', dc: '17', text: 'Each once per dawn — Thunder: a hit makes the target DC 17 CON or stunned. Lightning Strike: a 120-ft line, 9d6 lightning (DC 17 DEX half). Thunderclap: 60 ft, 2d6 thunder and deafened (DC 17 CON half). Thunder and Lightning: both strikes at once.' } });
+MFX('Staff of Withering', { hb: { on: 'self', onDmg: '2d10', onType: 'necrotic', onSave: 'con', onDC: '15', onAsk: true, onCost: 'charge', onMsg: 'Then DC 15 CON save or disadvantage on STR or CON checks and saves for 1 hour' } });
+MFX('Wand of Binding', { spells: ['Hold Monster', 'Hold Person'], spellCharges: { 'Hold Monster': 5, 'Hold Person': 2 }, charges: [7, 'long'], spellDC: 17, hb: { col: REA, text: 'Reaction, 1 charge: advantage on a save to avoid being paralyzed or restrained, or on a check to escape a grapple.' } });
+MFX('Wand of Enemy Detection', { hb: { col: ACT, effName: 'Wand of Enemy Detection', effRounds: 10, effNote: 'You know the direction of the nearest creature hostile to you within 60 ft (1 minute)', text: 'Action, 1 charge: sense the nearest hostile creature within 60 ft.' }, charges: [7, 'long'] });
+MFX('Wand of Fear', { spells: ['Command'], spellCharges: { Command: 1 }, charges: [7, 'long'], spellDC: 15, hb: { col: ACT, saveAb: 'wis', dc: '15', text: 'Command (flee or grovel only): 1 charge. Cone of fear (2 charges): each creature in a 60-ft cone makes a DC 15 WIS save or is frightened of you for 1 minute.' } });
+MFX('Wand of Fireballs', { spells: ['Fireball'], spellCharges: { Fireball: 1 }, charges: [7, 'long'], spellDC: 15 });
+MFX('Wand of Lightning Bolts', { spells: ['Lightning Bolt'], spellCharges: { 'Lightning Bolt': 1 }, charges: [7, 'long'], spellDC: 15 });
+MFX('Wand of Magic Detection', { spells: ['Detect Magic'], spellCharges: { 'Detect Magic': 1 }, charges: [3, 'long'] });
+MFX('Wand of Magic Missiles', { spells: ['Magic Missile'], spellCharges: { 'Magic Missile': 1 }, charges: [7, 'long'] });
+MFX('Wand of Paralysis', { hb: { col: ACT, saveAb: 'con', dc: '15', text: 'Action, 1 charge: a ray at a creature within 60 ft — DC 15 CON save or paralyzed for 1 minute (it repeats the save at the end of each of its turns).' }, charges: [7, 'long'] });
+MFX('Wand of Polymorph', { spells: ['Polymorph'], spellCharges: { Polymorph: 1 }, charges: [7, 'long'], spellDC: 15 });
+MFX('Wand of Secrets', { hb: { col: ACT, text: 'Action, 1 charge: if a secret door or trap is within 30 ft, the wand pulses and points at the nearest one.' }, charges: [3, 'long'] });
+MFX('Wand of Web', { spells: ['Web'], spellCharges: { Web: 1 }, charges: [7, 'long'], spellDC: 15 });
+MFX('Wand of Wonder', { hb: { col: ACT, roll: '1d100', rollNote: 'Look up the Wand of Wonder table (spells use DC 15)', text: 'Action, 1 charge: choose a target within 120 ft and roll d100 for the random effect.' }, charges: [7, 'long'] });
+MFX(['Wand of the War Mage +1', 'Wand of the War Mage +2', 'Wand of the War Mage +3'], { hb: { px: { advNote: ['Your spell attacks ignore half cover'] } } });
+
+// ---------------- Common items (XGE) ----------------
+MFX('Armor of Gleaming', { hb: { px: { advNote: ['Never gets dirty'] } } });
+MFX('Bead of Nourishment', { hb: { col: ACT, consume: true, text: 'Eat it: a full day’s nourishment.' } });
+MFX('Bead of Refreshment', { hb: { col: ACT, consume: true, text: 'Drop it in a pint of liquid: it becomes fresh drinking water.' } });
+MFX('Boots of False Tracks', { hb: { px: { advNote: ['You can make your footprints look like another creature’s'] } } });
+MFX('Candle of the Deep', { hb: { text: 'Its flame isn’t put out underwater; it lights a 5-ft radius for 1 hour.' } });
+MFX('Cast-Off Armor', { hb: { col: ACT, text: 'Action: take it off.' } });
+MFX("Charlatan's Die", { hb: { roll: '1d6', rollNote: 'You choose the number it shows', text: 'Whenever you roll it, you can control the number it lands on.' } });
+MFX('Cloak of Billowing', { hb: { col: BON, text: 'Bonus action: the cloak billows dramatically.' } });
+MFX('Cloak of Many Fashions', { hb: { col: BON, text: 'Bonus action: change its style, color and quality.' } });
+MFX('Clockwork Amulet', { hb: { text: 'Once per dawn, when you make an attack roll, take a 10 instead of rolling the d20.' }, charges: [1, 'long'] });
+MFX('Clothes of Mending', { hb: { px: { advNote: ['Your clothes mend themselves each dawn'] } } });
+MFX('Dark Shard Amulet', { hb: { text: 'A warlock spellcasting focus. Once per long rest, try to cast a warlock cantrip you don’t know (DC 10 INT (Arcana) check).' }, charges: [1, 'long'] });
+MFX('Dread Helm', { hb: { px: { advNote: ['Your eyes glow red behind the visor'] } } });
+MFX('Ear Horn of Hearing', { hb: { px: { advNote: ['Not deafened while you hold it to your ear'] } } });
+MFX('Enduring Spellbook', { hb: { px: { advNote: ['It can’t be damaged by fire or water and doesn’t age'] } } });
+MFX('Ersatz Eye', { hb: { px: { advNote: ['Sees as a normal eye; can’t be removed against your will'] } } });
+MFX('Hat of Vermin', { hb: { col: ACT, roll: '1d3', rollNote: '1 bat, 2 frog, 3 rat — it appears for 1 hour', text: 'Action, 1 charge: pull a bat, frog or rat out of the hat.' }, charges: [3, 'long'] });
+MFX('Hat of Wizardry', { hb: { text: 'A wizard spellcasting focus. Once per long rest, try to cast a wizard cantrip you don’t know (DC 10 INT (Arcana) check).' }, charges: [1, 'long'] });
+MFX("Heward's Handy Spice Pouch", { hb: { col: ACT, text: 'Action, 1 charge: pull out a pinch of any seasoning.' }, charges: [10, 'long'] });
+MFX('Horn of Silent Alarm', { hb: { col: ACT, text: 'Action, 1 charge: blow it — one creature you choose within 600 ft hears it.' }, charges: [4, 'long'] });
+MFX('Instrument of Illusions', { hb: { col: ACT, text: 'While you play it, harmless illusory visual effects appear within 5 ft (or 15 ft for bards).' } });
+MFX('Instrument of Scribing', { hb: { col: ACT, text: 'Action, 1 charge: write a magical message (up to 6 words) on an object or surface you can see within 30 ft.' }, charges: [3, 'long'] });
+MFX('Lock of Trickery', { hb: { px: { advNote: ['Its key opens it only after a DC 15 DEX (thieves’ tools) check fails… it’s a trick lock'] } } });
+MFX('Moon-Touched Sword', { hb: { px: { advNote: ['Sheds moonlight (bright 15 ft, dim 15 ft) in darkness'] } } });
+MFX('Mystery Key', { hb: { text: 'It has a 5% chance of unlocking any lock it’s put in; then it disappears.' } });
+MFX('Orb of Direction', { hb: { col: ACT, text: 'Action: learn which way is magnetic north.' } });
+MFX('Orb of Time', { hb: { col: ACT, text: 'Action: learn whether it’s morning, afternoon, evening or night outside.' } });
+MFX('Pipe of Smoke Monsters', { hb: { col: ACT, text: 'Action: exhale a cloud of smoke shaped like a creature.' } });
+MFX('Pole of Angling', { hb: { col: ACT, text: 'Speak its command word to turn it into a fishing pole (or back).' } });
+MFX('Pole of Collapsing', { hb: { col: ACT, text: 'Action: collapse it to a 1-ft rod or extend it to 10 ft.' } });
+MFX('Pot of Awakening', { hb: { text: 'Plant a shrub in it: in 30 days it becomes an awakened shrub that obeys you.' } });
+MFX('Rope of Mending', { hb: { col: ACT, text: 'Action: tap the ends together to join them into one rope.' } });
+MFX('Ruby of the War Mage', { hb: { text: 'Pressed to a weapon or item for 1 hour: you can use it as a spellcasting focus.' } });
+MFX('Shield of Expression', { hb: { col: BON, text: 'Bonus action: change the face on the shield’s front.' } });
+MFX('Smoldering Armor', { hb: { px: { advNote: ['Harmless smoke wisps off it'] } } });
+MFX('Staff of Adornment', { hb: { col: ACT, text: 'Up to 10 small objects (under 1 lb each) orbit its tip.' } });
+MFX('Staff of Birdcalls', { hb: { col: ACT, text: 'Action, 1 charge: a birdcall heard out to 60 ft (or 600 ft for a blackbird’s alarm).' }, charges: [10, 'long'] });
+MFX('Staff of Flowers', { hb: { col: ACT, text: 'Action, 1 charge: a flower sprouts from the ground or the staff.' }, charges: [10, 'long'] });
+MFX('Talking Doll', { hb: { col: ACT, text: 'Up to six phrases recorded during a short rest; it speaks them when you squeeze it.' } });
+MFX('Tankard of Sobriety', { hb: { px: { advNote: ['Drinks from it never make you drunk'] } } });
+MFX('Unbreakable Arrow', { hb: { px: { advNote: ['Can’t be broken (except inside an antimagic field)'] } } });
+MFX('Veteran\'s Cane', { hb: { col: BON, text: 'Bonus action: it becomes a longsword (and you can turn it back).' } });
+MFX('Walloping Ammunition', { hb: { on: 'self', onSave: 'str', onDC: '10', onCond: 'Prone', onAsk: false, onCost: 'none', onMsg: 'The target makes a DC 10 STR save or is knocked prone' } });
+MFX('Wand of Conducting', { hb: { col: ACT, text: 'Action, 1 charge: orchestral music for 5 minutes.' }, charges: [3, 'long'] });
+MFX('Wand of Pyrotechnics', { hb: { col: ACT, text: 'Action, 1 charge: a burst of harmless fireworks 60 ft away.' }, charges: [7, 'long'] });
+MFX('Wand of Scowls', { hb: { col: ACT, saveAb: 'cha', dc: '10', text: 'Action, 1 charge: a humanoid within 30 ft makes a DC 10 CHA save or scowls for 1 minute.' }, charges: [3, 'long'] });
+MFX('Wand of Smiles', { hb: { col: ACT, saveAb: 'cha', dc: '10', text: 'Action, 1 charge: a humanoid within 30 ft makes a DC 10 CHA save or smiles for 1 minute.' }, charges: [3, 'long'] });
+
+// ---------------- Tasha's ----------------
+MFX(['Dragonhide Belt +1', 'Dragonhide Belt +2', 'Dragonhide Belt +3'], { hb: { px: { advNote: ['Add its bonus to your ki save DC; spend a ki-recovery once per dawn (regain dice-worth of ki)'] } } });
+MFX('Alchemical Compendium', { hb: { col: ACT, text: 'Action, 1 charge: turn a nonmagical object into another nonmagical object of similar size. It also holds a few alchemy-related wizard spells.' }, charges: [3, 'long'] });
+MFX('Astral Shard', { hb: { px: { advNote: ['After you cast a spell with a slot, you can teleport up to 30 ft to a space you can see'] } } });
+MFX('Astromancy Archive', { hb: { col: REA, text: 'Reaction, 1 charge: after a creature within 30 ft rolls an attack, check or save, add or subtract a d4 (or another roll).' }, charges: [3, 'long'] });
+MFX('Atlas of Endless Horizons', { hb: { col: REA, text: 'Reaction, 1 charge: when you take damage, teleport up to 10 ft to an unoccupied space you can see.' }, charges: [3, 'long'] });
+MFX('Crystalline Chronicle', { spells: ['Mind Sliver', 'Detect Thoughts', 'Intellect Fortress'], hb: { text: 'Psionic and divination spells it holds; spend charges to cast them without components.' }, charges: [3, 'long'] });
+MFX('Duplicitous Manuscript', { hb: { col: REA, text: 'Reaction, 1 charge: when a creature you can see makes a WIS save against your illusion, give it disadvantage.' }, charges: [3, 'long'] });
+MFX('Elemental Essence Shard', { hb: { px: { advNote: ['After you cast a spell with a slot, an elemental flourish (fire: one target takes 2d10 extra fire, and more)'] } } });
+MFX('Eldritch Claw Tattoo', { hb: { col: BON, effName: 'Eldritch Claw Tattoo', effRounds: 10, effNote: 'Melee weapon attacks (and unarmed strikes) reach 15 ft and deal +1d6 force for 1 minute', effBuff: { dmgDice: '1d6 force' }, text: 'Bonus action: for 1 minute your melee attacks reach 15 ft and deal +1d6 force. Once per dawn. Your unarmed strikes are always magical, +1.' }, charges: [1, 'long'] });
+MFX('Feywild Shard', { hb: { px: { advNote: ['After you cast a spell with a slot, roll on the Wild Magic Surge table (choose one of two rolls)'] } } });
+MFX('Fulminating Treatise', { hb: { col: REA, text: 'Reaction, 1 charge: when a spell you cast deals force damage, add 2d6 force to one target and push it 10 ft.' }, charges: [3, 'long'] });
+MFX("Heart Weaver's Primer", { hb: { text: 'Spend 1 charge when you cast an enchantment spell: one target has disadvantage on its first save against it.' }, charges: [3, 'long'] });
+MFX('Libram of Souls and Flesh', { hb: { col: ACT, effName: 'Libram of Souls and Flesh', effRounds: 100, effNote: 'You look undead for 10 minutes: resistance to necrotic, undead think you’re one of them', effBuff: { resist: ['necrotic'] }, text: 'Action, 1 charge: wrap yourself in death for 10 minutes.' }, charges: [3, 'long'] });
+MFX('Lyre of Building', { spells: ['Mending', 'Fabricate', 'Move Earth', 'Passwall'], hb: { text: 'Mending at will; once per dawn each, fabricate, move earth, passwall, or a sound that damages structures.' } });
+MFX("Nature's Mantle", { hb: { col: BON, text: 'Bonus action while in dim light or lightly obscured: take the Hide action. You can use it as a druid or ranger spellcasting focus.' } });
+MFX('Outer Essence Shard', { hb: { px: { advNote: ['After you cast a spell with a slot: lawful — a creature gains temp HP; chaotic — +3d6 necrotic or radiant to a target; good — someone regains HP; evil — a target loses 3d6 HP'] } } });
+MFX('Planecaller\'s Codex', { hb: { text: 'When you cast a conjuration spell that summons, spend 1 charge: the creatures get the max HP per hit die.' }, charges: [3, 'long'] });
+MFX('Protective Verses', { hb: { col: REA, text: 'Reaction, 1 charge: when you would drop to 0 HP, drop to 1 instead… or gain temp HP equal to your wizard level.' }, charges: [3, 'long'] });
+MFX("Reveler's Concertina", { spells: ["Otto's Irresistible Dance"], spellOnce: true, hb: { px: { advNote: ['+2 to the save DC of your bard spells while you hold it'] } } });
+MFX('Shadowfell Brand Tattoo', { hb: { skillAdv: 'Stealth', sense: 'Darkvision 60 ft', col: REA, text: 'Reaction, once per dawn: when you take damage, halve it.' }, charges: [1, 'long'] });
+MFX('Shadowfell Shard', { hb: { px: { advNote: ['After you cast a spell with a slot, one creature you damaged has disadvantage on checks or saves of one ability until the end of your next turn'] } } });
+MFX('Spellwrought Tattoo', { hb: { consume: true, text: 'Cast the spell it holds (its level sets the DC and attack: 1st–2nd: DC 13/+5, 3rd: 15/+7, 4th: 15/+7, 5th: 17/+9); then the tattoo fades.' } });
+MFX('Barrier Tattoo', {});
+MFX('Blood Fury Tattoo', { hb: { on: 'hit', onDmg: '4d6', onType: 'necrotic', onAsk: true, onCost: 'charge', onMsg: 'You regain HP equal to the extra damage', col: REA, text: 'Reaction: when a creature within 5 ft damages you, make a melee attack against it with advantage.' }, charges: [10, 'long'] });
+MFX('Coiling Grasp Tattoo', { hb: { col: ACT, saveAb: 'str', dc: '14', roll: '3d6', rollNote: 'Force damage, and grappled (escape DC 14) on a failed DC 14 STR save', text: 'Action: inky tendrils reach for a creature within 15 ft.' } });
+MFX('Ghost Step Tattoo', { hb: { col: BON, effName: 'Ghost Step', effRounds: 1, effNote: 'Until the end of your next turn: resistance to bludgeoning, piercing and slashing, can’t be grappled or restrained, and you move through creatures and objects', effBuff: { resist: ['bludgeoning', 'piercing', 'slashing'] }, text: 'Bonus action, 1 charge: become ghostly until the end of your next turn.' }, charges: [3, 'long'] });
+MFX("Illuminator's Tattoo", { hb: { col: ACT, text: 'Write with your fingertip without ink; once per dawn make a page readable only by you and one named creature for 24 hours.' } });
+MFX('Lifewell Tattoo', { hb: { resist: 'necrotic', col: REA, text: 'Once per dawn: when you would drop to 0 HP, drop to 1 instead.' }, charges: [1, 'long'] });
+MFX('Masquerade Tattoo', { spells: ['Disguise Self'], spellOnce: true, hb: { col: BON, text: 'Bonus action: change the tattoo’s shape and color. Cast disguise self once per dawn.' } });
+MFX('Absorbing Tattoo', { hb: { col: REA, text: 'Reaction: when you take damage of its type (resistance is set by the tattoo’s color — add it in the Manage window), take none and regain HP equal to half the damage. Once per dawn.' }, charges: [1, 'long'] });
+MFX('Tome of the Stilled Tongue', { hb: { text: 'Once per dawn, cast a wizard spell from the tome as a bonus action. A wizard spellbook too.' }, charges: [1, 'long'] });
+MFX('Crook of Rao', { spells: ['Banishment'], spellAtWill: true, spellDC: 23 });
+
+// ---------------- Fizban's ----------------
+MFX('Amethyst Lodestone', { hb: { col: ACT, text: 'Action: flight for you or choose gravity effects around you (stages grant fly, levitation, and the ability to crush creatures).' } });
+MFX('Crystal Blade', { hb: { on: 'self', onDmg: '1d8', onType: 'radiant', onAsk: true, onCost: 'charge', onMsg: 'And heal one creature you can see for the radiant damage' } });
+MFX('Dragon Vessel', { hb: { col: ACT, text: 'Action: fill it with a potion or a drink; at higher stages also dragon breath (a breath weapon).' } });
+MFX('Dragon Wing Bow', { hb: { on: 'self', onDmg: '1d6', onAsk: false, onCost: 'none', onMsg: 'Its damage type is set by the dragon (acid, cold, fire, lightning or poison)' } });
+MFX("Dragon's Wrath Weapon", { hb: { on: 'self', onDmg: '1d6', onAsk: false, onCost: 'none', onMsg: 'Its damage type is set by the dragon; on a crit, each creature within 5 ft takes 1d6 too' } });
+MFX('Dragon-Touched Focus', { hb: { initAdv: true, text: 'Spellcasting focus; higher stages let you cast more spells.' } });
+MFX('Emerald Pen', { spells: ['Illusory Script'], spellAtWill: true });
+MFX('Hide of the Feral Guardian', { spells: ['Polymorph'], spellOnce: true, hb: { px: { advNote: ['+1 studded leather (more at higher stages)'] } } });
+MFX('Platinum Scarf', { hb: { col: BON, heal: '4d4', text: 'Bonus action, once per dawn: pull a scale off to heal 4d4 HP or give +2 AC to a creature for 1 minute.' }, charges: [1, 'long'] });
+MFX('Ruby Weave Gem', { hb: { text: 'Spellcasting focus; once per dawn cast a spell from it without a slot. Learn an extra spell.' }, charges: [1, 'long'] });
+MFX('Sapphire Buckler', { hb: { resist: 'thunder', col: ACT, text: 'Action: learn the location of all creatures within 60 ft.' } });
+MFX('Scaled Ornament', { hb: { col: REA, text: 'Reaction: when a creature you can see damages you, it makes a DC 15 WIS save or is frightened of you (more powers at higher stages: resistance, flight).' } });
+MFX('Topaz Annihilator', { hb: { on: 'self', onDmg: '2d6', onType: 'necrotic', onAsk: true, onCost: 'charge' } });
+MFX('Wyrmreaver Gauntlets', { hb: { on: 'hit', onDmg: '1d6', onAsk: true, onCost: 'none', onMsg: 'Against dragons' } });
+MFX('Dragonlance', { hb: { on: 'self', onDmg: '3d6', onType: 'force', onAsk: true, onCost: 'none', onMsg: 'Against dragons' } });
+
+// ---------------- the rest ----------------
+MFX('Ring of Swimming', { hb: { swim: 40 } });
+MFX('Slippers of Spider Climbing', { hb: { climb: 'walk', px: { advNote: ['Climb on walls and upside down on ceilings, hands free (not on slippery surfaces)'] } } });
+MFX('Figurine of Wondrous Power', { hb: { col: ACT, text: 'Action: throw the figurine to a spot within 60 ft and speak its command word: it becomes the creature it depicts (bronze griffon, ebony fly, golden lions, ivory goats, marble elephant, obsidian steed, onyx dog, serpentine owl or silver raven) for a set time. It recharges after some days.' } });
+MFX(['Rod of the Pact Keeper +1', 'Rod of the Pact Keeper +2', 'Rod of the Pact Keeper +3'], { hb: { col: ACT, text: 'Action: regain one warlock spell slot. Once per long rest.' }, charges: [1, 'long'] });
+MFX(['Amulet of the Devout +1', 'Amulet of the Devout +2', 'Amulet of the Devout +3'], { hb: { text: 'Once per dawn: use Channel Divinity without spending one of its uses.' }, charges: [1, 'long'] });
+MFX(['Arcane Grimoire +1', 'Arcane Grimoire +2', 'Arcane Grimoire +3'], { hb: { px: { advNote: ['Arcane Recovery recovers 1 more level of slots while you hold it'] } } });
+MFX(['Bloodwell Vial +1', 'Bloodwell Vial +2', 'Bloodwell Vial +3'], { hb: { text: 'Once per dawn, when you roll Hit Dice on a short rest, regain 5 sorcery points.' }, charges: [1, 'long'] });
+MFX(["Rhythm-Maker's Drum +1", "Rhythm-Maker's Drum +2", "Rhythm-Maker's Drum +3"], { hb: { col: ACT, text: 'Action, once per dawn: regain one use of Bardic Inspiration.' }, charges: [1, 'long'] });
+MFX(['Moon Sickle +1', 'Moon Sickle +2', 'Moon Sickle +3'], { hb: { px: { advNote: ['When you cast a spell that restores hit points, add 1d4 to the healing'] } } });
+MFX(['All-Purpose Tool +1', 'All-Purpose Tool +2', 'All-Purpose Tool +3'], { hb: { col: ACT, text: 'Action: focus on it to channel a cantrip from any class list; you can cast it for 8 hours (it counts as an artificer cantrip). Once per dawn.' }, charges: [1, 'long'] });
+MFX('Cauldron of Rebirth', { spells: ['Scrying', 'Raise Dead'], spellOnce: true, hb: { text: 'Druid or warlock focus (+2 spell attack and DC in the book). Brew a potion of greater healing each long rest; once per week cast raise dead into it; scrying once per dawn.' } });
+MFX('Mighty Servant of Leuk-o', { hb: { text: 'A Huge construct vehicle you pilot from inside. It has 100 HP per cell and attacks with its fists.' } });
+MFX("Baba Yaga's Mortar and Pestle", { hb: { col: ACT, text: 'The mortar flies (and can carry you); the pestle is a +3 weapon that turns anything into fine powder. Artifact properties as the DM rules.' } });
+MFX('Demonomicon of Iggwilv', { hb: { text: 'A grimoire of the Abyss: spells for summoning and binding demons; artifact properties as the DM rules.' } });
+
 DND.skills = [['Acrobatics', 'dex'], ['Animal Handling', 'wis'], ['Arcana', 'int'], ['Athletics', 'str'], ['Deception', 'cha'], ['History', 'int'], ['Insight', 'wis'], ['Intimidation', 'cha'], ['Investigation', 'int'], ['Medicine', 'wis'], ['Nature', 'int'], ['Perception', 'wis'], ['Performance', 'cha'], ['Persuasion', 'cha'], ['Religion', 'int'], ['Sleight of Hand', 'dex'], ['Stealth', 'dex'], ['Survival', 'wis']];
 DND.languages = { standard: ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'], exotic: ['Abyssal', 'Celestial', 'Deep Speech', 'Draconic', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon', 'Aarakocra', 'Gith', 'Quori', 'Thieves\' Cant', 'Druidic'] };
 DND.damageTypes = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
@@ -8509,7 +8885,7 @@ DND.spellAuto = {
   'Hunger of Hadar': { repeat: '2d6' }, 'Sickening Radiance': { repeat: '4d10' }, 'Incendiary Cloud': { repeat: '10d8' }, 'Insect Plague': { up: '1d10', repeat: '4d10' },
   'Cloudkill': { up: '1d8', repeat: '5d8' }, 'Enervation': { up: '1d8', repeat: '4d8' }, 'Immolation': { repeat: '4d6' }, 'Blade Barrier': { repeat: '6d10' },
   'Sunbeam': { repeat: '6d8' }, 'Storm Sphere': { up: '1d6', repeat: '4d6' }, 'Delayed Blast Fireball': { up: '1d6' }, 'Spiritual Weapon': { spiritual: true },
-  'Toll the Dead': { dmg: '1d8', type: 'necrotic', alt: '1d12 if already damaged' }, 'Booming Blade': { weapon: true, pickWeapon: 'melee', boom: true }, 'Green-Flame Blade': { weapon: true, pickWeapon: 'melee', leap: true },
+  'Toll the Dead': { dmg: '1d8', type: 'necrotic', alt: '1d12 if already damaged', altDie: 12, altAsk: 'The target is missing hit points (d12s instead of d8s)' }, 'Booming Blade': { weapon: true, pickWeapon: 'melee', boom: true }, 'Green-Flame Blade': { weapon: true, pickWeapon: 'melee', leap: true },
   // Healing
   'Cure Wounds': { heal: '1d8+M', healUp: '1d8' }, 'Healing Word': { heal: '1d4+M', healUp: '1d4' }, 'Mass Healing Word': { heal: '1d4+M', healUp: '1d4', each: true },
   'Mass Cure Wounds': { heal: '3d8+M', healUp: '1d8', each: true }, 'Prayer of Healing': { heal: '2d8+M', healUp: '1d8', each: true }, 'Heal': { heal: '70', healUp: '10' },
@@ -12600,7 +12976,7 @@ let LAYOUT_NOW = '';
 var MOBILE_AT = 0;
 // (a window narrower than the computer layout's top bar fits in gets the phone layout instead; the page's first-paint check in
 // the page head uses the same width)
-function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph); }
+function applyLayout() { applyTabLift(); const ph = onPhone(), m = window.PG_FORCE_MOBILE || ph || (LAYOUT_NOW ? LAYOUT_NOW === 'mobile' : window.innerWidth < Math.max(885, MOBILE_AT || 0)); document.documentElement.classList.toggle('mobile', m); document.documentElement.classList.toggle('realphone', ph || !!(window.PG_AS && window.PG_AS.snap && window.PG_AS.snap.realphone)); }
 
 // ---------- Class / level math ----------
 const clsRows = () => S.classes || [];
@@ -12625,6 +13001,7 @@ function score(ab, noForm) {
   if (!noForm && S.form && S.form.abil && (['str', 'dex', 'con'].includes(ab) || S.form.allStats)) v = N(S.form.abil[AB.indexOf(ab)]);
   if (!noForm || noForm !== 'raw') fxPassives().forEach(p => { if (p.abil && p.abil[ab]) v = Math.min(p.abilMax || 24, v + p.abil[ab]); });
   itemMods().forEach(m => { if (m.abil && m.abil[ab] && m.abil[ab] > v) v = m.abil[ab]; });
+  if (!noForm || noForm !== 'raw') selfBuffs().forEach(b => { if (b.abilSet && N(b.abilSet[ab]) > v) v = N(b.abilSet[ab]); }); // (Potion of Giant Strength)
   // Temporary changes from the Conditions window (a curse, Ray of Enfeeblement, a potion…): set to a number and/or add.
   const t = (S.abTemp || {})[ab];
   if (t) { if (t.set !== '' && t.set != null) v = N(t.set); v = Math.max(1, Math.min(30, v + N(t.d))); }
@@ -12954,7 +13331,7 @@ function atkDmgMod(a) {
   if (a.fixedHit != null && a.fixedHit !== '') return 0;
   const ab = attackAb(a);
   const fit = a.item && S.inventory.find(x => x.id === a.item);
-  let v = (ab && !a.noModDmg ? mod(ab) : 0) + N(a.magic) + forgeBonus(fit) + infWeapon(fit, a, 'dmg') + (a.effect ? 0 : buffSum('dmg')) + itemBuffs(a).reduce((t, b) => t + N(b.dmg), 0) + (a.kind === 'melee' && ab === 'str' ? buffSum('meleeDmg') : 0) + (a.kind === 'melee' ? fxSum('meleeDmg') : 0);
+  let v = (ab && !a.noModDmg ? mod(ab) : 0) + N(a.magic) + forgeBonus(fit) + infWeapon(fit, a, 'dmg') + (a.effect ? 0 : buffSum('dmg')) + itemBuffs(a).reduce((t, b) => t + N(b.dmg), 0) + (a.kind === 'melee' && ab === 'str' ? buffSum('meleeDmg') : 0) + (a.kind === 'melee' ? fxSum('meleeDmg') : 0) + (fit && fit.weapon && /^(long|short)bow$/i.test(fit.weapon.base || '') ? fxSum('bowDmg') : 0);
   if (a.kind === 'melee' && fightingStyle('Dueling') && a.oneHanded && !(a.twoHand && atkVers(a))) v += 2;
   return v;
 }
@@ -13451,6 +13828,7 @@ function hbFx(hb) {
   if (has('skillAdv')) p.skillAdv = hbCSV(hb.skillAdv);
   // "Nature +1, Stealth 2": flat bonuses to particular skills
   if (has('skillBonus')) { const sb = {}; String(hb.skillBonus).split(/\s*[,;]\s*/).forEach(x => { const m = /^(.+?)\s*([+-]?\s*\d+)$/.exec(x.trim()); if (!m) return; const k = DND.skills.find(z => z[0].toLowerCase() === m[1].trim().toLowerCase()); if (k) sb[k[0]] = (sb[k[0]] || 0) + N(m[2].replace(/\s/g, '')); }); if (Object.keys(sb).length) p.skillBonus = sb; }
+  if (hb.px && typeof hb.px === 'object') Object.keys(hb.px).forEach(k => { const v = hb.px[k]; if (k === 'advNote' && p.advNote) p.advNote = p.advNote.concat(v); else if (Array.isArray(v) ? v.length : v != null) p[k] = v; }); // (built-in magic items: passive effects straight through)
   if (Object.keys(p).length) { if (has('whileEffect')) p.effect = String(hb.whileEffect).trim(); o.passive = p; }
   if (has('roll')) o.roll = String(hb.roll).trim();
   if (has('rollNote')) o.rollNote = String(hb.rollNote);
@@ -13468,6 +13846,7 @@ function hbFx(hb) {
     if (hb.effX2) b.speedDouble = true;
     if (has('effAc')) b.ac = hbNum(hb.effAc);
     if (has('effNote')) b.note = String(hb.effNote);
+    if (hb.effBuff && typeof hb.effBuff === 'object') Object.assign(b, hb.effBuff);
     if (has('effSkillAdv')) b.skillAdv = hbCSV(hb.effSkillAdv).map(x => { const k = DND.skills.find(z => z[0].toLowerCase() === x.toLowerCase()); return k ? k[0] : x; });
     u.effect = { name: String(hb.effName).trim(), rounds: has('effRounds') && N(hb.effRounds) ? N(hb.effRounds) : null, conc: !!hb.effConc, buff: b };
   }
@@ -13586,8 +13965,8 @@ const spItem = sp => sp && sp.item ? S.inventory.find(it => it.id === sp.item) :
 
 // Uncanny Dodge and the like: ask how much damage the attack did, then take half.
 function askHalfDamage(name) {
-  askRoll({ label: name, expr: '' }, 'How much damage did the attack deal? You take half (rounded down).').then(r => {
-    if (!r) return;
+  askRoll({ label: name, expr: '', optional: true }, 'How much damage did the attack deal? You take half (rounded down). Or just press OK to leave your HP as it is.').then(r => {
+    if (!r || r.blank) return; // (OK with no number: the reaction is used, the damage is left to them)
     const full = Math.max(0, N(r.total)), half = Math.floor(full / 2);
     pendingLabel = `${name}: took ${half} of ${full} damage`; takeDamage(half); save(); render();
     toast(`<b>${esc(name)}</b> — you take <b>${half}</b> instead of ${full} damage.`, '', 7000, { label: 'Undo', fn: () => undo(1) });
@@ -13699,7 +14078,7 @@ function riderSources() {
   return out;
 }
 // What sets it off, in words ("adds to Divine Smite", "when you hit with a melee weapon")
-function riderTrigText(h) { const t = String((h && h.on) || ''); const g = RIDER_GEN.find(x => x[0] === t); return g ? 'When ' + g[1].replace(/^I /, 'you ') : t.startsWith('name:') ? 'Adds to ' + t.slice(5) : ''; }
+function riderTrigText(h) { const t = String((h && h.on) || ''); if (t === 'self') return 'When you hit with it'; const g = RIDER_GEN.find(x => x[0] === t); return g ? 'When ' + g[1].replace(/^I /, 'you ') : t.startsWith('name:') ? 'Adds to ' + t.slice(5) : ''; }
 function riderWhat(h) {
   const dc = riderDC(h), bits = [];
   if (h.onDmg) bits.push('+' + String(h.onDmg).trim() + (h.onType ? ' ' + String(h.onType).toLowerCase() : '') + ' damage');
@@ -13714,6 +14093,7 @@ function riderDC(h) { const d = String((h && h.onDC) || '').trim().toLowerCase()
 function riderMatches(src, ev) {
   const t = String(src.hb.on || ''); if (!t) return false;
   if (src.kind === 'feat' && ev.self === src.obj) return false;
+  if (t === 'self') return ev.kind === 'atk' && src.kind === 'item' && !!ev.item && ev.item === src.obj.id;
   if (t === 'meleehit') return ev.kind === 'atk' && !!ev.melee && !!ev.weapon;
   if (t === 'hit') return ev.kind === 'atk' || (ev.kind === 'spell' && !!ev.hit);
   if (t === 'cast') return ev.kind === 'spell';
@@ -13893,7 +14273,7 @@ function askRoll(req, why) {
     const done = v => { box.classList.remove('on'); box.innerHTML = ''; res(v); };
     $('#raCancel').onclick = () => done(null);
     if ($('#raSheet')) $('#raSheet').onclick = () => { const r = rollLocal(req.expr, req.opts || {}); done({ total: r.total, d20: r.d20, detail: r.detail, src: 'sheetroll' }); };
-    const ok = () => { if (inp.value === '') { inp.focus(); return; } const n20 = $('#raN20') && $('#raN20').checked, n1 = $('#raN1') && $('#raN1').checked; done({ total: N(inp.value), d20: n20 ? 20 : n1 ? 1 : d20 ? Math.max(2, Math.min(19, N(inp.value))) : null, src: 'manual' }); };
+    const ok = () => { if (inp.value === '') { if (req.optional) done({ blank: true }); else inp.focus(); return; } const n20 = $('#raN20') && $('#raN20').checked, n1 = $('#raN1') && $('#raN1').checked; done({ total: N(inp.value), d20: n20 ? 20 : n1 ? 1 : d20 ? Math.max(2, Math.min(19, N(inp.value))) : null, src: 'manual' }); };
     $('#raOk').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); if (e.key === 'Escape') done(null); };
   });
 }
@@ -15300,6 +15680,7 @@ function renderInventory() {
     <div class="cn ${c}" title="${t}"><i class="cdot"></i><span class="cl">${c.toUpperCase()}</span>
       <button data-act="coin" data-c="${c}" data-d="-1" aria-label="Subtract 1 ${t}">−</button>${inp('currency.' + c, { num: 1, cls: 'cin', label: t + ' pieces' })}<button data-act="coin" data-c="${c}" data-d="1" aria-label="Add 1 ${t}">+</button></div>`).join('');
   S.inventory.forEach(hbKnownItem);
+  if (S.inventory.map(magicFxApply).some(Boolean)) setTimeout(() => { rebuildAuto(); save(); render(); }, 0); // (items from before an item learned how it works)
   const eq = S.inventory.map((it, i) => [it, i]).filter(([it]) => it.equipped);
   const pack = S.inventory.map((it, i) => [it, i]).filter(([it]) => !it.equipped && !bagOf(it));
   const bags = S.bags || [];
@@ -15315,7 +15696,7 @@ function renderInventory() {
     const pms = typeof ptyAct === 'function' && ptyAct() ? ptyMembers() : [];
     const mvP = pms.length ? `<div class="menu mvmenu"><button class="mvto" data-act="menu" aria-haspopup="true" title="Move or give to a party member" aria-label="Move or give ${esc(it.name)}">⇄</button><div class="menu-list">${dests.length && (it.equipped || bags.length) ? `<div class="mlabel">Move to</div>${dests.map(([v, t]) => `<button data-act="moveto" data-i="${i}" data-to="${esc(v)}">${esc(t)}</button>`).join('')}` : ''}<div class="mlabel">Give to</div>${pms.map(m => `<button data-pa="giveto" data-id="${esc(m.id)}" data-i="${i}">${esc(m.name || 'A party member')}</button>`).join('')}</div></div>` : '';
     return `<div class="irow irow2${it.magic ? ' magic' : ''}" data-ii="${i}" data-q="${esc((it.name + ' ' + (it.notes || '') + ' ' + ((it.magic || {}).rarity || '')).toLowerCase())}">
-      <div class="iname-row" title="${esc(it.name)}"><span class="idrag" data-drag="${i}" title="Drag to reorder, or into another container" aria-hidden="true">⠿</span>${ta(`inventory.${i}.name`, { rows: 1, cls: 'iname', label: 'Item name' })}${String(it.notes || '').trim() || it.img ? `<button class="notetip" data-tip="${i}" aria-label="Notes for ${esc(it.name)}" title="">ⓘ</button>` : ''}${it.weapon ? (() => { const ai = S.attacks.findIndex(a => a.item === it.id); return ai >= 0 ? gripBtn(ai) : ''; })() : ''}</div>
+      <div class="iname-row" title="${esc(it.name)}"><span class="idrag" data-drag="${i}" title="Drag to reorder, or into another container" aria-hidden="true">⠿</span>${ta(`inventory.${i}.name`, { rows: 1, cls: 'iname', label: 'Item name' })}${String(it.notes || '').trim() || it.img || it.magic || it.summary || it.hb || fullOfItem(it) ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} is and does" title="">ⓘ</button>` : ''}${it.weapon ? (() => { const ai = S.attacks.findIndex(a => a.item === it.id); return ai >= 0 ? gripBtn(ai) : ''; })() : ''}</div>
       <div class="ictl">${invArrows(i)}<div class="qty"><button data-act="qty" data-i="${i}" data-d="-1" aria-label="One fewer">−</button>${inp(`inventory.${i}.qty`, { num: 1, cls: 'qtyin', label: 'Quantity' })}<button data-act="qty" data-i="${i}" data-d="1" aria-label="One more">+</button></div>
         ${it.equipped ? '' : `<button class="mvbtn eq" data-act="equip" data-i="${i}" title="Equip">Equip</button>`}${pms.length ? (mv.startsWith('<button class="mvbtn"') ? mv : '') + mvP : mv}
         <span class="grow"></span>
@@ -15591,6 +15972,7 @@ function spellCastable(sp) {
   if (sp.usesOnly) return N(evalMax(sp.uses && sp.uses.max)) - N(sp.uses && sp.uses.used) > 0;
   const L = N(sp.level); if (!L || sp.atWill) return true;
   if (sp.ritual) return true; // a ritual never needs a slot
+  { const c = itemChargeCost(sp), it = c && spItem(sp); if (it) return N(it.charges.max) - N(it.charges.used) >= c; } // (cast from a wand's or staff's charges)
   if (sp.uses && N(sp.uses.max) && N(sp.uses.used) < (evalMax(sp.uses.max) || 0)) return true;
   for (let l = L; l <= 9; l++) if (slotMax(l - 1) > 0 && slotsLeft(l - 1) > 0) return true;
   const pc = pact(); return !!(pc && pc.level >= L && pactLeft() > 0);
@@ -15738,7 +16120,7 @@ function renderCombat() {
       { const ir = infCombatRows(key); if (ir.length) body += cGroup(key, 'inf', 'Infusions', '⚗', ir.length, ir.join('')); }
       const items = hbItemActs(key);
       if (items.length) body += cGroup(key, 'item', 'Items', '⚙', items.length, items.map(([it, i]) => { const ch = it.charges && N(it.charges.max) > 0 ? it.charges : null, fx = hbFx(it.hb), info = [dcVal(fx.dc) ? `DC ${dcVal(fx.dc)}${fx.save ? ' ' + fx.save : ''}` : '', fx.roll ? 'roll ' + fxRollExpr(fx.roll) : '', fx.dash ? 'Dash' : ''].filter(Boolean).join(' · ');
-        return `<div class="opt"><div class="opt-head"><span class="opt-name">${esc(it.name)}</span>${String(it.notes || '').trim() || it.summary || it.hb ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} does">ⓘ</button>` : ''}${ch ? `<span class="tag">${Math.max(0, N(ch.max) - N(ch.used))}/${N(ch.max)}</span>` : ''}<button class="btn sm gold" data-act="useitem" data-i="${i}" data-col="${key}" ${ch && N(ch.used) >= N(ch.max) ? 'disabled' : ''}>${fx.roll ? 'Use & roll' : 'Use'}</button></div>${info ? `<div class="opt-info">${esc(info)}</div>` : ''}${it.hb.text ? `<div class="opt-text">${esc(fxText(it.hb.text))}</div>` : ''}</div>`; }).join(''));
+        return `<div class="opt"><div class="opt-head"><span class="opt-name">${esc(it.name)}</span>${String(it.notes || '').trim() || it.summary || it.hb || it.magic || fullOfItem(it) ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} does">ⓘ</button>` : ''}${ch ? `<span class="tag">${Math.max(0, N(ch.max) - N(ch.used))}/${N(ch.max)}</span>` : ''}<button class="btn sm gold" data-act="useitem" data-i="${i}" data-col="${key}" ${ch && N(ch.used) >= N(ch.max) ? 'disabled' : ''}>${fx.roll ? 'Use & roll' : 'Use'}</button></div>${info ? `<div class="opt-info">${esc(info)}</div>` : ''}${it.hb.text ? `<div class="opt-text">${esc(fxText(it.hb.text))}</div>` : ''}</div>`; }).join(''));
       // Flasks and beads you can throw (holy water, acid, Bead of Force…): the action column.
       if (key === 'action') { const th = S.inventory.map((it, i) => [it, i]).filter(([it]) => throwOf(it) && !(it.hb && hbUsable(hbFx(it.hb))) && N(it.qty || 1) > 0);
         if (th.length) body += cGroup(key, 'throw', 'Throwables', '🧪', th.length, th.map(([it, i]) => { const t = throwOf(it), ch = t.bead && it.charges && N(it.charges.max) > 0 ? it.charges : null;
@@ -16153,6 +16535,31 @@ document.addEventListener('contextmenu', e => {
   if (t && invCtxTyping !== t && document.activeElement === t) t.blur();
   e.preventDefault(); invCtxOpen(row, e.clientX, e.clientY);
 });
+// Coins: right-click (or press and hold) a coin's + or − to type how many to add or take away. The box is green for
+// adding and red for taking away; Enter applies it, Escape or clicking elsewhere closes it.
+const COIN_NM = { cp: 'copper', sp: 'silver', ep: 'electrum', gp: 'gold', pp: 'platinum' };
+function coinAsk(b) {
+  coinAskShut(); const c = b.dataset.c, add = N(b.dataset.d) > 0, r = b.getBoundingClientRect();
+  const m = document.createElement('div'); m.id = 'coinask'; m.className = 'coinask ' + (add ? 'add' : 'sub');
+  m.innerHTML = `<label><span>${add ? 'Add' : 'Take away'} ${COIN_NM[c] || c}</span><input type="number" min="1" step="1" inputmode="numeric" placeholder="0" aria-label="${add ? 'How many to add' : 'How many to take away'}"></label>`;
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight, mg = 8; let top = r.bottom + 6; if (top + h > innerHeight - mg) top = r.top - h - 6;
+  m.style.left = Math.max(mg, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - mg)) + 'px'; m.style.top = Math.max(mg, top) + 'px';
+  const inp = m.querySelector('input'); inp.focus();
+  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); coinAskShut(); }
+    if (e.key === 'Enter') { e.preventDefault(); const v = Math.floor(Math.abs(N(inp.value))); coinAskShut(); if (!v) return; const was = N(S.currency[c]);
+      S.currency[c] = Math.max(0, was + (add ? v : -v)); pendingLabel = `${add ? 'Add' : 'Take away'} ${v} ${(COIN_NM[c] || c)}`; update();
+      if (!add && v > was) toast(`You only had ${was} ${COIN_NM[c] || c}, so it’s now 0.`); } });
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.getElementById('coinask') === m && document.activeElement !== inp) coinAskShut(); }, 0));
+}
+const coinAskShut = () => { const m = document.getElementById('coinask'); if (m) m.remove(); };
+document.addEventListener('contextmenu', e => { const b = e.target.closest && e.target.closest('.purse button[data-act="coin"]'); if (!b) return; e.preventDefault(); e.stopPropagation(); coinAsk(b); }, true);
+{ let lp = null; // press and hold on a touch screen does the same
+  document.addEventListener('pointerdown', e => { const b = e.pointerType !== 'mouse' && e.target.closest && e.target.closest('.purse button[data-act="coin"]'); if (!b) return; clearTimeout(lp && lp.t); lp = { b, x: e.clientX, y: e.clientY, t: setTimeout(() => { lp.fired = true; coinAsk(b); }, 500) }; }, true);
+  const stop = e => { if (lp && e.type === 'pointermove' && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) < 10) return; if (lp) clearTimeout(lp.t); if (e.type !== 'pointermove' && lp && !lp.fired) lp = null; };
+  ['pointerup', 'pointercancel', 'pointermove'].forEach(t => document.addEventListener(t, stop, true));
+  document.addEventListener('click', e => { if (lp && lp.fired && e.target.closest && e.target.closest('.purse button[data-act="coin"]')) { e.preventDefault(); e.stopPropagation(); lp = null; } }, true); }
+addEventListener('resize', coinAskShut);
 const invCtxShut = () => { const m = document.getElementById('ictx'); if (m) { if (m._row) m._row.classList.remove('ictx-on'); m.remove(); } };
 let invCtxTyping = null;
 document.addEventListener('pointerdown', e => { if (e.button === 2) invCtxTyping = document.activeElement; if (!e.target.closest || !e.target.closest('#ictx')) invCtxShut(); }, true);
@@ -16659,7 +17066,7 @@ function attackRoll(i, free, opt) {
   const sa = sneakAuto(a, rm, nat1, isWeapon, opt.offTurn), sr = sa ? rollExpr(crit ? critDice(sa) : sa, { label: 'Sneak Attack (' + sa + ')' }) : null;
   if (sr && !opt.offTurn && S.inCombat) { S.turn.sneak = true; setTimeout(refresh, 0); }
   // Homebrew add-ons that ride on this hit (or on the smite that came with it): "always" ones roll in now, "ask me" ones become buttons.
-  let total = 0; const rev = { kind: 'atk', names: [a.name].concat(xr.filter(x => x.what).map(x => x.what)), melee: a.kind === 'melee', weapon: !!isWeapon, crit, hit: true };
+  let total = 0; const rev = { kind: 'atk', names: [a.name].concat(xr.filter(x => x.what).map(x => x.what)), melee: a.kind === 'melee', weapon: !!isWeapon, crit, hit: true, item: a.item || null };
   const rh = nat1 ? { always: [], acts: [] } : riderHook(rev, () => total);
   total = d.total + xr.reduce((t, x) => t + x.r.total, 0) + rr.reduce((t, x) => t + x.r.total, 0) + (sr ? sr.total : 0) + rh.always.reduce((t, x) => t + x.total, 0);
   // Damage by type (Booming Blade's thunder, Improved Divine Smite's radiant… aren't the weapon's type): resistances care.
@@ -17085,6 +17492,7 @@ function readyGo(k, trig, other) {
     if (sp && sp.usesOnly) { const mx = evalMax(sp.uses && sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses && sp.uses.used)); opts.push({ k: 'store', L: Math.max(base, N(sp.uses && sp.uses.level) || base), label: 'Stored use', left }); }
     else {
       if (sp && sp.uses) { const mx = evalMax(sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses.used)); if (mx) opts.push({ k: 'free', L: Math.max(base, N(sp.uses.level) || base), label: `Free use (${left}/${mx})`, left }); }
+      const ic = sp ? itemChargeCost(sp) : 0; if (ic) { const it = spItem(sp), left = Math.max(0, N(it.charges.max) - N(it.charges.used)); opts.unshift({ k: 'charge', L: base, label: `${ic} charge${ic === 1 ? '' : 's'} from ${it.name}`, left: left >= ic ? 1 : 0 }); }
       for (let L = base; L <= 9; L++) if (slotMax(L - 1) > 0) opts.push({ k: 'slot', L, label: `${ORD[L - 1]} slot`, left: slotsLeft(L - 1) });
       const p = pact(); if (p && p.level >= base) opts.push({ k: 'pact', L: p.level, label: `Pact slot (${ORD[p.level - 1]})`, left: pactLeft() });
     }
@@ -17106,6 +17514,7 @@ function readyPay(k, L) {
   if (k === 'slot') S.slotsUsed[L - 1] = N(S.slotsUsed[L - 1]) + 1;
   else if (k === 'pact') S.pactUsed = N(S.pactUsed) + 1;
   else if ((k === 'free' || k === 'store') && sp && sp.uses) { sp.uses.used = N(sp.uses.used) + 1; if (sp.stored) ringSpent(sp); }
+  else if (k === 'charge' && sp) { const it = spItem(sp), c = itemChargeCost(sp); if (it && c) it.charges.used = Math.min(N(it.charges.max), N(it.charges.used) + c); }
   r.paid = { k, L };
   readyCommit(r);
 }
@@ -17367,6 +17776,8 @@ function riderAfter(ev, what, base) {
 }
 
 // ---------- Casting ----------
+// How many of its item's charges a spell costs (0 when it isn't cast from charges)
+const itemChargeCost = sp => { const it = spItem(sp); return it && it.spellCharges && it.charges && N(it.charges.max) > 0 && it.spellCharges[sp.name] != null ? Math.max(1, N(it.spellCharges[sp.name])) : 0; };
 let CASTING = null;
 function castSpell(i, col, force) {
   const sp = S.spells[i]; if (!sp) return;
@@ -17388,6 +17799,9 @@ function castSpell(i, col, force) {
     return openModal(`<h3>Cast ${esc(spLabel(sp))}</h3><p class="hint" style="margin:0 0 8px">${sp.cls === 'artificer' ? 'From your Spell-Storing Item' : 'Stored in ' + esc((spItem(sp) || {}).name || 'an item')} · ${sp.cls === 'artificer' ? left + ' of ' + mx + ' uses left' : 'gone once cast'}</p>${ex}<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="castgo" data-k="free" data-l="${SL}">Cast</button></div>`);
   }
   if (sp.uses) { const mx = evalMax(sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses.used)); if (mx) opts.push({ k: 'free', L: Math.max(base, N(sp.uses.level) || base), label: `Free use (${left}/${mx})`, left }); }
+  // A magic item that spends its own charges to cast it (Wand of Fireballs, Staff of Fire…)
+  const icost = itemChargeCost(sp);
+  if (icost) { const it = spItem(sp), left = Math.max(0, N(it.charges.max) - N(it.charges.used)); opts.unshift({ k: 'charge', L: Math.max(base, N((it.spellLv || {})[sp.name]) || base), label: `${icost} charge${icost === 1 ? '' : 's'} from ${it.name}`, left: left >= icost ? 1 : 0, sub: `${left} of ${N(it.charges.max)} left` }); }
   if (base > 0) {
     for (let L = base; L <= 9; L++) if (slotMax(L - 1) > 0) opts.push({ k: 'slot', L, label: `${ORD[L - 1]} slot`, left: slotsLeft(L - 1) });
     const p = pact(); if (p && p.level >= base) opts.push({ k: 'pact', L: p.level, label: `Pact slot (${ORD[p.level - 1]})`, left: pactLeft() });
@@ -17401,7 +17815,7 @@ function castSpell(i, col, force) {
   openModal(`<h3>Cast ${esc(spLabel(sp))}</h3>
     <p class="hint" style="margin:0 0 8px">${esc(sp.summary || '')}${sp.duration ? ' · ' + esc(spDurTxt(sp)) : ''}</p>
     ${extras}
-    ${base > 0 ? `<div class="lbl" style="margin-top:8px">Cast using</div><div class="castopts">${opts.map(o => `<button class="castopt" data-act="castgo" data-k="${o.k}" data-l="${o.L}" ${o.left > 0 ? '' : 'disabled'}><b>${esc(o.label)}</b><span>${o.k === 'slot' ? o.left + ' left' : o.k === 'pact' ? o.left + ' left' : ''}${o.L > base && o.k !== 'free' ? ' · upcast' : ''}</span></button>`).join('')}
+    ${base > 0 ? `<div class="lbl" style="margin-top:8px">Cast using</div><div class="castopts">${opts.map(o => `<button class="castopt" data-act="castgo" data-k="${o.k}" data-l="${o.L}" ${o.left > 0 ? '' : 'disabled'}><b>${esc(o.label)}</b><span>${o.k === 'slot' ? o.left + ' left' : o.k === 'pact' ? o.left + ' left' : o.k === 'charge' ? esc(o.sub) : ''}${o.L > base && o.k !== 'free' ? ' · upcast' : ''}</span></button>`).join('')}
       <button class="castopt ghost" data-act="castgo" data-k="none" data-l="${base}"><b>No slot</b><span>scroll, item or DM ruling</span></button></div>`
       : `<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="castgo" data-k="cantrip" data-l="0">Cast</button></div>`}`);
 }
@@ -17410,6 +17824,8 @@ function castExtrasHTML(sp, base) {
   const pt = typeof ptyCastPicker === 'function' ? ptyCastPicker(sp, base) : null;
   if (pt) h += pt.html;
   if (a.ask && !(pt && pt.self)) h += `<label class="checkline big"><input type="checkbox" id="castSelf" checked> ${esc(a.ask)}</label>`;
+  // (Toll the Dead: bigger dice against a target that's already hurt)
+  if (a.altDie && a.altAsk) h += `<label class="checkline big"><input type="checkbox" id="castAlt"> ${esc(a.altAsk)}</label>`;
   if (a.summon) { const d = DND.summons[a.summon]; h += fld('Spirit type', `<select class="f" id="castKind">${d.kinds.map(k => `<option>${esc(k)}</option>`).join('')}</select>`); }
   const crSel = (list, id, label, keep) => fld(label, `<select class="f" id="${id}">${(keep ? list : list.slice().sort((x, y) => y.cr - x.cr || x.name.localeCompare(y.name))).map(c => `<option value="${esc(c.name)}">${esc(c.name)} (CR ${DND.crLabel(c.cr)}, AC ${c.ac}, HP ${c.hp})</option>`).join('')}</select>`);
   if (a.familiar) h += crSel(DND.creatures.filter(c => c.tags.includes('familiar') || (hasFeature('Pact of the Chain') && c.tags.includes('chain'))), 'castCr', 'Familiar form', true);
@@ -17432,7 +17848,7 @@ function castGo(b) {
   // closed, so the choices made in it are remembered on the button.
   if (!b.__cast) {
     if (!CASTING) return;
-    b.__cast = { i: CASTING.i, col: CASTING.col, x: { tgts: typeof ptyPicked === 'function' ? ptyPicked() : null, pick: $('#ptyPick') ? $('#ptyPick').value : '', self: $('#castSelf') ? $('#castSelf').checked : true, kind: $('#castKind') && $('#castKind').value, cr: $('#castCr') && $('#castCr').value, wpn: $('#castWpn') ? $('#castWpn').value : '' } };
+    b.__cast = { i: CASTING.i, col: CASTING.col, x: { tgts: typeof ptyPicked === 'function' ? ptyPicked() : null, pick: $('#ptyPick') ? $('#ptyPick').value : '', self: $('#castSelf') ? $('#castSelf').checked : true, kind: $('#castKind') && $('#castKind').value, cr: $('#castCr') && $('#castCr').value, wpn: $('#castWpn') ? $('#castWpn').value : '', alt: !!($('#castAlt') && $('#castAlt').checked) } };
   }
   const { i, col, x } = b.__cast; CASTING = null; closeModal(true);
   executeCast(i, b.dataset.k, N(b.dataset.l), col, x);
@@ -17451,6 +17867,7 @@ function executeCast(i, how, L, col, x) {
   if (how === 'slot') S.slotsUsed[L - 1] = N(S.slotsUsed[L - 1]) + 1;
   if (how === 'pact') S.pactUsed = N(S.pactUsed) + 1;
   if (how === 'free') { sp.uses.used = N(sp.uses.used) + 1; if (sp.stored) ringSpent(sp); }
+  if (how === 'charge') { const it = spItem(sp), c = itemChargeCost(sp); if (it && c) it.charges.used = Math.min(N(it.charges.max), N(it.charges.used) + c); pendingLabel += ` (${c} charge${c === 1 ? '' : 's'})`; }
   const tcol = col || null; if (tcol && ST('autoSpend')) S.turn.used[tcol] = true;
   const ci = spellCI(sp), lines = [], out = [];
   const self = x.self !== false;
@@ -17465,6 +17882,7 @@ function executeCast(i, how, L, col, x) {
   const eff = { name: sp.name, conc: !!sp.conc, rounds: rounds === 0 ? null : rounds, slot: L };
   let needEffect = rounds !== 0 || !!sp.conc;
   const sm = spellMath(sp, L);
+  if (x.alt && a.altDie && sm && sm.dice) { const d0 = (String(a.dmg || '').match(/d(\d+)/) || [])[1]; if (d0) sm.dice = sm.dice.replace(new RegExp('d' + d0 + '(?!\\d)'), 'd' + a.altDie); }
   if (sm && sm.dice && !sm.heal && fxActive().some(e => e.buff && e.buff.maxNext && !e.ally)) { MAXDMG = true; lines.push('Maximized magic: every damage die rolls its maximum'); }
   // Supreme Healing (Life domain, 17th): healing dice from your spells use their highest number
   if (sm && sm.heal && S.features.some(f => f.key === 'cleric:life:Supreme Healing')) { MAXDMG = true; lines.push('Supreme Healing: every healing die uses its highest number'); }
@@ -17755,7 +18173,24 @@ function makeMagicItem(m, baseItem) {
   if (md.charges) it.charges = { max: md.charges, used: 0 };
   if (md.heal) it.heal = md.heal;
   if (type === 'potion' || type === 'scroll') it.consumable = true;
+  magicFxApply(it);
   return it;
+}
+// How a built-in magic item works (data/magicfx.js): its automation, the spells it casts and its charges. Fills in only
+// what the item doesn't have yet, so a player's own settings always win. Returns true if anything changed.
+const MFX_V = 1;
+function magicFxApply(it) {
+  if (!it || !it.magic || N(it.mfx) >= MFX_V) return false;
+  const nm = String((it.magic && it.magic.name) || it.name || ''), F = DND.magicFx || {}, o = F[nm] || F[nm.replace(/\s*\(.*\)$/, '')];
+  it.mfx = MFX_V; if (!o) return false; let ch = false;
+  if (o.hb && (!it.hb || it.hbKnown === 2) && !hbKnownList().some(([re]) => re.test(it.name || ''))) { it.hb = JSON.parse(JSON.stringify(o.hb)); it.hbKnown = 2; ch = true; }
+  if ((o.spells || []).length && !(it.spells || []).length) { it.spells = o.spells.slice(); if (o.spellOnce) it.spellOnce = true; if (o.spellAtWill) it.spellAtWill = true; ch = true; }
+  ['spellCharges', 'spellLv'].forEach(k => { if (o[k] && !it[k]) { it[k] = Object.assign({}, o[k]); ch = true; } });
+  if (o.spellDC != null && it.spellDC == null) { it.spellDC = o.spellDC; ch = true; } if (o.spellHit != null && it.spellHit == null) { it.spellHit = o.spellHit; ch = true; }
+  if (o.charges) { if (!(it.charges && N(it.charges.max))) { it.charges = { max: o.charges[0], used: 0, reset: o.charges[1] }; ch = true; } else if (!it.charges.reset) { it.charges.reset = o.charges[1]; ch = true; } }
+  if (o.carried && it.carried == null) { it.carried = true; ch = true; }
+  if (o.mods) { it.mods = Object.assign({}, o.mods, it.mods || {}); ch = true; }
+  return ch;
 }
 const AMMO_RE = /arrow|bolt|bullet|needle|ammunition|rounds?\b|shot/i;
 function addInventoryItem(it, silent) {
@@ -17774,7 +18209,7 @@ function openCatalog(keep) {
   const W = () => DND.weapons.map((w, n) => [w[0], `<div class="crrow" data-q="${esc((w[0] + ' ' + w[1] + ' ' + w[2] + ' ' + w[5] + ' weapon').toLowerCase())}"><div><b>${esc(w[0])}</b>${kind('Weapon')} ${cost(w[3])}<div class="hint">${esc(w[1])} ${esc(w[2])} · ${esc(w[4])} ${esc(w[5])}${w[7] && w[7].length ? ' · ' + esc(w[7].join(', ')) : ''}${w[8] ? ' · ' + esc(w[8]) + ' ft' : ''}${profWeapon(w) ? '' : ' · <b>not proficient</b>'}</div></div><button class="btn sm gold" data-act="catadd" data-t="w" data-n="${n}">Add</button></div>`]).concat(DND.weapons.map((w, n) => [w[0] + ' (silvered)', `<div class="crrow" data-q="${esc(('silvered ' + w[0] + ' ' + w[1] + ' ' + w[2] + ' ' + w[5] + ' weapon silver').toLowerCase())}"><div><b>Silvered ${esc(w[0].toLowerCase())}</b>${kind('Weapon')} ${cost(silverCost(w[3], 1))}<div class="hint">${esc(w[1])} ${esc(w[2])} · ${esc(w[4])} ${esc(w[5])} · silvered: gets past resistance to nonmagical attacks that aren’t silvered${profWeapon(w) ? '' : ' · <b>not proficient</b>'}</div></div><button class="btn sm gold" data-act="catadd" data-t="ws" data-n="${n}">Add</button></div>`]));
   const A = () => DND.armor.map((a, n) => [a[0], `<div class="crrow" data-q="${esc((a[0] + ' ' + a[1] + ' armor').toLowerCase())}"><div><b>${esc(a[0])}</b>${kind(a[1] === 'shield' ? 'Shield' : 'Armor')} ${cost(a[2])}<div class="hint">${esc(a[1])} · AC ${a[1] === 'shield' ? '+2' : a[3] + (a[4] === 0 ? '' : a[4] ? ' + DEX (max ' + a[4] + ')' : ' + DEX')}${a[5] ? ' · STR ' + a[5] : ''}${a[6] ? ' · stealth disadvantage' : ''}</div></div><button class="btn sm gold" data-act="catadd" data-t="a" data-n="${n}">Add</button></div>`]);
   const G = () => DND.gear.map((g, n) => [g[0], `<div class="crrow" data-q="${esc((g[0] + ' ' + g[1] + ' gear').toLowerCase())}"><div><b>${esc(g[0])}</b>${kind('Gear')} ${cost(g[2])}<div class="hint">${esc(g[1])}${g[4] ? ' · ' + esc(g[4]) : ''}</div></div><button class="btn sm gold" data-act="catadd" data-t="g" data-n="${n}">Add</button></div>`]).concat(DND.gear.map((g, n) => [g, n]).filter(([g]) => g[1] === 'ammo').map(([g, n]) => ['Silvered ' + g[0].toLowerCase(), `<div class="crrow" data-q="${esc(('silvered ' + g[0] + ' ammo gear silver').toLowerCase())}"><div><b>Silvered ${esc(g[0].toLowerCase())}</b>${kind('Gear')} ${cost('100 gp/10')}<div class="hint">ammo · 10 pieces · silvered: gets past resistance to nonmagical attacks that aren’t silvered</div></div><button class="btn sm gold" data-act="catadd" data-t="gs" data-n="${n}">Add</button></div>`]));
-  const M = () => DND.magic.map((m, n) => [m[0], `<div class="crrow" data-q="${esc((m[0] + ' ' + m[2] + ' ' + m[3] + ' ' + m[1] + ' magic').toLowerCase())}"><div><b>${esc(m[0])}</b>${kind('Magic')} <span class="tag rar r-${esc(String(m[3]).replace(/\s+/g, ''))}">${esc(m[3])}</span>${m[4] ? ' <span class="tag">attune</span>' : ''} <span class="hint">${esc(m[1])}</span><div class="hint">${esc(m[5])}</div></div><button class="btn sm gold" data-act="catadd" data-t="m" data-n="${n}">Add</button></div>`]);
+  const M = () => DND.magic.map((m, n) => [m[0], `<div class="crrow" data-q="${esc((m[0] + ' ' + m[2] + ' ' + m[3] + ' ' + m[1] + ' magic').toLowerCase())}"><div><b>${esc(m[0])}</b><button class="notetip" type="button" data-tipkind="full" data-full="${esc('item:' + m[0])}" aria-label="What ${esc(m[0])} does">ⓘ</button>${kind('Magic')} <span class="tag rar r-${esc(String(m[3]).replace(/\s+/g, ''))}">${esc(m[3])}</span>${m[4] ? ' <span class="tag">attune</span>' : ''} <span class="hint">${esc(m[1])}</span><div class="hint">${esc(m[5])}</div></div><button class="btn sm gold" data-act="catadd" data-t="m" data-n="${n}">Add</button></div>`]);
   // Homebrew: this character's saved homebrew items, then the ones everyone else in the party has saved.
   const hbRow = (c, from, t, n, del) => [c.name, `<div class="crrow" data-q="${esc((c.name + ' custom homebrew ' + (from || '') + ' ' + (c.summary || '') + ' ' + (c.notes || '')).toLowerCase())}"><div><b>${esc(c.name)}</b>${kind('Homebrew')} ${cost(c.cost)}<div class="hint">${from ? `<span class="hbfrom">${esc(from)}’s</span> · ` : ''}${esc(customItemInfo(c))}</div></div><span class="crbtns">${del ? `<button class="btn sm" data-act="catcdel" data-n="${n}" title="Remove from your homebrew items" aria-label="Remove ${esc(c.name)} from your homebrew items">✕</button>` : ''}<button class="btn sm gold" data-act="catadd" data-t="${t}" data-n="${n}">Add</button></span></div>`];
   const C = () => { const own = (S.customItems || []), seen = new Set(own.map(c => c.name.toLowerCase())), out = own.map((c, n) => hbRow(c, '', 'c', n, true));
@@ -18414,7 +18849,7 @@ function openSettings(tab) {
   const TABS = [['char', 'Character &amp; sheet'], ['rules', 'Rules'], ['dice', 'Dice'], ['theme', 'Theme'], ['data', 'Backup &amp; files']].filter(([k]) => !(window.SHEET_PAGES && k === 'data'));  // on the website the cloud is the backup
   if (window.SHEET_PAGES && SETTAB === 'data') SETTAB = 'char';
   const pane = (k, h) => `<section class="stpane${SETTAB === k ? ' on' : ''}" data-pane="${k}" role="tabpanel">${h}</section>`;
-  openModal(`<div class="sethead"><h3>Settings</h3><button class="btn sm" data-act="close">Done</button></div>
+  openModal(`<div class="sethead"><h3>${window.PG_AS ? esc(String(S.name || '').trim() || 'Character') + '’s Settings' : 'Settings'}</h3><button class="btn sm" data-act="close">Done</button></div>
     <div class="stabs" role="tablist">${TABS.map(([k, t]) => `<button class="stab${SETTAB === k ? ' on' : ''}" data-act="settab" data-k="${k}" role="tab" aria-selected="${SETTAB === k}">${t}</button>`).join('')}<span class="stab-ink"></span></div>
     <div class="setx">
     ${pane('char', `
@@ -18878,6 +19313,60 @@ function fitSettingsHeight(fresh) {
 }
 addEventListener('resize', () => { if (typeof settingsOpen === 'function' && settingsOpen()) fitSettingsHeight(true); });
 function settingsOpen() { return $('#modal').classList.contains('open') && !!$('.setx'); }
+
+// ---------- Settings, as an admin sees them (the admin page → a user → Edit settings) ----------
+// What this device shows in Settings: kept on the player's account by the site, so an admin sees exactly this device's view.
+// (The character's own settings travel with the character; these are what only this device has.)
+function devSnap() { if (!S || !S.created) return null; const loc = {}; LOCAL_SETTINGS.forEach(k => { if (S.settings && S.settings[k] !== undefined) loc[k] = S.settings[k]; });
+  return { name: S.name || '', w: innerWidth, h: innerHeight, mobile: isMobile(), realphone: document.documentElement.classList.contains('realphone'), mode: document.documentElement.getAttribute('data-theme') || 'dark',
+    tablift: tabLift(), local: loc, open: settingsOpen(), tab: SETTAB, r20: { ok: !!R20.ok, ver: R20.ver || '', dupes: !!R20.dupes, caps: (R20.caps || []).slice(0, 20), list: JSON.parse(JSON.stringify((R20.list || []).slice(0, 40))) } }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetDevSnap = devSnap;
+// A change an admin made to this player's settings: put in quietly — no message, nothing in the undo history or the
+// activity log — and shown straight away, in Settings too if it's open.
+// Puts an admin's settings change into this sheet's data ({ set: {path: value}, del: [path] }); says what needs redoing.
+function sheetSetPaths(d) { const set = (d && d.set) || {}, del = Array.isArray(d && d.del) ? d.del : [], bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
+  let auto = false, srcs = false; const put = (p, v, rm) => { const a = String(p).split('.'); if (a.some(bad) || ['savedAt', 'id', 'created'].includes(a[0])) return;
+    let o = S; for (let i = 0; i < a.length - 1; i++) { if (!o[a[i]] || typeof o[a[i]] !== 'object') o[a[i]] = {}; o = o[a[i]]; }
+    if (rm) delete o[a[a.length - 1]]; else o[a[a.length - 1]] = v; if (a[0] === 'sources') srcs = true; else if (!['settings', 'theme', 'layout', 'spellFilter'].includes(a[0])) auto = true; };
+  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true)); return { auto, srcs }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
+  const set = d.set || {}, ls = d.ls || {}, { auto, srcs } = sheetSetPaths(d);
+  if (ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(Math.max(0, Math.min(160, N(ls['dnd-tablift']))))); } catch (e) {} applyTabLift(); }
+  if (auto) try { rebuildAuto(); } catch (e) {} if (srcs) try { applySources(S.sources); } catch (e) {}
+  LAST = snapAll(); save(); // (nothing new for the undo history: it's taken as how things already were)
+  applyTheme(); render(); if (settingsOpen()) reopenSettings();
+  if ('settings.diceMode' in set) setTimeout(relayStatus, 50); if (set['settings.sheetToR20']) setTimeout(() => { r20Hello(); setTimeout(renderR20Box, 500); }, 50); };
+// The admin's side: this page is that player's character in a frame, made up like their device, showing only Settings.
+// Everything changed here is handed to the admin page (PG_AS.send), which passes it on to their device.
+if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
+  const look = sn => { sn = sn || {}; if (!AS.simple) { LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile; } // (shown as a window on the admin page: this screen's layout)
+    S.settings = Object.assign({}, S.settings); LOCAL_SETTINGS.forEach(k => { if (sn.local && sn.local[k] !== undefined) S.settings[k] = sn.local[k]; else delete S.settings[k]; });
+    try { if (sn.tablift != null) localStorage.setItem('dnd-tablift', String(sn.tablift)); } catch (e) {}
+    if (sn.mode && !(S.settings.colorMode === 'dark' || S.settings.colorMode === 'light')) document.documentElement.setAttribute('data-theme', sn.mode);
+    const r = sn.r20 || {}; R20.ok = !!r.ok; R20.ver = r.ver || ''; R20.dupes = !!r.dupes; R20.caps = r.caps || []; R20.list = r.list || []; R20._asked = true;
+    applyLayout(); document.documentElement.classList.toggle('realphone', !!sn.realphone); };
+  // (no extension talk from here: what it says is what their device last heard)
+  r20Hello = () => {}; r20Refresh = () => renderR20Box();
+  const cur = () => { const o = {}; for (const k in S) if (k !== 'savedAt' && k !== 'settings' && k !== 'theme') o[k] = JSON.stringify(S[k]);
+    ['settings', 'theme'].forEach(k => { const v = S[k] || {}; Object.keys(v).forEach(x => { o[k + '.' + x] = JSON.stringify(v[x]); }); }); o['~tablift'] = String(tabLift()); return o; };
+  const rebase = () => { base = cur(); };
+  const show = fresh => { if (settingsOpen()) reopenSettings(); else openSettings(SETTAB); if (fresh) { const x = $('.setx'); if (x) x.scrollTop = 0; } };
+  window.pgAsSnap = sn => { AS.snap = sn; const was = SETTAB; look(sn); if (sn && sn.open && sn.tab && sn.tab !== was) SETTAB = sn.tab; applyTheme(); render(); rebase(); show(); };
+  window.pgAsAfter = () => { rebase(); show(); };
+  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab;
+  // (setting up a character before its first opening: the changes already waiting for it are shown as made)
+  if ((AS.pending || []).length) { let au = false, sr = false; AS.pending.forEach(d => { const r = sheetSetPaths(d); au = au || r.auto; sr = sr || r.srcs; if (d.ls && d.ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(d.ls['dnd-tablift'])); } catch (e) {} } });
+    if (au) try { rebuildAuto(); } catch (e) {} if (sr) try { applySources(S.sources); } catch (e) {} try { applyTabLift(); } catch (e) {} }
+  applyTheme(); render(); rebase(); show(true);
+  setInterval(() => { if (!base) return; const now = cur(), set = {}, del = []; let n = 0;
+    Object.keys(now).forEach(k => { if (now[k] !== base[k]) { if (k !== '~tablift') { set[k] = now[k] === undefined ? null : JSON.parse(now[k]); n++; } } });
+    Object.keys(base).forEach(k => { if (!(k in now)) { del.push(k); n++; } });
+    const ls = now['~tablift'] !== base['~tablift'] ? { 'dnd-tablift': now['~tablift'] } : null; if (!n && !ls) return;
+    base = now; try { AS.send(Object.assign({ set, del }, ls ? { ls } : {})); } catch (e) {} }, 400);
+  // it always shows Settings: "Done" closes the view on the admin page; anything else that closes the window brings it back
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.sethead [data-act="close"]'); if (b) { e.stopPropagation(); e.preventDefault(); try { AS.close(); } catch (x) {} } }, true);
+  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; if (AS.simple) { try { AS.close(); } catch (x) {} } else show(); } }, 150);
+}, 0);
 function setTabInk(anim) { const on = $('.stabs .stab.on'), ink = $('.stabs .stab-ink'); if (!on || !ink) return; ink.style.transition = anim ? '' : 'none'; ink.style.width = on.offsetWidth + 'px'; ink.style.transform = `translateX(${on.offsetLeft}px)`; if (anim) { const bar = on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); } const mb = $('#modal-body'); if (mb && mb.scrollLeft) mb.scrollLeft = 0; }
 // Phones: the tabs' pages sit side by side and you swipe between them; the gold line under the tabs follows your finger.
 // Tapping a tab slides over to its page.
@@ -19053,6 +19542,7 @@ function showTip(btn) {
     const parts = [`${esc(atkDmgText(it))}${ty ? ' ' + esc(ty) : ''}`].concat(ex.map(x => '+ ' + esc(x)), rid.map(x => '+ ' + esc(x)));
     dmgLine = `<div class="tipline"><span>To hit</span> ${fmt(atkHit(it))}</div><div class="tipline"><span>Damage</span> ${parts.join(' ')}</div>`; } catch (e) {} }
   const bits = [dmgLine, atk && String(it.notes || '').trim() ? `<div class="tipprops">${esc(it.notes)}</div>` : '', wit && String(wit.notes || '').trim() ? `<div>${esc(wit.notes)}</div>` : '', wit && fullOfItem(wit) && !String(wit.notes || '').includes(fullOfItem(wit).slice(0, 60)) ? `<div class="tipdesc">${fullHTML(fullOfItem(wit))}</div>` : wit && wit.summary && wit.summary !== wit.notes ? `<div class="hint">${esc(wit.summary)}</div>` : '', hb.length ? `<div class="tiphb">⚙ ${esc(hb.join(' · '))}</div>` : ''].filter(Boolean);
+  if (!bits.length && wit && wit.magic) bits.push(`<div class="hint">${esc(String((wit.magic && wit.magic.rarity) || 'A') === 'A' ? 'A magic item' : (wit.magic.rarity[0].toUpperCase() + wit.magic.rarity.slice(1)) + ' magic item')}. There’s no description saved for it yet: open it with ✎ and add one in its notes.</div>`);
   if (!bits.length) return hideTip();
   let t = $('#tipbox'); if (!t) { t = document.createElement('div'); t.id = 'tipbox'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
   t.innerHTML = `${wit && wit.img ? `<img class="tipimg" src="${esc(safeImg(wit.img))}" alt="">` : ''}<b>${esc(it.name)}</b>${wit && wit.attune ? `<span class="hint"> · ${wit.attuned ? 'attuned' : 'not attuned'}</span>` : ''}${bits.join('')}`; t.classList.add('on');
@@ -19232,7 +19722,9 @@ function fitToolbar() {
   if (!tight()) return;
   // Still too tight with icons only: the window is too narrow for the computer layout, so it switches to the phone layout
   // (unless the computer layout was picked by hand, or this is the phone preview)
-  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone()) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
+  // (only in a window that really is narrow: the bar stops growing at the page's full width, so in a big window a crowded
+  //  bar, e.g. a long name or a computer's wider fonts, would otherwise turn a computer into the phone layout for good)
+  if (!LAYOUT_NOW && !window.PG_IN_PHONE && !onPhone() && window.innerWidth < 1180) { MOBILE_AT = Math.max(MOBILE_AT || 0, window.innerWidth + 1); applyLayout(); if (isMobile()) { queueMicrotask(() => render()); return; } }
   tb.classList.add('tb-compact');
   if (tight()) tb.classList.add('tb-wrap');  // very narrow windows: icons may take two rows inside the toolbar's own box
 }
@@ -23803,6 +24295,7 @@ function hbbRiderTrigs() {
   S.features.forEach((f, i) => { if (i !== HBB.idx && !(f.hb && f.hb.on)) add(f.dname || f.name, 'feature'); });
   S.spells.forEach(sp => add(sp.name, 'spell'));
   S.attacks.forEach(a => add(a.name, 'attack'));
+  if (HBB && HBB.kind === 'item') out.splice(1, 0, ['self', 'Whenever I hit with this item (a weapon)']);
   const cur = hbbV('hb.on'); if (cur && !out.some(o => o[0] === cur)) out.push([cur, String(cur).replace(/^name:/, '')]);
   return out;
 }
@@ -23968,6 +24461,8 @@ const ItemParse = (() => {
 // ---------- Spellcasting ability for a specific spell ----------
 function spellCI(sp) {
   if (sp && sp.stored && sp.item && sp.cls !== 'artificer') { const it = spItem(sp), c = it && it.spellCast && it.spellCast[sp.name]; if (c && (c.dc != null || c.atk != null)) { const b = spellCI(Object.assign({}, sp, { stored: false })); return Object.assign({}, b, c.dc != null ? { dc: N(c.dc) } : {}, c.atk != null ? { atk: N(c.atk) } : {}); } }
+  // (a magic item that casts at its own save DC or attack bonus: Wand of Fireballs is DC 15 whoever holds it)
+  if (sp && sp.item && !sp.stored) { const it = spItem(sp); if (it && (it.spellDC != null || it.spellHit != null)) { const b = spellCI(Object.assign({}, sp, { item: null })); return Object.assign({}, b, it.spellDC != null ? { dc: N(it.spellDC) } : {}, it.spellHit != null ? { atk: N(it.spellHit) } : {}); } }
   if (sp && sp.ab && (!CL[sp.cls] || !casterFor(sp.cls))) { const m = mod(sp.ab), b = itemSum('spell'); return { ab: sp.ab, mod: m, dc: 8 + PB() + m + b, atk: PB() + m + b + itemSum('spellAtk'), name: '' }; }
   return castInfo(sp && sp.cls);
 }
@@ -25607,7 +26102,7 @@ async function cloudText(d, partOf) {
   return str;
 }
 // Typing in a field or working in a popup: wait, then catch up (a re-render would steal focus or the popup's place).
-function busyEditing() { const a = document.activeElement; return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
+function busyEditing() { const a = document.activeElement; if (window.PG_AS) return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|color|range)$/.test(a.type)); /* (an admin's view of someone's Settings: always open, so only typing holds a change back) */ return $('#modal').classList.contains('open') || $('#wizard').classList.contains('open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest('#page-nothing')); }
 function adoptRemote(d, force) {
   let next; try { next = JSON.parse(d.sheet); } catch (e) { return; }
   if (!next || !next.created || !S.created) return;
@@ -25629,6 +26124,7 @@ function adoptRemote(d, force) {
   applySources(S.sources); applyTheme(); render();
   scrollTo(sx, sy);
   setSyncState('Live · synced ' + clock());
+  if (window.PG_AS && window.pgAsAfter) window.pgAsAfter();
 }
 setInterval(() => { if (!cloudPending || busyEditing()) return; if (CLOUD_BASE ? N(cloudPending.savedAt) > CLOUD_BASE_AT : N(cloudPending.savedAt) > N(S.savedAt)) adoptRemote(cloudPending); else cloudPending = null; }, 400);
 function cloudListen(ref, onFirst) {
