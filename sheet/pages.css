@@ -4315,3 +4315,30 @@ body:has(.tq-win) .hub-modal, body:has(.tq-win) #hub-toast { z-index: 2600; }
 .asv-dev iframe { width: 100%; height: 100%; border: 0; display: block; }
 @media (max-width: 640px) { .asv-bar { padding: 8px 12px; gap: 8px; } .asv-st { order: 3; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .asv { animation: none; } .asv.out { transition: none; } }
+
+/* Tickets: pick several and change their status together */
+.tq-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 40px; margin: 0 0 10px; padding: 4px 12px; border: 1px solid var(--adm-line); border-radius: 10px; background: var(--adm-panel); }
+.tq-bulk.on { border-color: rgba(201,150,43,.55); background: rgba(201,150,43,.08); }
+.tq-all { display: inline-flex; align-items: center; gap: 9px; font: 700 .86rem system-ui, sans-serif; color: var(--adm-ink); cursor: pointer; white-space: nowrap; }
+.tq-bulk input[type=checkbox], .tq-t td.tq-sel input { width: 17px; height: 17px; margin: 0; accent-color: #c9962b; cursor: pointer; }
+.tq-bk-l { margin-left: 6px; font: 600 .8rem system-ui, sans-serif; color: var(--adm-dim); }
+.tq-bk-b { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.tq-bk-b .adm-btn { padding: 5px 11px; font-size: .8rem; }
+.tq-bk-x { margin-left: auto; border: 0; background: none; color: var(--adm-dim); font: 600 .82rem system-ui, sans-serif; cursor: pointer; padding: 6px 4px; }
+.tq-bk-x:hover { color: var(--adm-ink); }
+.tq-t th.tq-sel, .tq-t td.tq-sel { width: 1%; padding-right: 0 !important; }
+.tq-t td.tq-sel { cursor: default; }
+.tq-row.sel td { background: rgba(201,150,43,.11); }
+@media (max-width: 884px) {
+  body.adminbody .tq-t td.tq-sel { position: absolute; top: 10px; right: 10px; padding: 6px !important; }
+  body.adminbody .tq-t td.tq-sel input { width: 20px; height: 20px; }
+  body.adminbody .tq-t td.tq-k { padding: 0 40px 6px 0; font-size: .95rem; }
+  body.adminbody .tq-row.sel { border-color: rgba(201,150,43,.6) !important; background: rgba(201,150,43,.08) !important; }
+  body.adminbody .tq-t td.tq-k::before { display: none !important; }
+  .tq-bulk { padding: 6px 12px 10px; }
+  .tq-bk-x { order: 1; margin-left: auto; }
+  .tq-bk-l { order: 2; flex-basis: 100%; margin: 2px 0 -2px; }
+  .tq-bk-b { order: 3; }
+}
+/* a ticket: a quiet line between the conversation and the Details side */
+@media (min-width: 901px) { .tq-cols { gap: 12px; } .tq-right { border-left: 1px solid var(--adm-line); padding-left: 24px; } }

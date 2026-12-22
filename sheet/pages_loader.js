@@ -4073,7 +4073,7 @@ function hub(fs, auth, G, ctx) {
     // status (To do → In progress → Possibly fixed → Done, or Won't do), a history of every change, and a thread you and
     // its sender both write in. The list filters and searches; clicking one opens its page. ---
     const bugsAdm = fs.collection('bugs'), bugSeqA = fs.collection('config').doc('bugseq'); let BROWS = null, BLIVE = null, BCHECKED = Number(ME && ME.bugsCheckedAt) || 0; // (new = sent or answered since you last looked)
-    const BF = { st: 'open', ty: '', q: '' }; let BTID = '', BEVOFF = null, BEVS = [], BNUMFAIL = null, BNUMMING = false, BDRAFT = {}, BPICS = [], BPBUSY = 0;
+    const BF = { st: 'open', ty: '', q: '' }; const BSEL = new Set(); let BBULK = false; let BTID = '', BEVOFF = null, BEVS = [], BNUMFAIL = null, BNUMMING = false, BDRAFT = {}, BPICS = [], BPBUSY = 0;
     const tNew = b => (Number(b.rAt || b.at) || 0) > Math.max(Number(b.aSeen) || 0, BCHECKED);
     const tUpd = b => Math.max(Number(b.upd) || 0, Number(b.rAt) || 0, Number(b.at) || 0);
     const tyChipA = b => `<span class="pgt-ty" data-ty="${PGT.ty(b)}">${PGT.ICON[PGT.ty(b)]}${PGT.TY[PGT.ty(b)]}</span>`, stChipA = (s, txt) => `<span class="pgt-st" data-st="${s}">${txt || PGT.ST[s]}</span>`;
@@ -4140,21 +4140,35 @@ function hub(fs, auth, G, ctx) {
       const q = BF.q.trim().toLowerCase(), rows = BROWS.filter(b => { const s = PGT.st(b); if (BF.st === 'open' ? PGT.closed(b) : BF.st !== 'all' && s !== BF.st) return false; if (BF.ty && PGT.ty(b) !== BF.ty) return false;
         return !q || [PGT.key(b), b.sum, b.desc, b.byName, b.by].some(v => String(v || '').toLowerCase().includes(q)); }).sort((a, b) => tUpd(b) - tUpd(a));
       const cnt = B().querySelector('#bg-q-n'); if (cnt) cnt.textContent = rows.length + (rows.length === 1 ? ' ticket' : ' tickets');
-      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
-          return `<tr class="tq-row${tNew(b) ? ' new' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
+      const vis = new Set(rows.map(b => b.id)); [...BSEL].forEach(id => vis.has(id) || BSEL.delete(id)); const nSel = BSEL.size, allOn = rows.length && nSel === rows.length;
+      const bar = rows.length ? `<div class="tq-bulk${nSel ? ' on' : ''}"><label class="tq-all"><input type="checkbox" id="tq-all"${allOn ? ' checked' : ''}${BBULK ? ' disabled' : ''}><span>${BBULK ? 'Changing…' : nSel ? `${nSel} selected` : 'Select all'}</span></label>${nSel && !BBULK ? `<span class="tq-bk-l">Set status</span><span class="tq-bk-b">${['todo', 'progress', 'maybe', 'done', 'wont'].map(k => `<button type="button" class="adm-btn" data-bst="${k}">${PGT.ST[k]}</button>`).join('')}</span><button type="button" class="tq-bk-x" id="tq-none">Clear</button>` : ''}</div>` : '';
+      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + bar + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th class="tq-sel" aria-label="Select"></th><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+          return `<tr class="tq-row${tNew(b) ? ' new' : ''}${BSEL.has(b.id) ? ' sel' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-sel"><input type="checkbox" aria-label="Select ${esc(PGT.key(b) || 'ticket')}"${BSEL.has(b.id) ? ' checked' : ''}${BBULK ? ' disabled' : ''}></td><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
           <td class="bg-txt">${tNew(b) ? `<span class="adm-tag bg-new">${(Number(b.rAt) || 0) > (Number(b.at) || 0) ? 'New reply' : 'New'}</span> ` : ''}<b>${esc(b.sum)}</b>${chk ? `<div class="bg-check ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say it works now' : 'They say it’s still broken'}</div>` : ''}</td>
           <td><span class="adm-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small class="adm-mail">${esc(b.by)}</small></span></span></td><td>${stChipA(s)}</td><td>${when(tUpd(b))}</td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="adm-empty">${BROWS.length ? 'No tickets match.' : 'No tickets yet.'}</p>`);
-      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
+      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (e.target.closest('.tq-sel')) { if (BBULK) return; const id = tr.dataset.tid; BSEL.has(id) ? BSEL.delete(id) : BSEL.add(id); paintBugs(); return; } if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.tq-sel')) go(); }; });
+      const ca = l.querySelector('#tq-all'); if (ca) ca.indeterminate = !!nSel && !allOn; if (ca) ca.onchange = () => { if (ca.checked) rows.forEach(b => BSEL.add(b.id)); else BSEL.clear(); paintBugs(); };
+      const cn = l.querySelector('#tq-none'); if (cn) cn.onclick = () => { BSEL.clear(); paintBugs(); };
+      l.querySelectorAll('[data-bst]').forEach(bt => bt.onclick = () => bulkStatus(bt.dataset.bst)); }
+    // Several tickets to one status at once: each changes exactly as it would on its own page (its reporter gets the
+    // same note, its history the same entry). Won't do asks for one reason, used for all of them.
+    async function bulkStatus(to) { const L = BROWS.filter(b => BSEL.has(b.id) && PGT.st(b) !== to); if (!L.length) { BSEL.clear(); paintBugs(); toast(`They’re already ${PGT.ST[to]}.`); return; }
+      let why = ''; if (to === 'wont') { why = await askReason({ sum: L.length === 1 ? L[0].sum : `${L.length} tickets`, byName: L.length === 1 ? (L[0].byName || L[0].by) : 'Each reporter' }); if (why === null) return; }
+      BBULK = true; paintBugs(); let ok = 0, bad = null;
+      for (const b of L) { try { await tkStatus(b, to, { why, quiet: true }); ok++; } catch (y) { bad = y; } }
+      BBULK = false; BSEL.clear(); paintBugs();
+      toast(bad ? `Changed ${ok} of ${L.length}. The rest failed: ` + ((bad.code === 'permission-denied' ? 'the new database rules need publishing' : bad.message) || bad) : `${ok} ticket${ok === 1 ? '' : 's'} now ${PGT.ST[to]}. ${ok === 1 ? 'The reporter gets' : 'Each reporter gets'} a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
     // ---- one ticket's page ----
     const FLOW = { todo: [['progress', 'Start progress', 'primary'], ['maybe', 'Possibly fixed'], ['done', 'Done'], ['wont', 'Won’t do']], progress: [['maybe', 'Possibly fixed', 'primary'], ['done', 'Done'], ['todo', 'Back to To do'], ['wont', 'Won’t do']],
       maybe: [['done', 'Done', 'primary'], ['progress', 'Back to In progress'], ['wont', 'Won’t do']], done: [['todo', 'Reopen']], wont: [['todo', 'Reopen']] };
     const tkName = () => String(myName() || EMAIL).slice(0, 60);
-    async function tkStatus(b, to) { const from = PGT.st(b); let why = '';
-      if (to === 'wont') { why = await askReason(b); if (why === null) return; }
+    async function tkStatus(b, to, o = {}) { const from = PGT.st(b); let why = o.why || '';
+      if (to === 'wont' && o.why == null) { why = await askReason(b); if (why === null) return; }
       const t = Date.now(), up = { status: to, upd: t, aSeen: t, seen: false, note: { k: 'status', to } };
       if (to === 'maybe') Object.assign(up, { maybeAt: t, maybeBy: EMAIL, check: FV.delete(), checkAt: FV.delete() }); if (to === 'done') Object.assign(up, { fixedAt: t, fixedBy: EMAIL }); if (to === 'wont') Object.assign(up, { declinedAt: t, declinedBy: EMAIL, reason: why });
       if (to === 'todo') Object.assign(up, { reason: FV.delete() });
+      if (o.quiet) { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {}); return; }
       try { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {});
         toast(`${PGT.key(b) || 'Ticket'} is now ${PGT.ST[to]}. ${b.byName || b.by || 'They'} will get a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
       catch (y) { toast('Couldn’t do that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); } }
