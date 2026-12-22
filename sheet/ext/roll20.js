@@ -29,6 +29,17 @@
   }
   let chain = Promise.resolve();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Chrome slows a background tab's timers to one tick a second or less, and the Roll20 tab is usually in the
+  // background while you're on your sheet. So instead of timers, the chat is watched: the extension reacts the moment
+  // Roll20 adds or updates a message (a timer is only the fallback).
+  function watchChat(fn) { const ob = new MutationObserver(fn); try { ob.observe(log(), { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'title', 'original-title', 'data-original-title'] }); } catch (e) {} return ob; }
+  // Post a line and wait until Roll20 shows it, so the next line lands after it (at most a moment if it never shows)
+  function postShown(text, ms) {
+    const n0 = messages().length; post(text);
+    return new Promise((res) => { if (messages().length > n0) return res(); let done = false;
+      const fin = () => { if (done) return; done = true; ob.disconnect(); clearTimeout(t); res(); };
+      const ob = watchChat(() => { if (messages().length > n0) fin(); }), t = setTimeout(fin, ms || 400); });
+  }
   function post(text) {
     const box = chatBox(); if (!box) return false;
     box.value = text; box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -56,27 +67,30 @@
       if (lines) {
         const last = lines[lines.length - 1];
         key = last.replace(/\[\[.*$/, '').replace(/\*/g, '').replace(/:\s*$/, '').trim();
-        for (let k = 0; k < lines.length; k++) { post(lines[k]); if (k < lines.length - 1) await wait(160); }
+        for (let k = 0; k < lines.length; k++) { if (k < lines.length - 1) await postShown(lines[k]); else post(lines[k]); }
       } else {
         const name = String(req.label || 'Roll').replace(/[{}\[\]]/g, '');
         const expr = String(req.expr || '').replace(/[^\dd+\-khl ]/gi, '');
         key = name.slice(0, 40);
         post(`&{template:default} {{name=${name}}} {{Roll=[[${expr}]]}}`);
       }
-      const started = Date.now();
-      const tick = setInterval(() => {
+      const started = Date.now(); let ended = false;
+      const end = (v) => { if (ended) return; ended = true; ob.disconnect(); clearInterval(tick); resolve(v); };
+      const check = () => {
+        if (ended) return;
         const list = messages();
         for (let i = list.length - 1; i >= Math.max(0, before - 1) && i >= 0; i--) {
           const el = list[i]; if (el.__dnd20seen) continue;
-          if (i >= before && (/\berror\b/.test(el.className) || /SyntaxError|error with your formula|could not parse/i.test(el.textContent)) && !el.__dnd20err) { el.__dnd20err = true; clearInterval(tick); return resolve({ error: 'Roll20 rejected the roll: ' + el.textContent.trim().slice(0, 140) }); }
+          if (i >= before && (/\berror\b/.test(el.className) || /SyntaxError|error with your formula|could not parse/i.test(el.textContent)) && !el.__dnd20err) { el.__dnd20err = true; return end({ error: 'Roll20 rejected the roll: ' + el.textContent.trim().slice(0, 140) }); }
           if (key && !el.textContent.includes(key)) continue;
           // only our own message counts: another player could post a line with the same label
           const by = el.querySelector('.by'); if (by && me && by.textContent.replace(/:\s*$/, '').trim().toLowerCase() !== me) continue;
           const r = readResult(el); if (!r) continue;
-          el.__dnd20seen = true; clearInterval(tick); return resolve(r);
+          el.__dnd20seen = true; return end(r);
         }
-        if (Date.now() - started > 20000) { clearInterval(tick); resolve({ error: 'Roll20 posted nothing back within 20 seconds.' }); }
-      }, 150);
+        if (Date.now() - started > 20000) end({ error: 'Roll20 posted nothing back within 20 seconds.' });
+      };
+      const ob = watchChat(check), tick = setInterval(check, 250); check();
     }));
     chain = job.catch(() => {});
     return job;
@@ -94,6 +108,6 @@
     if (msg.type === 'tokens') { tokens().then(send); return true; }
     if (msg.type === 'info') { send({ campaign: campaign(), player: speakingAs() }); return; }
     if (msg.type === 'roll') { roll(msg).then(send); return true; }
-    if (msg.type === 'post') { chain = chain.then(async () => { speakAs(msg.who); const ls = cleanLines(msg.lines); for (let k = 0; k < ls.length; k++) { post(ls[k]); await wait(160); } }).then(() => send({ ok: true }), (e) => send({ error: String(e) })); return true; }
+    if (msg.type === 'post') { chain = chain.then(async () => { speakAs(msg.who); const ls = cleanLines(msg.lines); for (let k = 0; k < ls.length; k++) await postShown(ls[k]); }).then(() => send({ ok: true }), (e) => send({ error: String(e) })); return true; }
   });
 })();
