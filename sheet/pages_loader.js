@@ -19,8 +19,8 @@
   const st = { getItem: k => Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, clear: () => { Object.keys(mem).forEach(k => delete mem[k]); },
     key: i => Object.keys(mem)[i] == null ? null : Object.keys(mem)[i], get length() { return Object.keys(mem).length; } };
   try { Object.defineProperty(window, 'localStorage', { configurable: true, get: () => st }); } catch (e) {}
-  if (snap.mobile) window.PG_FORCE_MOBILE = true; window.PG_IN_PHONE = true; // (their layout, not this computer's)
-  document.documentElement.classList.add('pg-asview'); if (snap.mode) document.documentElement.setAttribute('data-theme', snap.mode); })();
+  if (snap.mobile && !AS.simple) window.PG_FORCE_MOBILE = true; window.PG_IN_PHONE = true; // (their layout, not this computer's)
+  document.documentElement.classList.add('pg-asview'); if (AS.simple) document.documentElement.classList.add('pg-asview-s'); if (snap.mode) document.documentElement.setAttribute('data-theme', snap.mode); })();
 // Opened from the icon on someone's home screen: the icon's address carries ?app=home (manifest start_url). It's
 // remembered for this visit (the address is tidied straight away) so the Users list can tell, even where the phone
 // opens the icon in a browser tab rather than as its own app.
@@ -72,6 +72,13 @@ try { const q = new URLSearchParams(location.search); if (q.get('app') === 'home
     const look = () => { if (last !== w && Date.now() - w.t > 700) return; const nb = refind(b, at), ns = nb && ringFor(nb); if (ns && sig(ns) !== before) { play(ns, kind); return true; } };
     let n = 0; const tick = () => { if (look() || ++n > 40) return; setTimeout(tick, n < 6 ? 60 : 250); }; requestAnimationFrame(() => setTimeout(tick, 0)); };
   addEventListener('pointerdown', start, true); addEventListener('click', start, true);
+  // A sheet's own HP, however it changed — a box asking how much, Uncanny Dodge, a rest, the DM, another device: its ring
+  // answers too (a press already answered just above isn't played twice: see RECENT).
+  let HPW = null; setInterval(() => { if (window.PG_AS || !window.sheetState) return; let st = null; try { st = window.sheetState(); } catch (e) {} const h = st && st.created && st.hp; if (!h) { HPW = null; return; }
+    const v = { id: st.id, cur: Number(h.cur) || 0, temp: Number(h.temp) || 0, max: (Number(h.base) || 0) + (Number(h.adj) || 0) }, o = HPW; HPW = v;
+    if (!o || o.id !== v.id || o.max !== v.max) return; // (a level up or a new maximum isn't a hit or a heal)
+    const kind = v.cur + v.temp < o.cur + o.temp ? 'dmg' : v.cur > o.cur ? 'heal' : v.temp > o.temp ? 'temp' : ''; if (!kind) return;
+    const b = document.querySelector('button.hpi[data-act="dmg"]'), sv = b && b.offsetParent ? ringFor(b) : null; if (sv) setTimeout(() => play(sv, kind), 30); }, 150);
   const st = document.createElement('style'); st.id = 'pg-hpfx-css'; st.textContent = `
 .pg-hpfx { position: fixed; z-index: 2147483000; pointer-events: none; }
 .pg-hpfx svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
@@ -2270,7 +2277,11 @@ function wireDie(root) {
     const take = () => { if (cmdOn || !window.sheetRemoteApply) return; cmdOn = true;
       dref.collection('cmds').orderBy('at').onSnapshot(qs => { qs.docChanges().forEach(ch => { if (ch.type !== 'added') return; const d = ch.doc.data();
         try { window.sheetRemoteApply(d); } catch (e) {} ch.doc.ref.delete().catch(() => {}); }); setTimeout(() => put(true), 300); }, () => {}); };
-    const tick = () => { put(false); take(); }; setTimeout(tick, 1500); setInterval(tick, 2000);
+    // settings an admin set up before this character was ever opened: whichever device opens it first takes them
+    let firstOn = false; const takeFirst = () => { if (firstOn || !window.sheetRemoteApply) return; firstOn = true;
+      fs.collection('users').doc(EMAIL).collection('devs').doc('first_' + C).collection('cmds').orderBy('at').get().then(qs => { if (qs.empty) return;
+        qs.docs.forEach(x => { try { window.sheetRemoteApply(x.data()); } catch (e) {} x.ref.delete().catch(() => {}); }); setTimeout(() => put(true), 300); }).catch(() => {}); };
+    const tick = () => { put(false); take(); takeFirst(); }; setTimeout(tick, 1500); setInterval(tick, 2000);
     addEventListener('pagehide', () => { dref.update({ open: false, at: Date.now() }).catch(() => {}); });
     addEventListener('pageshow', e => { if (e.persisted) put(true); }); }
   // Adding this page to a phone's home screen: the icon is the character's portrait (the party page uses the dice icon).
@@ -3255,6 +3266,7 @@ function hub(fs, auth, G, ctx) {
       unblock: ami('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
       dm: ami('<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>'),
       codm: ami('<circle cx="8.5" cy="10" r="3.2"/><path d="M2 21v-.6A4.6 4.6 0 0 1 6.6 15.8h3.8A4.6 4.6 0 0 1 15 20.4v.6"/><path d="M13.5 11l1.2-7 3.3 3.2L21.3 4l1.2 7z"/>'),
+      editset: ami('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
       chatclear: ami('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>') };
     const kebab = items => `<div class="adm-mwrap"><button class="adm-kebab" aria-label="More actions">⋯</button><div class="adm-mlist">${items.map(([k, t, id, cls, href]) => `<button data-mi="${k}" data-id="${esc(id)}"${href ? ` data-href="${esc(href)}"` : ''}${cls ? ` class="${cls}"` : ''}>${AMI[k] || ami('')}${t}</button>`).join('')}</div></div>`;
 
@@ -3533,7 +3545,7 @@ function hub(fs, auth, G, ctx) {
       const extCell = u => (u.ext ? `<span class="adm-tag ext-on${u.extInst === 'development' || u.extInst === 'two copies' ? ' ext-dev' : ''}" title="Roll20 companion extension seen ${esc(ago(u.extAt || 0))}${u.extInst === 'development' ? ' — a developer copy (loaded by hand)' : u.extInst === 'normal' ? ' — from the store' : u.extInst === 'two copies' ? ' — the store version, plus an old hand-loaded copy that still answers (rolls can post twice)' : ''}">Installed${/^[\d.]+$/.test(u.ext) ? ' · v' + esc(u.ext) : ''}${u.extInst === 'development' ? ' · dev' : u.extInst === 'two copies' ? ' · + old copy' : ''}</span>` : '<span class="adm-dim">—</span>') + (u.extNag ? ' <span class="adm-tag ext-nag" title="Asked to switch to the store version">Prompt on</span>' : '');
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t us-t"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Last active</th><th>Extension</th><th>Home screen</th><th></th><th></th></tr></thead><tbody>${capR('us', rows).map(u => { const [rl, rc] = u.banned ? ['Blocked', 'r-blk'] : roleOf(u.id), open = UOPEN.has(u.id);
           return `<tr data-u="${esc(u.id)}"><td><span class="adm-who">${ava(u.name, u.id)}<span class="us-nm"><b>${esc(u.name || '—')}</b><small class="us-em">${esc(u.id)}</small></span></span></td><td class="adm-mail" title="${esc(u.id)}">${esc(u.id)}</td><td><span class="adm-tag ${rc}">${rl}</span></td><td>${when(u.createdAt)}</td><td>${seen(u)}</td><td>${extCell(u)}</td><td class="us-app">${appCell(u)}</td>
-            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab([['editset', 'Edit their settings…', u.id], ['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])))}</td></tr>
+            <td><button class="adm-btn sm" data-uc="${esc(u.id)}">Characters ${open ? '▾' : '▸'}</button></td><td class="adm-act">${kebab(userMenu(u))}</td></tr>
             <tr class="adm-subrow" data-sub="${esc(u.id)}"${open ? '' : ' hidden'}><td colspan="9"></td></tr>`; }).join('')}</tbody></table></div>${moreR('us', rows)}`
         : `<p class="adm-empty">${UROWS.length ? 'Nobody matches these filters.' : 'No accounts yet.'}</p>`;
       const fill = async (em, cell, fresh) => { const show = cs => { cell.innerHTML = ctable(cs, false) + `<button class="adm-btn sm" data-newfor="${esc(em)}">＋ New character for ${esc(nameOf(em))}</button>`; wire(cell, () => fill(em, cell, true)); };
@@ -3542,11 +3554,7 @@ function hub(fs, auth, G, ctx) {
       l.querySelectorAll('tr.adm-subrow:not([hidden])').forEach(sub => fill(sub.dataset.sub, sub.firstElementChild));
       l.querySelectorAll('[data-uc]').forEach(b => b.onclick = () => { const em = b.dataset.uc, sub = l.querySelector(`[data-sub="${CSS.escape(em)}"]`); if (!sub) return;
         if (UOPEN.has(em)) { UOPEN.delete(em); sub.hidden = true; b.textContent = 'Characters ▸'; return; } UOPEN.add(em); sub.hidden = false; b.textContent = 'Characters ▾'; fill(em, sub.firstElementChild, true); });
-      l.querySelectorAll('[data-mi]').forEach(b => b.onclick = async () => { const em = b.dataset.id; closeAdmMenus();
-        if (b.dataset.mi === 'mkadmin' || b.dataset.mi === 'unadmin') { const add = b.dataset.mi === 'mkadmin', cfg = fs.collection('config').doc('admins');
-          if (add && !await ask('Make ' + esc(nameOf(em)) + ' an admin?', 'They’ll be able to open and change every character, manage users and see the audit log.', 'Make admin')) return;
-          cfg.set({ emails: add ? FV.arrayUnion(em) : FV.arrayRemove(em) }, { merge: true }).then(() => { ADMINS = add ? [...new Set(ADMINS.concat(em))] : ADMINS.filter(x => x !== em); toast(nameOf(em) + (add ? ' is now an admin.' : ' is no longer an admin.')); pgLog(add ? 'admin_add' : 'admin_remove', { target: em, tName: nameOf(em) }); paintUsers(); }, x => toast('Couldn’t change that: ' + (x.message || x))); return; }
-        if (b.dataset.mi === 'newfor') pgGo(URLS.newChar(G, em, nameOf(em))); else if (b.dataset.mi === 'rename') renameUser(em); else userAction(b.dataset.mi, em); });
+      l.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => userMenuDo(b));
     }
     const tabUsersList = () => paintUsers();
     // --- Managing someone's account: picture, sign out everywhere, block, delete ---
@@ -3581,38 +3589,56 @@ function hub(fs, auth, G, ctx) {
       const byC = {}; ds.forEach(d => { (byC[d.c] = byC[d.c] || []).push(d); }); Object.keys(byC).forEach(id => { if (!cs.some(c => c.id === id)) cs.push({ id, name: byC[id][0].cn }); }); // (one that isn't in this group's list)
       Object.values(byC).forEach(l => l.sort((a, b) => live(b) - live(a) || (Number(b.at) || 0) - (Number(a.at) || 0)));
       cs.sort((a, b) => ((byC[b.id] || []).some(live) - (byC[a.id] || []).some(live)) || (Math.max(0, ...(byC[b.id] || []).map(d => Number(d.at) || 0)) - Math.max(0, ...(byC[a.id] || []).map(d => Number(d.at) || 0))) || (b.updatedAt || 0) - (a.updatedAt || 0));
+      const PEND = {}; await Promise.all(cs.filter(c => !(byC[c.id] || []).length).map(c => usersCol.doc(em).collection('devs').doc('first_' + c.id).collection('cmds').get().then(q => { PEND[c.id] = q.size; }).catch(() => {})));
+      if (!box.isConnected) return;
       box.innerHTML = cs.length ? cs.map(c => { const l = byC[c.id] || [];
         return `<div class="es-c"><div class="es-cn"><b>${esc(c.name || 'Unnamed character')}</b><small>${esc([c.race, c.cls].filter(Boolean).join(' · '))}${c.level ? ' · level ' + esc(c.level) : ''}</small></div>
           <div class="es-ds">${l.length ? l.map(d => `<button class="es-d${live(d) ? ' on' : ''}" data-dv="${esc(d.id)}">${KIND[d.kind] || KIND.computer}<span><b>${esc(devName(d))}</b><small>${live(d) ? '<i></i>Open now · live' : 'Last open ' + esc(ago(Number(d.at) || 0))}</small></span><span class="es-go">Edit</span></button>`).join('')
-            : '<p class="es-none">Not opened since device settings started being kept. They show up here once it’s opened.</p>'}</div></div>`; }).join('')
+            : `<button class="es-d first" data-first="${esc(c.id)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg><span><b>Its first opening</b><small>${PEND[c.id] ? PEND[c.id] + ' change' + (PEND[c.id] === 1 ? '' : 's') + ' waiting · ' : ''}Not opened yet: set what they’ll see the first time</small></span><span class="es-go">Edit</span></button>`}</div></div>`; }).join('')
         : '<p class="adm-empty">No characters.</p>';
+      box.querySelectorAll('[data-first]').forEach(b => b.onclick = async () => { const c = cs.find(x => x.id === b.dataset.first); if (!c) return; b.disabled = true;
+        const ref = usersCol.doc(em).collection('devs').doc('first_' + c.id); let pending = []; try { pending = (await ref.collection('cmds').orderBy('at').get()).docs.map(x => x.data()); } catch (e) {}
+        close(); asView(em, c, { id: 'first_' + c.id, ref, c: c.id, cn: c.name, snap: '{}', dev: 'its first opening', first: true }, pending); });
       box.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => { const d = ds.find(x => x.id === b.dataset.dv), c = cs.find(x => x.id === d.c); close(); asView(em, c || { id: d.c, name: d.cn }, d); }); }
     const devName = d => String((d && d.dev) || 'a device').replace(/^(\w+) on an? /, '$1 on ');
-    function asView(em, c, d) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
-      const W = Math.max(320, Math.min(3840, Number(snap.w) || 1280)), H = Math.max(400, Math.min(2400, Number(snap.h) || 800));
-      const v = document.createElement('div'); v.className = 'asv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', nm + '’s settings');
-      v.innerHTML = `<div class="asv-bar"><div class="asv-t"><b>${esc(cn)}</b><span>${esc(nm)} · ${esc(devName(d))} · ${W}×${H}</span></div><span class="asv-st"></span><button class="asv-x" type="button">Close</button></div>
-        <div class="asv-stage"><div class="asv-fit"><div class="asv-dev" style="width:${W}px;height:${H}px"><iframe title="${esc(nm)}’s settings"></iframe></div></div></div>`;
-      document.body.appendChild(v); const st = v.querySelector('.asv-st'), fr = v.querySelector('iframe'), dev = v.querySelector('.asv-dev'), fit = v.querySelector('.asv-fit'), stage = v.querySelector('.asv-stage');
-      const size = () => { const k = Math.min(1, (stage.clientWidth - 24) / W, (stage.clientHeight - 24) / H); dev.style.transform = k < 1 ? `scale(${k})` : ''; fit.style.width = Math.round(W * k) + 'px'; fit.style.height = Math.round(H * k) + 'px'; };
-      let isLive = false; const paint = () => { isLive = d.open && Date.now() - (Number(d.at) || 0) < 9e4;
-        st.className = 'asv-st' + (isLive ? ' on' : ''); st.innerHTML = isLive ? '<i></i>Live · changes show on their screen now' : 'Closed · as they left it ' + esc(ago(Number(d.at) || 0)) + '. Changes go in the next time they open it there.'; };
-      paint(); size(); addEventListener('resize', size); const tk = setInterval(paint, 15000);
+    // Their settings for one character on one device, as a Settings window over this page (the window is that device's
+    // sheet in a see-through frame, so every option, value and phone-only setting is theirs). Changes go to the device:
+    // straight away if it's open there, otherwise the next time it opens. Closing the window closes it.
+    function asView(em, c, d, pending) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
+      const v = document.createElement('div'); v.className = 'asv simple'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', cn + '’s Settings');
+      v.innerHTML = `<div class="asv-wait"><span></span></div><iframe title="${esc(cn)}’s Settings" allowtransparency="true"></iframe>`;
+      document.body.appendChild(v); const fr = v.querySelector('iframe'); fr.style.colorScheme = getComputedStyle(document.documentElement).colorScheme || 'normal';
+      fr.onload = () => setTimeout(() => v.classList.add('ready'), 250);
       // what was changed goes in the activity log (only admins see it), a few seconds after the last change
       let LOG = [], logT = null; const flushLog = () => { clearTimeout(logT); logT = null; if (!LOG.length) return; const k = [...new Set(LOG)]; LOG = [];
         pgLog('user_settings', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') + ': ' + k.slice(0, 20).join(', ') + (k.length > 20 ? ', …' : '') }); };
       const cmds = d.ref.collection('cmds');
-      window.PG_AS = { snap, close: () => shut(),
+      window.PG_AS = { snap, simple: true, pending: pending || [], close: () => shut(),
         send: m => { m = JSON.parse(JSON.stringify(m || {})); /* (made in the frame: copied into this page's own objects, or the database turns it down) */ const o = { at: Date.now(), by: EMAIL }; if (m.set && Object.keys(m.set).length) o.set = m.set; if (m.del && m.del.length) o.del = m.del; if (m.ls) o.ls = m.ls; if (!o.set && !o.del && !o.ls) return;
           cmds.add(o).catch(x => toast('Couldn’t change that: ' + (x && x.code === 'permission-denied' ? 'the new database rules need publishing' : (x && x.message) || x)));
           LOG.push(...Object.keys(o.set || {}), ...(o.del || []), ...Object.keys(o.ls || {}).map(() => 'tab bar position')); clearTimeout(logT); logT = setTimeout(flushLog, 4000); } };
-      const un = d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); paint(); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
+      const un = d.first ? () => {} : d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
         if (sn && n.snap !== JSON.stringify(window.PG_AS.snap)) { window.PG_AS.snap = sn; try { fr.contentWindow.pgAsSnap && fr.contentWindow.pgAsSnap(sn); } catch (e) {} } }, () => {});
       const key = e => { if (e.key === 'Escape') shut(); }; document.addEventListener('keydown', key);
-      function shut() { flushLog(); un(); clearInterval(tk); removeEventListener('resize', size); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
-      v.querySelector('.asv-x').onclick = shut;
+      let gone = false; function shut() { if (gone) return; gone = true; flushLog(); un(); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
+      v.addEventListener('click', e => { if (e.target === v) shut(); });
       fr.src = (PRETTY ? '/c/' + encodeURIComponent(c.id) : LEG + '?c=' + encodeURIComponent(c.id)) + (PRETTY ? '?' : '&') + 'pgas=1';
       pgLog('user_settings_view', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') }); }
+    // a user's ⋯ menu (Users table, and right-clicking someone in the audit log)
+    function userMenu(u) { return [['editset', 'Edit their settings…', u.id], ['msg', 'Send a message…', u.id], ['welcome', 'Show welcome message again', u.id], ['renotice', 'Show the notice again', u.id], ['hidewel', 'Mark the welcome message seen', u.id], ['hidenotice', 'Mark the current notice seen', u.id], ['quiet', QUIET.has(u.id) ? 'Count in notice numbers' : 'Leave out of notice numbers', u.id], ['reload', 'Refresh their page', u.id], u.extNag ? ['extnagoff', 'Stop the extension switch prompt', u.id] : ['extnag', 'Ask them to switch to the store extension', u.id], ...((u.pwaPhone || u.pwaPc) ? [['appclear', 'Clear Home screen', u.id]] : []), ['rename', 'Rename…', u.id], ['pic', 'Change picture…', u.id], ['newfor', 'New character for them', u.id]].concat(IS_OWNER && !ownerEm(u.id) ? [ADMINS.includes(u.id) ? ['unadmin', 'Remove admin', u.id] : ['mkadmin', 'Make admin', u.id]] : [], ownerEm(u.id) || u.id === EMAIL ? [] : [['signout', 'Sign out everywhere', u.id]].concat(u.banned ? [['unblock', 'Unblock', u.id]] : [], [['delacct', 'Delete account…', u.id, 'danger']])); }
+    async function userMenuDo(b) { const em = b.dataset.id; closeAdmMenus();
+        if (b.dataset.mi === 'mkadmin' || b.dataset.mi === 'unadmin') { const add = b.dataset.mi === 'mkadmin', cfg = fs.collection('config').doc('admins');
+          if (add && !await ask('Make ' + esc(nameOf(em)) + ' an admin?', 'They’ll be able to open and change every character, manage users and see the audit log.', 'Make admin')) return;
+          cfg.set({ emails: add ? FV.arrayUnion(em) : FV.arrayRemove(em) }, { merge: true }).then(() => { ADMINS = add ? [...new Set(ADMINS.concat(em))] : ADMINS.filter(x => x !== em); toast(nameOf(em) + (add ? ' is now an admin.' : ' is no longer an admin.')); pgLog(add ? 'admin_add' : 'admin_remove', { target: em, tName: nameOf(em) }); paintUsers(); }, x => toast('Couldn’t change that: ' + (x.message || x))); return; }
+        if (b.dataset.mi === 'newfor') pgGo(URLS.newChar(G, em, nameOf(em))); else if (b.dataset.mi === 'rename') renameUser(em); else userAction(b.dataset.mi, em); }
+    // right-click a person in the audit log: their user menu, right there
+    document.addEventListener('contextmenu', e => { if (!document.body.classList.contains('adminbody') || !e.target.closest) return; const who = e.target.closest('[data-uem]'); if (!who) return;
+      const em = who.dataset.uem; if (!em || !/@/.test(em)) return; e.preventDefault(); e.stopPropagation(); closeAdmMenus();
+      const u = (typeof UROWS !== 'undefined' && UROWS.find(x => x.id === em)) || { id: em }; document.querySelectorAll('.adm-mwrap.uctx').forEach(x => x.remove());
+      const w = document.createElement('div'); w.className = 'adm-mwrap uctx'; w.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden'; w.innerHTML = kebab(userMenu(u)).replace(/^<div class="adm-mwrap">|<\/div>$/g, '');
+      document.body.appendChild(w); (w.querySelector('.adm-mlist') || w).querySelectorAll('[data-mi]').forEach(b => b.onclick = () => userMenuDo(b));
+      const nm = document.createElement('div'); nm.className = 'uctx-h'; nm.textContent = nameOf(em); const l = w.querySelector('.adm-mlist'); if (l) l.prepend(nm);
+      openAdmMenu(w, { x: e.clientX, y: e.clientY }); if (MENU) MENU.at = true; }, true);
     async function userAction(act, em) {
       const u = US[em] || { id: em }, nm = u.name || em, ref = usersCol.doc(em), done = () => { delete PICS[em]; delete PICQ[em]; tabUsersList(); };
       try {
@@ -3785,14 +3811,14 @@ function hub(fs, auth, G, ctx) {
         if (e.act === 'picture' || e.act === 'user_picture') d = 'Now using ' + (PICM[d] || d);
         if (e.act === 'party_dm') d = d.replace(/^DM is now /, 'New DM: ');
         d = d.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, em => NAMES[em] || em); return d[0].toUpperCase() + d.slice(1); };
-      const det = e => `<dl class="au-dl"><dt>Date</dt><dd>${esc(new Date(e.at).toLocaleString())}</dd><dt>Actor</dt><dd>${esc(actorName(e) || '—')} <span class="adm-dim">${esc(e.by)}</span></dd>
-          <dt>Activity</dt><dd>${esc(ACTS[e.act] || e.act)} <span class="au-cat">${esc(grpOf(e.act))}</span></dd>${e.target ? `<dt>${CHAR_ACTS.has(e.act) ? 'Character' : 'Target'}</dt><dd>${CHAR_ACTS.has(e.act) && e.act !== 'delete' && e.act !== 'remove' ? `<a href="${esc(URLS.byId(e.target))}">${esc(e.tName || e.target)}</a>` : esc(e.tName || e.target)}</dd>` : ''}
+      const det = e => `<dl class="au-dl"><dt>Date</dt><dd>${esc(new Date(e.at).toLocaleString())}</dd><dt>Actor</dt><dd data-uem="${esc(e.by || '')}">${esc(actorName(e) || '—')} <span class="adm-dim">${esc(e.by)}</span></dd>
+          <dt>Activity</dt><dd>${esc(ACTS[e.act] || e.act)} <span class="au-cat">${esc(grpOf(e.act))}</span></dd>${e.target ? `<dt>${CHAR_ACTS.has(e.act) ? 'Character' : 'Target'}</dt><dd${!CHAR_ACTS.has(e.act) && /@/.test(e.target) ? ` data-uem="${esc(e.target)}"` : ''}>${CHAR_ACTS.has(e.act) && e.act !== 'delete' && e.act !== 'remove' ? `<a href="${esc(URLS.byId(e.target))}">${esc(e.tName || e.target)}</a>` : esc(e.tName || e.target)}</dd>` : ''}
           ${e.detail ? `<dt>Details</dt><dd class="au-dd">${esc(nice(e))}</dd>` : ''}<dt>Event ID</dt><dd class="adm-dim au-id">${esc(e.id)}</dd></dl>`;
       const cnt = B().querySelector('#au-q-n'); if (cnt) cnt.textContent = rows.length + ' of ' + AROWS.length + ' event' + (AROWS.length === 1 ? '' : 's');
       if (!B().querySelector('#au-sels .au-pop')) paintAuSels();
       l.innerHTML = rows.length ? `<div class="adm-tw"><table class="adm-t au-t2"><thead><tr><th>Date</th><th>Actor</th><th>Activity</th><th>Category</th><th></th></tr></thead><tbody>${capR('au', rows).map(e => `<tr class="au-r${AOPEN[e.id] ? ' open' : ''}" data-id="${esc(e.id)}" tabindex="0" aria-expanded="${!!AOPEN[e.id]}">
           <td class="au-c-d"><span title="${esc(new Date(e.at).toLocaleString())}">${esc(ago(e.at))}</span><small>${esc(dt(e.at))}</small></td>
-          <td><span class="adm-who">${ava(actorName(e), e.by)}<b>${esc(actorName(e))}</b></span></td>
+          <td><span class="adm-who" data-uem="${esc(e.by || "")}">${ava(actorName(e), e.by)}<b>${esc(actorName(e))}</b></span></td>
           <td class="au-c-w"><div class="au-what">${what(e)}</div>${e.detail ? `<div class="au-sub">${esc(nice(e))}</div>` : ''}</td>
           <td><span class="adm-tag au-cat">${esc(grpOf(e.act))}</span></td>
           <td class="au-c-x"><button class="adm-btn sm" tabindex="-1">Details ${AOPEN[e.id] ? '▾' : '▸'}</button></td></tr>
@@ -4066,7 +4092,7 @@ function hub(fs, auth, G, ctx) {
     // status (To do → In progress → Possibly fixed → Done, or Won't do), a history of every change, and a thread you and
     // its sender both write in. The list filters and searches; clicking one opens its page. ---
     const bugsAdm = fs.collection('bugs'), bugSeqA = fs.collection('config').doc('bugseq'); let BROWS = null, BLIVE = null, BCHECKED = Number(ME && ME.bugsCheckedAt) || 0; // (new = sent or answered since you last looked)
-    const BF = { st: 'open', ty: '', q: '' }; let BTID = '', BEVOFF = null, BEVS = [], BNUMFAIL = null, BNUMMING = false, BDRAFT = {}, BPICS = [], BPBUSY = 0;
+    const BF = { st: 'open', ty: '', q: '' }; const BSEL = new Set(); let BBULK = false; let BTID = '', BEVOFF = null, BEVS = [], BNUMFAIL = null, BNUMMING = false, BDRAFT = {}, BPICS = [], BPBUSY = 0;
     const tNew = b => (Number(b.rAt || b.at) || 0) > Math.max(Number(b.aSeen) || 0, BCHECKED);
     const tUpd = b => Math.max(Number(b.upd) || 0, Number(b.rAt) || 0, Number(b.at) || 0);
     const tyChipA = b => `<span class="pgt-ty" data-ty="${PGT.ty(b)}">${PGT.ICON[PGT.ty(b)]}${PGT.TY[PGT.ty(b)]}</span>`, stChipA = (s, txt) => `<span class="pgt-st" data-st="${s}">${txt || PGT.ST[s]}</span>`;
@@ -4133,21 +4159,35 @@ function hub(fs, auth, G, ctx) {
       const q = BF.q.trim().toLowerCase(), rows = BROWS.filter(b => { const s = PGT.st(b); if (BF.st === 'open' ? PGT.closed(b) : BF.st !== 'all' && s !== BF.st) return false; if (BF.ty && PGT.ty(b) !== BF.ty) return false;
         return !q || [PGT.key(b), b.sum, b.desc, b.byName, b.by].some(v => String(v || '').toLowerCase().includes(q)); }).sort((a, b) => tUpd(b) - tUpd(a));
       const cnt = B().querySelector('#bg-q-n'); if (cnt) cnt.textContent = rows.length + (rows.length === 1 ? ' ticket' : ' tickets');
-      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
-          return `<tr class="tq-row${tNew(b) ? ' new' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
+      const vis = new Set(rows.map(b => b.id)); [...BSEL].forEach(id => vis.has(id) || BSEL.delete(id)); const nSel = BSEL.size, allOn = rows.length && nSel === rows.length;
+      const bar = rows.length ? `<div class="tq-bulk${nSel ? ' on' : ''}"><label class="tq-all"><input type="checkbox" id="tq-all"${allOn ? ' checked' : ''}${BBULK ? ' disabled' : ''}><span>${BBULK ? 'Changing…' : nSel ? `${nSel} selected` : 'Select all'}</span></label>${nSel && !BBULK ? `<span class="tq-bk-l">Set status</span><span class="tq-bk-b">${['todo', 'progress', 'maybe', 'done', 'wont'].map(k => `<button type="button" class="adm-btn" data-bst="${k}">${PGT.ST[k]}</button>`).join('')}</span><button type="button" class="tq-bk-x" id="tq-none">Clear</button>` : ''}</div>` : '';
+      l.innerHTML = (BNUMFAIL ? rulesMsg() : '') + bar + (rows.length ? `<div class="adm-tw"><table class="adm-t tq-t"><thead><tr><th class="tq-sel" aria-label="Select"></th><th>Ticket</th><th>Type</th><th>Summary</th><th>From</th><th>Status</th><th>Updated</th></tr></thead><tbody>${rows.map(b => { const s = PGT.st(b), chk = s === 'maybe' && b.check && (b.checkAt || 0) >= (b.maybeAt || 0) ? b.check : '';
+          return `<tr class="tq-row${tNew(b) ? ' new' : ''}${BSEL.has(b.id) ? ' sel' : ''}" data-tid="${esc(b.id)}" tabindex="0"><td class="tq-sel"><input type="checkbox" aria-label="Select ${esc(PGT.key(b) || 'ticket')}"${BSEL.has(b.id) ? ' checked' : ''}${BBULK ? ' disabled' : ''}></td><td class="tq-k"><span class="pgt-key">${esc(PGT.key(b) || '—')}</span></td><td>${tyChipA(b)}</td>
           <td class="bg-txt">${tNew(b) ? `<span class="adm-tag bg-new">${(Number(b.rAt) || 0) > (Number(b.at) || 0) ? 'New reply' : 'New'}</span> ` : ''}<b>${esc(b.sum)}</b>${chk ? `<div class="bg-check ${chk === 'works' ? 'ok' : 'bad'}">${chk === 'works' ? 'They say it works now' : 'They say it’s still broken'}</div>` : ''}</td>
           <td><span class="adm-who">${ava(b.byName, b.by)}<span><b>${esc(b.byName || b.by)}</b><small class="adm-mail">${esc(b.by)}</small></span></span></td><td>${stChipA(s)}</td><td>${when(tUpd(b))}</td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="adm-empty">${BROWS.length ? 'No tickets match.' : 'No tickets yet.'}</p>`);
-      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
+      l.querySelectorAll('.tq-row').forEach(tr => { const go = () => { BTID = tr.dataset.tid; paintTicketA(); }; tr.onclick = e => { if (e.target.closest('.tq-sel')) { if (BBULK) return; const id = tr.dataset.tid; BSEL.has(id) ? BSEL.delete(id) : BSEL.add(id); paintBugs(); return; } if (!e.target.closest('a')) go(); }; tr.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('.tq-sel')) go(); }; });
+      const ca = l.querySelector('#tq-all'); if (ca) ca.indeterminate = !!nSel && !allOn; if (ca) ca.onchange = () => { if (ca.checked) rows.forEach(b => BSEL.add(b.id)); else BSEL.clear(); paintBugs(); };
+      const cn = l.querySelector('#tq-none'); if (cn) cn.onclick = () => { BSEL.clear(); paintBugs(); };
+      l.querySelectorAll('[data-bst]').forEach(bt => bt.onclick = () => bulkStatus(bt.dataset.bst)); }
+    // Several tickets to one status at once: each changes exactly as it would on its own page (its reporter gets the
+    // same note, its history the same entry). Won't do asks for one reason, used for all of them.
+    async function bulkStatus(to) { const L = BROWS.filter(b => BSEL.has(b.id) && PGT.st(b) !== to); if (!L.length) { BSEL.clear(); paintBugs(); toast(`They’re already ${PGT.ST[to]}.`); return; }
+      let why = ''; if (to === 'wont') { why = await askReason({ sum: L.length === 1 ? L[0].sum : `${L.length} tickets`, byName: L.length === 1 ? (L[0].byName || L[0].by) : 'Each reporter' }); if (why === null) return; }
+      BBULK = true; paintBugs(); let ok = 0, bad = null;
+      for (const b of L) { try { await tkStatus(b, to, { why, quiet: true }); ok++; } catch (y) { bad = y; } }
+      BBULK = false; BSEL.clear(); paintBugs();
+      toast(bad ? `Changed ${ok} of ${L.length}. The rest failed: ` + ((bad.code === 'permission-denied' ? 'the new database rules need publishing' : bad.message) || bad) : `${ok} ticket${ok === 1 ? '' : 's'} now ${PGT.ST[to]}. ${ok === 1 ? 'The reporter gets' : 'Each reporter gets'} a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
     // ---- one ticket's page ----
     const FLOW = { todo: [['progress', 'Start progress', 'primary'], ['maybe', 'Possibly fixed'], ['done', 'Done'], ['wont', 'Won’t do']], progress: [['maybe', 'Possibly fixed', 'primary'], ['done', 'Done'], ['todo', 'Back to To do'], ['wont', 'Won’t do']],
       maybe: [['done', 'Done', 'primary'], ['progress', 'Back to In progress'], ['wont', 'Won’t do']], done: [['todo', 'Reopen']], wont: [['todo', 'Reopen']] };
     const tkName = () => String(myName() || EMAIL).slice(0, 60);
-    async function tkStatus(b, to) { const from = PGT.st(b); let why = '';
-      if (to === 'wont') { why = await askReason(b); if (why === null) return; }
+    async function tkStatus(b, to, o = {}) { const from = PGT.st(b); let why = o.why || '';
+      if (to === 'wont' && o.why == null) { why = await askReason(b); if (why === null) return; }
       const t = Date.now(), up = { status: to, upd: t, aSeen: t, seen: false, note: { k: 'status', to } };
       if (to === 'maybe') Object.assign(up, { maybeAt: t, maybeBy: EMAIL, check: FV.delete(), checkAt: FV.delete() }); if (to === 'done') Object.assign(up, { fixedAt: t, fixedBy: EMAIL }); if (to === 'wont') Object.assign(up, { declinedAt: t, declinedBy: EMAIL, reason: why });
       if (to === 'todo') Object.assign(up, { reason: FV.delete() });
+      if (o.quiet) { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {}); return; }
       try { await bugsAdm.doc(b.id).update(up); bugsAdm.doc(b.id).collection('events').add({ at: t, by: EMAIL, name: tkName(), admin: true, kind: 'status', from, to, text: why || '' }).catch(() => {});
         toast(`${PGT.key(b) || 'Ticket'} is now ${PGT.ST[to]}. ${b.byName || b.by || 'They'} will get a note${to === 'maybe' ? ' asking whether it works now' : ''}.`); }
       catch (y) { toast('Couldn’t do that: ' + ((y && (y.code === 'permission-denied' ? 'the new database rules need publishing' : y.message)) || y)); } }

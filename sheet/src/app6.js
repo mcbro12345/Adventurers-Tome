@@ -50,7 +50,7 @@ function openSettings(tab) {
   const TABS = [['char', 'Character &amp; sheet'], ['rules', 'Rules'], ['dice', 'Dice'], ['theme', 'Theme'], ['data', 'Backup &amp; files']].filter(([k]) => !(window.SHEET_PAGES && k === 'data'));  // on the website the cloud is the backup
   if (window.SHEET_PAGES && SETTAB === 'data') SETTAB = 'char';
   const pane = (k, h) => `<section class="stpane${SETTAB === k ? ' on' : ''}" data-pane="${k}" role="tabpanel">${h}</section>`;
-  openModal(`<div class="sethead"><h3>Settings</h3><button class="btn sm" data-act="close">Done</button></div>
+  openModal(`<div class="sethead"><h3>${window.PG_AS ? esc(String(S.name || '').trim() || 'Character') + '’s Settings' : 'Settings'}</h3><button class="btn sm" data-act="close">Done</button></div>
     <div class="stabs" role="tablist">${TABS.map(([k, t]) => `<button class="stab${SETTAB === k ? ' on' : ''}" data-act="settab" data-k="${k}" role="tab" aria-selected="${SETTAB === k}">${t}</button>`).join('')}<span class="stab-ink"></span></div>
     <div class="setx">
     ${pane('char', `
@@ -524,12 +524,14 @@ function devSnap() { if (!S || !S.created) return null; const loc = {}; LOCAL_SE
 if (window.SHEET_PAGES && !window.PG_AS) window.sheetDevSnap = devSnap;
 // A change an admin made to this player's settings: put in quietly — no message, nothing in the undo history or the
 // activity log — and shown straight away, in Settings too if it's open.
-if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
-  const set = d.set || {}, del = Array.isArray(d.del) ? d.del : [], ls = d.ls || {}, bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
+// Puts an admin's settings change into this sheet's data ({ set: {path: value}, del: [path] }); says what needs redoing.
+function sheetSetPaths(d) { const set = (d && d.set) || {}, del = Array.isArray(d && d.del) ? d.del : [], bad = x => !x || x === '__proto__' || x === 'constructor' || x === 'prototype';
   let auto = false, srcs = false; const put = (p, v, rm) => { const a = String(p).split('.'); if (a.some(bad) || ['savedAt', 'id', 'created'].includes(a[0])) return;
     let o = S; for (let i = 0; i < a.length - 1; i++) { if (!o[a[i]] || typeof o[a[i]] !== 'object') o[a[i]] = {}; o = o[a[i]]; }
     if (rm) delete o[a[a.length - 1]]; else o[a[a.length - 1]] = v; if (a[0] === 'sources') srcs = true; else if (!['settings', 'theme', 'layout', 'spellFilter'].includes(a[0])) auto = true; };
-  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true));
+  Object.keys(set).forEach(p => put(p, set[p])); del.forEach(p => put(p, null, true)); return { auto, srcs }; }
+if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d || !S || !S.created) return;
+  const set = d.set || {}, ls = d.ls || {}, { auto, srcs } = sheetSetPaths(d);
   if (ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(Math.max(0, Math.min(160, N(ls['dnd-tablift']))))); } catch (e) {} applyTabLift(); }
   if (auto) try { rebuildAuto(); } catch (e) {} if (srcs) try { applySources(S.sources); } catch (e) {}
   LAST = snapAll(); save(); // (nothing new for the undo history: it's taken as how things already were)
@@ -538,7 +540,7 @@ if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d
 // The admin's side: this page is that player's character in a frame, made up like their device, showing only Settings.
 // Everything changed here is handed to the admin page (PG_AS.send), which passes it on to their device.
 if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
-  const look = sn => { sn = sn || {}; LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile;
+  const look = sn => { sn = sn || {}; if (!AS.simple) { LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile; } // (shown as a window on the admin page: this screen's layout)
     S.settings = Object.assign({}, S.settings); LOCAL_SETTINGS.forEach(k => { if (sn.local && sn.local[k] !== undefined) S.settings[k] = sn.local[k]; else delete S.settings[k]; });
     try { if (sn.tablift != null) localStorage.setItem('dnd-tablift', String(sn.tablift)); } catch (e) {}
     if (sn.mode && !(S.settings.colorMode === 'dark' || S.settings.colorMode === 'light')) document.documentElement.setAttribute('data-theme', sn.mode);
@@ -552,7 +554,11 @@ if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
   const show = fresh => { if (settingsOpen()) reopenSettings(); else openSettings(SETTAB); if (fresh) { const x = $('.setx'); if (x) x.scrollTop = 0; } };
   window.pgAsSnap = sn => { AS.snap = sn; const was = SETTAB; look(sn); if (sn && sn.open && sn.tab && sn.tab !== was) SETTAB = sn.tab; applyTheme(); render(); rebase(); show(); };
   window.pgAsAfter = () => { rebase(); show(); };
-  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab; applyTheme(); render(); rebase(); show(true);
+  look(AS.snap); if (AS.snap && AS.snap.tab) SETTAB = AS.snap.tab;
+  // (setting up a character before its first opening: the changes already waiting for it are shown as made)
+  if ((AS.pending || []).length) { let au = false, sr = false; AS.pending.forEach(d => { const r = sheetSetPaths(d); au = au || r.auto; sr = sr || r.srcs; if (d.ls && d.ls['dnd-tablift'] != null) { try { localStorage.setItem('dnd-tablift', String(d.ls['dnd-tablift'])); } catch (e) {} } });
+    if (au) try { rebuildAuto(); } catch (e) {} if (sr) try { applySources(S.sources); } catch (e) {} try { applyTabLift(); } catch (e) {} }
+  applyTheme(); render(); rebase(); show(true);
   setInterval(() => { if (!base) return; const now = cur(), set = {}, del = []; let n = 0;
     Object.keys(now).forEach(k => { if (now[k] !== base[k]) { if (k !== '~tablift') { set[k] = now[k] === undefined ? null : JSON.parse(now[k]); n++; } } });
     Object.keys(base).forEach(k => { if (!(k in now)) { del.push(k); n++; } });
@@ -560,7 +566,7 @@ if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
     base = now; try { AS.send(Object.assign({ set, del }, ls ? { ls } : {})); } catch (e) {} }, 400);
   // it always shows Settings: "Done" closes the view on the admin page; anything else that closes the window brings it back
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.sethead [data-act="close"]'); if (b) { e.stopPropagation(); e.preventDefault(); try { AS.close(); } catch (x) {} } }, true);
-  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; show(); } }, 150);
+  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; if (AS.simple) { try { AS.close(); } catch (x) {} } else show(); } }, 150);
 }, 0);
 function setTabInk(anim) { const on = $('.stabs .stab.on'), ink = $('.stabs .stab-ink'); if (!on || !ink) return; ink.style.transition = anim ? '' : 'none'; ink.style.width = on.offsetWidth + 'px'; ink.style.transform = `translateX(${on.offsetLeft}px)`; if (anim) { const bar = on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); } const mb = $('#modal-body'); if (mb && mb.scrollLeft) mb.scrollLeft = 0; }
 // Phones: the tabs' pages sit side by side and you swipe between them; the gold line under the tabs follows your finger.
@@ -737,6 +743,7 @@ function showTip(btn) {
     const parts = [`${esc(atkDmgText(it))}${ty ? ' ' + esc(ty) : ''}`].concat(ex.map(x => '+ ' + esc(x)), rid.map(x => '+ ' + esc(x)));
     dmgLine = `<div class="tipline"><span>To hit</span> ${fmt(atkHit(it))}</div><div class="tipline"><span>Damage</span> ${parts.join(' ')}</div>`; } catch (e) {} }
   const bits = [dmgLine, atk && String(it.notes || '').trim() ? `<div class="tipprops">${esc(it.notes)}</div>` : '', wit && String(wit.notes || '').trim() ? `<div>${esc(wit.notes)}</div>` : '', wit && fullOfItem(wit) && !String(wit.notes || '').includes(fullOfItem(wit).slice(0, 60)) ? `<div class="tipdesc">${fullHTML(fullOfItem(wit))}</div>` : wit && wit.summary && wit.summary !== wit.notes ? `<div class="hint">${esc(wit.summary)}</div>` : '', hb.length ? `<div class="tiphb">⚙ ${esc(hb.join(' · '))}</div>` : ''].filter(Boolean);
+  if (!bits.length && wit && wit.magic) bits.push(`<div class="hint">${esc(String((wit.magic && wit.magic.rarity) || 'A') === 'A' ? 'A magic item' : (wit.magic.rarity[0].toUpperCase() + wit.magic.rarity.slice(1)) + ' magic item')}. There’s no description saved for it yet: open it with ✎ and add one in its notes.</div>`);
   if (!bits.length) return hideTip();
   let t = $('#tipbox'); if (!t) { t = document.createElement('div'); t.id = 'tipbox'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
   t.innerHTML = `${wit && wit.img ? `<img class="tipimg" src="${esc(safeImg(wit.img))}" alt="">` : ''}<b>${esc(it.name)}</b>${wit && wit.attune ? `<span class="hint"> · ${wit.attuned ? 'attuned' : 'not attuned'}</span>` : ''}${bits.join('')}`; t.classList.add('on');

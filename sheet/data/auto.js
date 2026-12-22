@@ -22,7 +22,7 @@ DND.spellAuto = {
   'Hunger of Hadar': { repeat: '2d6' }, 'Sickening Radiance': { repeat: '4d10' }, 'Incendiary Cloud': { repeat: '10d8' }, 'Insect Plague': { up: '1d10', repeat: '4d10' },
   'Cloudkill': { up: '1d8', repeat: '5d8' }, 'Enervation': { up: '1d8', repeat: '4d8' }, 'Immolation': { repeat: '4d6' }, 'Blade Barrier': { repeat: '6d10' },
   'Sunbeam': { repeat: '6d8' }, 'Storm Sphere': { up: '1d6', repeat: '4d6' }, 'Delayed Blast Fireball': { up: '1d6' }, 'Spiritual Weapon': { spiritual: true },
-  'Toll the Dead': { dmg: '1d8', type: 'necrotic', alt: '1d12 if already damaged' }, 'Booming Blade': { weapon: true, pickWeapon: 'melee', boom: true }, 'Green-Flame Blade': { weapon: true, pickWeapon: 'melee', leap: true },
+  'Toll the Dead': { dmg: '1d8', type: 'necrotic', alt: '1d12 if already damaged', altDie: 12, altAsk: 'The target is missing hit points (d12s instead of d8s)' }, 'Booming Blade': { weapon: true, pickWeapon: 'melee', boom: true }, 'Green-Flame Blade': { weapon: true, pickWeapon: 'melee', leap: true },
   // Healing
   'Cure Wounds': { heal: '1d8+M', healUp: '1d8' }, 'Healing Word': { heal: '1d4+M', healUp: '1d4' }, 'Mass Healing Word': { heal: '1d4+M', healUp: '1d4', each: true },
   'Mass Cure Wounds': { heal: '3d8+M', healUp: '1d8', each: true }, 'Prayer of Healing': { heal: '2d8+M', healUp: '1d8', each: true }, 'Heal': { heal: '70', healUp: '10' },
