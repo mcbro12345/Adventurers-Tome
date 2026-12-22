@@ -11,6 +11,7 @@ function mainClick(e) {
   $$('.menu.open').forEach(m => { if (m !== menu) m.classList.remove('open'); });
   const am = e.target.closest('[data-asimode]'); if (am) return asiModeClick(am);
   const rollEl = e.target.closest('[data-roll]');
+  if (rollEl && rollEl.dataset.roll === 'init' && !rollEl.closest('#page-combat')) return initFromPanel();
   if (rollEl) return doRoll(rollEl.dataset.roll);
   const pip = e.target.closest('[data-pip]');
   if (pip) return doPip(pip);
@@ -417,6 +418,12 @@ document.addEventListener('keydown', e => {
 
 // ---------- Rolling ----------
 let critUntil = 0;
+// Rolling initiative from its panel (not the Combat tab's button) starts combat too: initiative mode, the Combat tab, then the roll.
+function initFromPanel() {
+  if (!S.inCombat) { S.inCombat = true; S.turn = { round: 1, used: {}, moved: 0, attacks: 0 }; pendingLabel = 'Roll initiative'; save(); }
+  const t = $(`#tabs .tab[data-tab="combat"]`); if (UI.tab !== 'combat' && t) t.click(); render();
+  return doRoll('init');
+}
 function doRoll(key) {
   const [k, a] = key.split(':');
   if (k === 'tool') { const t = S.tools[a]; return d20(t.name + (t.exp ? ' (expertise)' : ''), toolBonus(t), 'check', t.ab || toolAb(t.name), [abRow(t.ab || toolAb(t.name)), [t.exp ? 'Expertise (2 × proficiency)' : 'Proficiency', PB() * (t.exp ? 2 : 1)]]); }
