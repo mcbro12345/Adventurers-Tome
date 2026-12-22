@@ -19,8 +19,8 @@
   const st = { getItem: k => Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, clear: () => { Object.keys(mem).forEach(k => delete mem[k]); },
     key: i => Object.keys(mem)[i] == null ? null : Object.keys(mem)[i], get length() { return Object.keys(mem).length; } };
   try { Object.defineProperty(window, 'localStorage', { configurable: true, get: () => st }); } catch (e) {}
-  if (snap.mobile) window.PG_FORCE_MOBILE = true; window.PG_IN_PHONE = true; // (their layout, not this computer's)
-  document.documentElement.classList.add('pg-asview'); if (snap.mode) document.documentElement.setAttribute('data-theme', snap.mode); })();
+  if (snap.mobile && !AS.simple) window.PG_FORCE_MOBILE = true; window.PG_IN_PHONE = true; // (their layout, not this computer's)
+  document.documentElement.classList.add('pg-asview'); if (AS.simple) document.documentElement.classList.add('pg-asview-s'); if (snap.mode) document.documentElement.setAttribute('data-theme', snap.mode); })();
 // Opened from the icon on someone's home screen: the icon's address carries ?app=home (manifest start_url). It's
 // remembered for this visit (the address is tidied straight away) so the Users list can tell, even where the phone
 // opens the icon in a browser tab rather than as its own app.
@@ -3262,6 +3262,7 @@ function hub(fs, auth, G, ctx) {
       unblock: ami('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
       dm: ami('<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>'),
       codm: ami('<circle cx="8.5" cy="10" r="3.2"/><path d="M2 21v-.6A4.6 4.6 0 0 1 6.6 15.8h3.8A4.6 4.6 0 0 1 15 20.4v.6"/><path d="M13.5 11l1.2-7 3.3 3.2L21.3 4l1.2 7z"/>'),
+      editset: ami('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
       chatclear: ami('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>') };
     const kebab = items => `<div class="adm-mwrap"><button class="adm-kebab" aria-label="More actions">⋯</button><div class="adm-mlist">${items.map(([k, t, id, cls, href]) => `<button data-mi="${k}" data-id="${esc(id)}"${href ? ` data-href="${esc(href)}"` : ''}${cls ? ` class="${cls}"` : ''}>${AMI[k] || ami('')}${t}</button>`).join('')}</div></div>`;
 
@@ -3595,29 +3596,27 @@ function hub(fs, auth, G, ctx) {
         : '<p class="adm-empty">No characters.</p>';
       box.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => { const d = ds.find(x => x.id === b.dataset.dv), c = cs.find(x => x.id === d.c); close(); asView(em, c || { id: d.c, name: d.cn }, d); }); }
     const devName = d => String((d && d.dev) || 'a device').replace(/^(\w+) on an? /, '$1 on ');
+    // Their settings for one character on one device, as a Settings window over this page (the window is that device's
+    // sheet in a see-through frame, so every option, value and phone-only setting is theirs). Changes go to the device:
+    // straight away if it's open there, otherwise the next time it opens. Closing the window closes it.
     function asView(em, c, d) { const nm = nameOf(em), cn = c.name || d.cn || 'their character'; let snap = {}; try { snap = JSON.parse(d.snap || '{}') || {}; } catch (e) {}
-      const W = Math.max(320, Math.min(3840, Number(snap.w) || 1280)), H = Math.max(400, Math.min(2400, Number(snap.h) || 800));
-      const v = document.createElement('div'); v.className = 'asv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', nm + '’s settings');
-      v.innerHTML = `<div class="asv-bar"><div class="asv-t"><b>${esc(cn)}</b><span>${esc(nm)} · ${esc(devName(d))} · ${W}×${H}</span></div><span class="asv-st"></span><button class="asv-x" type="button">Close</button></div>
-        <div class="asv-stage"><div class="asv-fit"><div class="asv-dev" style="width:${W}px;height:${H}px"><iframe title="${esc(nm)}’s settings"></iframe></div></div></div>`;
-      document.body.appendChild(v); const st = v.querySelector('.asv-st'), fr = v.querySelector('iframe'), dev = v.querySelector('.asv-dev'), fit = v.querySelector('.asv-fit'), stage = v.querySelector('.asv-stage');
-      const size = () => { const k = Math.min(1, (stage.clientWidth - 24) / W, (stage.clientHeight - 24) / H); dev.style.transform = k < 1 ? `scale(${k})` : ''; fit.style.width = Math.round(W * k) + 'px'; fit.style.height = Math.round(H * k) + 'px'; };
-      let isLive = false; const paint = () => { isLive = d.open && Date.now() - (Number(d.at) || 0) < 9e4;
-        st.className = 'asv-st' + (isLive ? ' on' : ''); st.innerHTML = isLive ? '<i></i>Live · changes show on their screen now' : 'Closed · as they left it ' + esc(ago(Number(d.at) || 0)) + '. Changes go in the next time they open it there.'; };
-      paint(); size(); addEventListener('resize', size); const tk = setInterval(paint, 15000);
+      const v = document.createElement('div'); v.className = 'asv simple'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', cn + '’s Settings');
+      v.innerHTML = `<div class="asv-wait"><span></span></div><iframe title="${esc(cn)}’s Settings" allowtransparency="true"></iframe>`;
+      document.body.appendChild(v); const fr = v.querySelector('iframe'); fr.style.colorScheme = getComputedStyle(document.documentElement).colorScheme || 'normal';
+      fr.onload = () => setTimeout(() => v.classList.add('ready'), 250);
       // what was changed goes in the activity log (only admins see it), a few seconds after the last change
       let LOG = [], logT = null; const flushLog = () => { clearTimeout(logT); logT = null; if (!LOG.length) return; const k = [...new Set(LOG)]; LOG = [];
         pgLog('user_settings', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') + ': ' + k.slice(0, 20).join(', ') + (k.length > 20 ? ', …' : '') }); };
       const cmds = d.ref.collection('cmds');
-      window.PG_AS = { snap, close: () => shut(),
+      window.PG_AS = { snap, simple: true, close: () => shut(),
         send: m => { m = JSON.parse(JSON.stringify(m || {})); /* (made in the frame: copied into this page's own objects, or the database turns it down) */ const o = { at: Date.now(), by: EMAIL }; if (m.set && Object.keys(m.set).length) o.set = m.set; if (m.del && m.del.length) o.del = m.del; if (m.ls) o.ls = m.ls; if (!o.set && !o.del && !o.ls) return;
           cmds.add(o).catch(x => toast('Couldn’t change that: ' + (x && x.code === 'permission-denied' ? 'the new database rules need publishing' : (x && x.message) || x)));
           LOG.push(...Object.keys(o.set || {}), ...(o.del || []), ...Object.keys(o.ls || {}).map(() => 'tab bar position')); clearTimeout(logT); logT = setTimeout(flushLog, 4000); } };
-      const un = d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); paint(); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
+      const un = d.ref.onSnapshot(s => { if (!s.exists) return; const n = s.data(); Object.assign(d, n); let sn = null; try { sn = JSON.parse(n.snap || '{}'); } catch (e) {}
         if (sn && n.snap !== JSON.stringify(window.PG_AS.snap)) { window.PG_AS.snap = sn; try { fr.contentWindow.pgAsSnap && fr.contentWindow.pgAsSnap(sn); } catch (e) {} } }, () => {});
       const key = e => { if (e.key === 'Escape') shut(); }; document.addEventListener('keydown', key);
-      function shut() { flushLog(); un(); clearInterval(tk); removeEventListener('resize', size); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
-      v.querySelector('.asv-x').onclick = shut;
+      let gone = false; function shut() { if (gone) return; gone = true; flushLog(); un(); document.removeEventListener('keydown', key); v.classList.add('out'); setTimeout(() => { v.remove(); if (!document.querySelector('.asv')) delete window.PG_AS; }, 180); }
+      v.addEventListener('click', e => { if (e.target === v) shut(); });
       fr.src = (PRETTY ? '/c/' + encodeURIComponent(c.id) : LEG + '?c=' + encodeURIComponent(c.id)) + (PRETTY ? '?' : '&') + 'pgas=1';
       pgLog('user_settings_view', { target: em, tName: nm, detail: cn + ' on ' + (d.dev || 'a device') }); }
     async function userAction(act, em) {

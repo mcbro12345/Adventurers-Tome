@@ -495,7 +495,7 @@ function attackRoll(i, free, opt) {
   const sa = sneakAuto(a, rm, nat1, isWeapon, opt.offTurn), sr = sa ? rollExpr(crit ? critDice(sa) : sa, { label: 'Sneak Attack (' + sa + ')' }) : null;
   if (sr && !opt.offTurn && S.inCombat) { S.turn.sneak = true; setTimeout(refresh, 0); }
   // Homebrew add-ons that ride on this hit (or on the smite that came with it): "always" ones roll in now, "ask me" ones become buttons.
-  let total = 0; const rev = { kind: 'atk', names: [a.name].concat(xr.filter(x => x.what).map(x => x.what)), melee: a.kind === 'melee', weapon: !!isWeapon, crit, hit: true };
+  let total = 0; const rev = { kind: 'atk', names: [a.name].concat(xr.filter(x => x.what).map(x => x.what)), melee: a.kind === 'melee', weapon: !!isWeapon, crit, hit: true, item: a.item || null };
   const rh = nat1 ? { always: [], acts: [] } : riderHook(rev, () => total);
   total = d.total + xr.reduce((t, x) => t + x.r.total, 0) + rr.reduce((t, x) => t + x.r.total, 0) + (sr ? sr.total : 0) + rh.always.reduce((t, x) => t + x.total, 0);
   // Damage by type (Booming Blade's thunder, Improved Divine Smite's radiant… aren't the weapon's type): resistances care.
@@ -921,6 +921,7 @@ function readyGo(k, trig, other) {
     if (sp && sp.usesOnly) { const mx = evalMax(sp.uses && sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses && sp.uses.used)); opts.push({ k: 'store', L: Math.max(base, N(sp.uses && sp.uses.level) || base), label: 'Stored use', left }); }
     else {
       if (sp && sp.uses) { const mx = evalMax(sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses.used)); if (mx) opts.push({ k: 'free', L: Math.max(base, N(sp.uses.level) || base), label: `Free use (${left}/${mx})`, left }); }
+      const ic = sp ? itemChargeCost(sp) : 0; if (ic) { const it = spItem(sp), left = Math.max(0, N(it.charges.max) - N(it.charges.used)); opts.unshift({ k: 'charge', L: base, label: `${ic} charge${ic === 1 ? '' : 's'} from ${it.name}`, left: left >= ic ? 1 : 0 }); }
       for (let L = base; L <= 9; L++) if (slotMax(L - 1) > 0) opts.push({ k: 'slot', L, label: `${ORD[L - 1]} slot`, left: slotsLeft(L - 1) });
       const p = pact(); if (p && p.level >= base) opts.push({ k: 'pact', L: p.level, label: `Pact slot (${ORD[p.level - 1]})`, left: pactLeft() });
     }
@@ -942,6 +943,7 @@ function readyPay(k, L) {
   if (k === 'slot') S.slotsUsed[L - 1] = N(S.slotsUsed[L - 1]) + 1;
   else if (k === 'pact') S.pactUsed = N(S.pactUsed) + 1;
   else if ((k === 'free' || k === 'store') && sp && sp.uses) { sp.uses.used = N(sp.uses.used) + 1; if (sp.stored) ringSpent(sp); }
+  else if (k === 'charge' && sp) { const it = spItem(sp), c = itemChargeCost(sp); if (it && c) it.charges.used = Math.min(N(it.charges.max), N(it.charges.used) + c); }
   r.paid = { k, L };
   readyCommit(r);
 }
@@ -1203,6 +1205,8 @@ function riderAfter(ev, what, base) {
 }
 
 // ---------- Casting ----------
+// How many of its item's charges a spell costs (0 when it isn't cast from charges)
+const itemChargeCost = sp => { const it = spItem(sp); return it && it.spellCharges && it.charges && N(it.charges.max) > 0 && it.spellCharges[sp.name] != null ? Math.max(1, N(it.spellCharges[sp.name])) : 0; };
 let CASTING = null;
 function castSpell(i, col, force) {
   const sp = S.spells[i]; if (!sp) return;
@@ -1224,6 +1228,9 @@ function castSpell(i, col, force) {
     return openModal(`<h3>Cast ${esc(spLabel(sp))}</h3><p class="hint" style="margin:0 0 8px">${sp.cls === 'artificer' ? 'From your Spell-Storing Item' : 'Stored in ' + esc((spItem(sp) || {}).name || 'an item')} · ${sp.cls === 'artificer' ? left + ' of ' + mx + ' uses left' : 'gone once cast'}</p>${ex}<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="castgo" data-k="free" data-l="${SL}">Cast</button></div>`);
   }
   if (sp.uses) { const mx = evalMax(sp.uses.max) || 0, left = Math.max(0, mx - N(sp.uses.used)); if (mx) opts.push({ k: 'free', L: Math.max(base, N(sp.uses.level) || base), label: `Free use (${left}/${mx})`, left }); }
+  // A magic item that spends its own charges to cast it (Wand of Fireballs, Staff of Fire…)
+  const icost = itemChargeCost(sp);
+  if (icost) { const it = spItem(sp), left = Math.max(0, N(it.charges.max) - N(it.charges.used)); opts.unshift({ k: 'charge', L: Math.max(base, N((it.spellLv || {})[sp.name]) || base), label: `${icost} charge${icost === 1 ? '' : 's'} from ${it.name}`, left: left >= icost ? 1 : 0, sub: `${left} of ${N(it.charges.max)} left` }); }
   if (base > 0) {
     for (let L = base; L <= 9; L++) if (slotMax(L - 1) > 0) opts.push({ k: 'slot', L, label: `${ORD[L - 1]} slot`, left: slotsLeft(L - 1) });
     const p = pact(); if (p && p.level >= base) opts.push({ k: 'pact', L: p.level, label: `Pact slot (${ORD[p.level - 1]})`, left: pactLeft() });
@@ -1237,7 +1244,7 @@ function castSpell(i, col, force) {
   openModal(`<h3>Cast ${esc(spLabel(sp))}</h3>
     <p class="hint" style="margin:0 0 8px">${esc(sp.summary || '')}${sp.duration ? ' · ' + esc(spDurTxt(sp)) : ''}</p>
     ${extras}
-    ${base > 0 ? `<div class="lbl" style="margin-top:8px">Cast using</div><div class="castopts">${opts.map(o => `<button class="castopt" data-act="castgo" data-k="${o.k}" data-l="${o.L}" ${o.left > 0 ? '' : 'disabled'}><b>${esc(o.label)}</b><span>${o.k === 'slot' ? o.left + ' left' : o.k === 'pact' ? o.left + ' left' : ''}${o.L > base && o.k !== 'free' ? ' · upcast' : ''}</span></button>`).join('')}
+    ${base > 0 ? `<div class="lbl" style="margin-top:8px">Cast using</div><div class="castopts">${opts.map(o => `<button class="castopt" data-act="castgo" data-k="${o.k}" data-l="${o.L}" ${o.left > 0 ? '' : 'disabled'}><b>${esc(o.label)}</b><span>${o.k === 'slot' ? o.left + ' left' : o.k === 'pact' ? o.left + ' left' : o.k === 'charge' ? esc(o.sub) : ''}${o.L > base && o.k !== 'free' ? ' · upcast' : ''}</span></button>`).join('')}
       <button class="castopt ghost" data-act="castgo" data-k="none" data-l="${base}"><b>No slot</b><span>scroll, item or DM ruling</span></button></div>`
       : `<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn gold" data-act="castgo" data-k="cantrip" data-l="0">Cast</button></div>`}`);
 }
@@ -1289,6 +1296,7 @@ function executeCast(i, how, L, col, x) {
   if (how === 'slot') S.slotsUsed[L - 1] = N(S.slotsUsed[L - 1]) + 1;
   if (how === 'pact') S.pactUsed = N(S.pactUsed) + 1;
   if (how === 'free') { sp.uses.used = N(sp.uses.used) + 1; if (sp.stored) ringSpent(sp); }
+  if (how === 'charge') { const it = spItem(sp), c = itemChargeCost(sp); if (it && c) it.charges.used = Math.min(N(it.charges.max), N(it.charges.used) + c); pendingLabel += ` (${c} charge${c === 1 ? '' : 's'})`; }
   const tcol = col || null; if (tcol && ST('autoSpend')) S.turn.used[tcol] = true;
   const ci = spellCI(sp), lines = [], out = [];
   const self = x.self !== false;
@@ -1594,7 +1602,24 @@ function makeMagicItem(m, baseItem) {
   if (md.charges) it.charges = { max: md.charges, used: 0 };
   if (md.heal) it.heal = md.heal;
   if (type === 'potion' || type === 'scroll') it.consumable = true;
+  magicFxApply(it);
   return it;
+}
+// How a built-in magic item works (data/magicfx.js): its automation, the spells it casts and its charges. Fills in only
+// what the item doesn't have yet, so a player's own settings always win. Returns true if anything changed.
+const MFX_V = 1;
+function magicFxApply(it) {
+  if (!it || !it.magic || N(it.mfx) >= MFX_V) return false;
+  const nm = String((it.magic && it.magic.name) || it.name || ''), F = DND.magicFx || {}, o = F[nm] || F[nm.replace(/\s*\(.*\)$/, '')];
+  it.mfx = MFX_V; if (!o) return false; let ch = false;
+  if (o.hb && (!it.hb || it.hbKnown === 2) && !hbKnownList().some(([re]) => re.test(it.name || ''))) { it.hb = JSON.parse(JSON.stringify(o.hb)); it.hbKnown = 2; ch = true; }
+  if ((o.spells || []).length && !(it.spells || []).length) { it.spells = o.spells.slice(); if (o.spellOnce) it.spellOnce = true; if (o.spellAtWill) it.spellAtWill = true; ch = true; }
+  ['spellCharges', 'spellLv'].forEach(k => { if (o[k] && !it[k]) { it[k] = Object.assign({}, o[k]); ch = true; } });
+  if (o.spellDC != null && it.spellDC == null) { it.spellDC = o.spellDC; ch = true; } if (o.spellHit != null && it.spellHit == null) { it.spellHit = o.spellHit; ch = true; }
+  if (o.charges) { if (!(it.charges && N(it.charges.max))) { it.charges = { max: o.charges[0], used: 0, reset: o.charges[1] }; ch = true; } else if (!it.charges.reset) { it.charges.reset = o.charges[1]; ch = true; } }
+  if (o.carried && it.carried == null) { it.carried = true; ch = true; }
+  if (o.mods) { it.mods = Object.assign({}, o.mods, it.mods || {}); ch = true; }
+  return ch;
 }
 const AMMO_RE = /arrow|bolt|bullet|needle|ammunition|rounds?\b|shot/i;
 function addInventoryItem(it, silent) {
@@ -1613,7 +1638,7 @@ function openCatalog(keep) {
   const W = () => DND.weapons.map((w, n) => [w[0], `<div class="crrow" data-q="${esc((w[0] + ' ' + w[1] + ' ' + w[2] + ' ' + w[5] + ' weapon').toLowerCase())}"><div><b>${esc(w[0])}</b>${kind('Weapon')} ${cost(w[3])}<div class="hint">${esc(w[1])} ${esc(w[2])} · ${esc(w[4])} ${esc(w[5])}${w[7] && w[7].length ? ' · ' + esc(w[7].join(', ')) : ''}${w[8] ? ' · ' + esc(w[8]) + ' ft' : ''}${profWeapon(w) ? '' : ' · <b>not proficient</b>'}</div></div><button class="btn sm gold" data-act="catadd" data-t="w" data-n="${n}">Add</button></div>`]).concat(DND.weapons.map((w, n) => [w[0] + ' (silvered)', `<div class="crrow" data-q="${esc(('silvered ' + w[0] + ' ' + w[1] + ' ' + w[2] + ' ' + w[5] + ' weapon silver').toLowerCase())}"><div><b>Silvered ${esc(w[0].toLowerCase())}</b>${kind('Weapon')} ${cost(silverCost(w[3], 1))}<div class="hint">${esc(w[1])} ${esc(w[2])} · ${esc(w[4])} ${esc(w[5])} · silvered: gets past resistance to nonmagical attacks that aren’t silvered${profWeapon(w) ? '' : ' · <b>not proficient</b>'}</div></div><button class="btn sm gold" data-act="catadd" data-t="ws" data-n="${n}">Add</button></div>`]));
   const A = () => DND.armor.map((a, n) => [a[0], `<div class="crrow" data-q="${esc((a[0] + ' ' + a[1] + ' armor').toLowerCase())}"><div><b>${esc(a[0])}</b>${kind(a[1] === 'shield' ? 'Shield' : 'Armor')} ${cost(a[2])}<div class="hint">${esc(a[1])} · AC ${a[1] === 'shield' ? '+2' : a[3] + (a[4] === 0 ? '' : a[4] ? ' + DEX (max ' + a[4] + ')' : ' + DEX')}${a[5] ? ' · STR ' + a[5] : ''}${a[6] ? ' · stealth disadvantage' : ''}</div></div><button class="btn sm gold" data-act="catadd" data-t="a" data-n="${n}">Add</button></div>`]);
   const G = () => DND.gear.map((g, n) => [g[0], `<div class="crrow" data-q="${esc((g[0] + ' ' + g[1] + ' gear').toLowerCase())}"><div><b>${esc(g[0])}</b>${kind('Gear')} ${cost(g[2])}<div class="hint">${esc(g[1])}${g[4] ? ' · ' + esc(g[4]) : ''}</div></div><button class="btn sm gold" data-act="catadd" data-t="g" data-n="${n}">Add</button></div>`]).concat(DND.gear.map((g, n) => [g, n]).filter(([g]) => g[1] === 'ammo').map(([g, n]) => ['Silvered ' + g[0].toLowerCase(), `<div class="crrow" data-q="${esc(('silvered ' + g[0] + ' ammo gear silver').toLowerCase())}"><div><b>Silvered ${esc(g[0].toLowerCase())}</b>${kind('Gear')} ${cost('100 gp/10')}<div class="hint">ammo · 10 pieces · silvered: gets past resistance to nonmagical attacks that aren’t silvered</div></div><button class="btn sm gold" data-act="catadd" data-t="gs" data-n="${n}">Add</button></div>`]));
-  const M = () => DND.magic.map((m, n) => [m[0], `<div class="crrow" data-q="${esc((m[0] + ' ' + m[2] + ' ' + m[3] + ' ' + m[1] + ' magic').toLowerCase())}"><div><b>${esc(m[0])}</b>${kind('Magic')} <span class="tag rar r-${esc(String(m[3]).replace(/\s+/g, ''))}">${esc(m[3])}</span>${m[4] ? ' <span class="tag">attune</span>' : ''} <span class="hint">${esc(m[1])}</span><div class="hint">${esc(m[5])}</div></div><button class="btn sm gold" data-act="catadd" data-t="m" data-n="${n}">Add</button></div>`]);
+  const M = () => DND.magic.map((m, n) => [m[0], `<div class="crrow" data-q="${esc((m[0] + ' ' + m[2] + ' ' + m[3] + ' ' + m[1] + ' magic').toLowerCase())}"><div><b>${esc(m[0])}</b><button class="notetip" type="button" data-tipkind="full" data-full="${esc('item:' + m[0])}" aria-label="What ${esc(m[0])} does">ⓘ</button>${kind('Magic')} <span class="tag rar r-${esc(String(m[3]).replace(/\s+/g, ''))}">${esc(m[3])}</span>${m[4] ? ' <span class="tag">attune</span>' : ''} <span class="hint">${esc(m[1])}</span><div class="hint">${esc(m[5])}</div></div><button class="btn sm gold" data-act="catadd" data-t="m" data-n="${n}">Add</button></div>`]);
   // Homebrew: this character's saved homebrew items, then the ones everyone else in the party has saved.
   const hbRow = (c, from, t, n, del) => [c.name, `<div class="crrow" data-q="${esc((c.name + ' custom homebrew ' + (from || '') + ' ' + (c.summary || '') + ' ' + (c.notes || '')).toLowerCase())}"><div><b>${esc(c.name)}</b>${kind('Homebrew')} ${cost(c.cost)}<div class="hint">${from ? `<span class="hbfrom">${esc(from)}’s</span> · ` : ''}${esc(customItemInfo(c))}</div></div><span class="crbtns">${del ? `<button class="btn sm" data-act="catcdel" data-n="${n}" title="Remove from your homebrew items" aria-label="Remove ${esc(c.name)} from your homebrew items">✕</button>` : ''}<button class="btn sm gold" data-act="catadd" data-t="${t}" data-n="${n}">Add</button></span></div>`];
   const C = () => { const own = (S.customItems || []), seen = new Set(own.map(c => c.name.toLowerCase())), out = own.map((c, n) => hbRow(c, '', 'c', n, true));

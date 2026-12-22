@@ -50,7 +50,7 @@ function openSettings(tab) {
   const TABS = [['char', 'Character &amp; sheet'], ['rules', 'Rules'], ['dice', 'Dice'], ['theme', 'Theme'], ['data', 'Backup &amp; files']].filter(([k]) => !(window.SHEET_PAGES && k === 'data'));  // on the website the cloud is the backup
   if (window.SHEET_PAGES && SETTAB === 'data') SETTAB = 'char';
   const pane = (k, h) => `<section class="stpane${SETTAB === k ? ' on' : ''}" data-pane="${k}" role="tabpanel">${h}</section>`;
-  openModal(`<div class="sethead"><h3>Settings</h3><button class="btn sm" data-act="close">Done</button></div>
+  openModal(`<div class="sethead"><h3>${window.PG_AS ? esc(String(S.name || '').trim() || 'Character') + '’s Settings' : 'Settings'}</h3><button class="btn sm" data-act="close">Done</button></div>
     <div class="stabs" role="tablist">${TABS.map(([k, t]) => `<button class="stab${SETTAB === k ? ' on' : ''}" data-act="settab" data-k="${k}" role="tab" aria-selected="${SETTAB === k}">${t}</button>`).join('')}<span class="stab-ink"></span></div>
     <div class="setx">
     ${pane('char', `
@@ -538,7 +538,7 @@ if (window.SHEET_PAGES && !window.PG_AS) window.sheetRemoteApply = d => { if (!d
 // The admin's side: this page is that player's character in a frame, made up like their device, showing only Settings.
 // Everything changed here is handed to the admin page (PG_AS.send), which passes it on to their device.
 if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
-  const look = sn => { sn = sn || {}; LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile;
+  const look = sn => { sn = sn || {}; if (!AS.simple) { LAYOUT_NOW = sn.mobile ? 'mobile' : 'desktop'; window.PG_FORCE_MOBILE = !!sn.mobile; } // (shown as a window on the admin page: this screen's layout)
     S.settings = Object.assign({}, S.settings); LOCAL_SETTINGS.forEach(k => { if (sn.local && sn.local[k] !== undefined) S.settings[k] = sn.local[k]; else delete S.settings[k]; });
     try { if (sn.tablift != null) localStorage.setItem('dnd-tablift', String(sn.tablift)); } catch (e) {}
     if (sn.mode && !(S.settings.colorMode === 'dark' || S.settings.colorMode === 'light')) document.documentElement.setAttribute('data-theme', sn.mode);
@@ -560,7 +560,7 @@ if (window.PG_AS) setTimeout(() => { const AS = window.PG_AS; let base = null;
     base = now; try { AS.send(Object.assign({ set, del }, ls ? { ls } : {})); } catch (e) {} }, 400);
   // it always shows Settings: "Done" closes the view on the admin page; anything else that closes the window brings it back
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.sethead [data-act="close"]'); if (b) { e.stopPropagation(); e.preventDefault(); try { AS.close(); } catch (x) {} } }, true);
-  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; show(); } }, 150);
+  let shut = 0; setInterval(() => { const open = $('#modal').classList.contains('open') || $('#wizard').classList.contains('open'); if (open) { shut = 0; return; } if (!shut) shut = Date.now(); else if (Date.now() - shut > 350) { shut = 0; if (AS.simple) { try { AS.close(); } catch (x) {} } else show(); } }, 150);
 }, 0);
 function setTabInk(anim) { const on = $('.stabs .stab.on'), ink = $('.stabs .stab-ink'); if (!on || !ink) return; ink.style.transition = anim ? '' : 'none'; ink.style.width = on.offsetWidth + 'px'; ink.style.transform = `translateX(${on.offsetLeft}px)`; if (anim) { const bar = on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); } const mb = $('#modal-body'); if (mb && mb.scrollLeft) mb.scrollLeft = 0; }
 // Phones: the tabs' pages sit side by side and you swipe between them; the gold line under the tabs follows your finger.
@@ -737,6 +737,7 @@ function showTip(btn) {
     const parts = [`${esc(atkDmgText(it))}${ty ? ' ' + esc(ty) : ''}`].concat(ex.map(x => '+ ' + esc(x)), rid.map(x => '+ ' + esc(x)));
     dmgLine = `<div class="tipline"><span>To hit</span> ${fmt(atkHit(it))}</div><div class="tipline"><span>Damage</span> ${parts.join(' ')}</div>`; } catch (e) {} }
   const bits = [dmgLine, atk && String(it.notes || '').trim() ? `<div class="tipprops">${esc(it.notes)}</div>` : '', wit && String(wit.notes || '').trim() ? `<div>${esc(wit.notes)}</div>` : '', wit && fullOfItem(wit) && !String(wit.notes || '').includes(fullOfItem(wit).slice(0, 60)) ? `<div class="tipdesc">${fullHTML(fullOfItem(wit))}</div>` : wit && wit.summary && wit.summary !== wit.notes ? `<div class="hint">${esc(wit.summary)}</div>` : '', hb.length ? `<div class="tiphb">⚙ ${esc(hb.join(' · '))}</div>` : ''].filter(Boolean);
+  if (!bits.length && wit && wit.magic) bits.push(`<div class="hint">${esc(String((wit.magic && wit.magic.rarity) || 'A') === 'A' ? 'A magic item' : (wit.magic.rarity[0].toUpperCase() + wit.magic.rarity.slice(1)) + ' magic item')}. There’s no description saved for it yet: open it with ✎ and add one in its notes.</div>`);
   if (!bits.length) return hideTip();
   let t = $('#tipbox'); if (!t) { t = document.createElement('div'); t.id = 'tipbox'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
   t.innerHTML = `${wit && wit.img ? `<img class="tipimg" src="${esc(safeImg(wit.img))}" alt="">` : ''}<b>${esc(it.name)}</b>${wit && wit.attune ? `<span class="hint"> · ${wit.attuned ? 'attuned' : 'not attuned'}</span>` : ''}${bits.join('')}`; t.classList.add('on');

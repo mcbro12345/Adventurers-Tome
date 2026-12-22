@@ -308,6 +308,7 @@ function score(ab, noForm) {
   if (!noForm && S.form && S.form.abil && (['str', 'dex', 'con'].includes(ab) || S.form.allStats)) v = N(S.form.abil[AB.indexOf(ab)]);
   if (!noForm || noForm !== 'raw') fxPassives().forEach(p => { if (p.abil && p.abil[ab]) v = Math.min(p.abilMax || 24, v + p.abil[ab]); });
   itemMods().forEach(m => { if (m.abil && m.abil[ab] && m.abil[ab] > v) v = m.abil[ab]; });
+  if (!noForm || noForm !== 'raw') selfBuffs().forEach(b => { if (b.abilSet && N(b.abilSet[ab]) > v) v = N(b.abilSet[ab]); }); // (Potion of Giant Strength)
   // Temporary changes from the Conditions window (a curse, Ray of Enfeeblement, a potion…): set to a number and/or add.
   const t = (S.abTemp || {})[ab];
   if (t) { if (t.set !== '' && t.set != null) v = N(t.set); v = Math.max(1, Math.min(30, v + N(t.d))); }
@@ -637,7 +638,7 @@ function atkDmgMod(a) {
   if (a.fixedHit != null && a.fixedHit !== '') return 0;
   const ab = attackAb(a);
   const fit = a.item && S.inventory.find(x => x.id === a.item);
-  let v = (ab && !a.noModDmg ? mod(ab) : 0) + N(a.magic) + forgeBonus(fit) + infWeapon(fit, a, 'dmg') + (a.effect ? 0 : buffSum('dmg')) + itemBuffs(a).reduce((t, b) => t + N(b.dmg), 0) + (a.kind === 'melee' && ab === 'str' ? buffSum('meleeDmg') : 0) + (a.kind === 'melee' ? fxSum('meleeDmg') : 0);
+  let v = (ab && !a.noModDmg ? mod(ab) : 0) + N(a.magic) + forgeBonus(fit) + infWeapon(fit, a, 'dmg') + (a.effect ? 0 : buffSum('dmg')) + itemBuffs(a).reduce((t, b) => t + N(b.dmg), 0) + (a.kind === 'melee' && ab === 'str' ? buffSum('meleeDmg') : 0) + (a.kind === 'melee' ? fxSum('meleeDmg') : 0) + (fit && fit.weapon && /^(long|short)bow$/i.test(fit.weapon.base || '') ? fxSum('bowDmg') : 0);
   if (a.kind === 'melee' && fightingStyle('Dueling') && a.oneHanded && !(a.twoHand && atkVers(a))) v += 2;
   return v;
 }

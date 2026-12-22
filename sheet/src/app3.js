@@ -384,6 +384,7 @@ function renderInventory() {
     <div class="cn ${c}" title="${t}"><i class="cdot"></i><span class="cl">${c.toUpperCase()}</span>
       <button data-act="coin" data-c="${c}" data-d="-1" aria-label="Subtract 1 ${t}">−</button>${inp('currency.' + c, { num: 1, cls: 'cin', label: t + ' pieces' })}<button data-act="coin" data-c="${c}" data-d="1" aria-label="Add 1 ${t}">+</button></div>`).join('');
   S.inventory.forEach(hbKnownItem);
+  if (S.inventory.map(magicFxApply).some(Boolean)) setTimeout(() => { rebuildAuto(); save(); render(); }, 0); // (items from before an item learned how it works)
   const eq = S.inventory.map((it, i) => [it, i]).filter(([it]) => it.equipped);
   const pack = S.inventory.map((it, i) => [it, i]).filter(([it]) => !it.equipped && !bagOf(it));
   const bags = S.bags || [];
@@ -399,7 +400,7 @@ function renderInventory() {
     const pms = typeof ptyAct === 'function' && ptyAct() ? ptyMembers() : [];
     const mvP = pms.length ? `<div class="menu mvmenu"><button class="mvto" data-act="menu" aria-haspopup="true" title="Move or give to a party member" aria-label="Move or give ${esc(it.name)}">⇄</button><div class="menu-list">${dests.length && (it.equipped || bags.length) ? `<div class="mlabel">Move to</div>${dests.map(([v, t]) => `<button data-act="moveto" data-i="${i}" data-to="${esc(v)}">${esc(t)}</button>`).join('')}` : ''}<div class="mlabel">Give to</div>${pms.map(m => `<button data-pa="giveto" data-id="${esc(m.id)}" data-i="${i}">${esc(m.name || 'A party member')}</button>`).join('')}</div></div>` : '';
     return `<div class="irow irow2${it.magic ? ' magic' : ''}" data-ii="${i}" data-q="${esc((it.name + ' ' + (it.notes || '') + ' ' + ((it.magic || {}).rarity || '')).toLowerCase())}">
-      <div class="iname-row" title="${esc(it.name)}"><span class="idrag" data-drag="${i}" title="Drag to reorder, or into another container" aria-hidden="true">⠿</span>${ta(`inventory.${i}.name`, { rows: 1, cls: 'iname', label: 'Item name' })}${String(it.notes || '').trim() || it.img ? `<button class="notetip" data-tip="${i}" aria-label="Notes for ${esc(it.name)}" title="">ⓘ</button>` : ''}${it.weapon ? (() => { const ai = S.attacks.findIndex(a => a.item === it.id); return ai >= 0 ? gripBtn(ai) : ''; })() : ''}</div>
+      <div class="iname-row" title="${esc(it.name)}"><span class="idrag" data-drag="${i}" title="Drag to reorder, or into another container" aria-hidden="true">⠿</span>${ta(`inventory.${i}.name`, { rows: 1, cls: 'iname', label: 'Item name' })}${String(it.notes || '').trim() || it.img || it.magic || it.summary || it.hb || fullOfItem(it) ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} is and does" title="">ⓘ</button>` : ''}${it.weapon ? (() => { const ai = S.attacks.findIndex(a => a.item === it.id); return ai >= 0 ? gripBtn(ai) : ''; })() : ''}</div>
       <div class="ictl">${invArrows(i)}<div class="qty"><button data-act="qty" data-i="${i}" data-d="-1" aria-label="One fewer">−</button>${inp(`inventory.${i}.qty`, { num: 1, cls: 'qtyin', label: 'Quantity' })}<button data-act="qty" data-i="${i}" data-d="1" aria-label="One more">+</button></div>
         ${it.equipped ? '' : `<button class="mvbtn eq" data-act="equip" data-i="${i}" title="Equip">Equip</button>`}${pms.length ? (mv.startsWith('<button class="mvbtn"') ? mv : '') + mvP : mv}
         <span class="grow"></span>
@@ -675,6 +676,7 @@ function spellCastable(sp) {
   if (sp.usesOnly) return N(evalMax(sp.uses && sp.uses.max)) - N(sp.uses && sp.uses.used) > 0;
   const L = N(sp.level); if (!L || sp.atWill) return true;
   if (sp.ritual) return true; // a ritual never needs a slot
+  { const c = itemChargeCost(sp), it = c && spItem(sp); if (it) return N(it.charges.max) - N(it.charges.used) >= c; } // (cast from a wand's or staff's charges)
   if (sp.uses && N(sp.uses.max) && N(sp.uses.used) < (evalMax(sp.uses.max) || 0)) return true;
   for (let l = L; l <= 9; l++) if (slotMax(l - 1) > 0 && slotsLeft(l - 1) > 0) return true;
   const pc = pact(); return !!(pc && pc.level >= L && pactLeft() > 0);
@@ -822,7 +824,7 @@ function renderCombat() {
       { const ir = infCombatRows(key); if (ir.length) body += cGroup(key, 'inf', 'Infusions', '⚗', ir.length, ir.join('')); }
       const items = hbItemActs(key);
       if (items.length) body += cGroup(key, 'item', 'Items', '⚙', items.length, items.map(([it, i]) => { const ch = it.charges && N(it.charges.max) > 0 ? it.charges : null, fx = hbFx(it.hb), info = [dcVal(fx.dc) ? `DC ${dcVal(fx.dc)}${fx.save ? ' ' + fx.save : ''}` : '', fx.roll ? 'roll ' + fxRollExpr(fx.roll) : '', fx.dash ? 'Dash' : ''].filter(Boolean).join(' · ');
-        return `<div class="opt"><div class="opt-head"><span class="opt-name">${esc(it.name)}</span>${String(it.notes || '').trim() || it.summary || it.hb ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} does">ⓘ</button>` : ''}${ch ? `<span class="tag">${Math.max(0, N(ch.max) - N(ch.used))}/${N(ch.max)}</span>` : ''}<button class="btn sm gold" data-act="useitem" data-i="${i}" data-col="${key}" ${ch && N(ch.used) >= N(ch.max) ? 'disabled' : ''}>${fx.roll ? 'Use & roll' : 'Use'}</button></div>${info ? `<div class="opt-info">${esc(info)}</div>` : ''}${it.hb.text ? `<div class="opt-text">${esc(fxText(it.hb.text))}</div>` : ''}</div>`; }).join(''));
+        return `<div class="opt"><div class="opt-head"><span class="opt-name">${esc(it.name)}</span>${String(it.notes || '').trim() || it.summary || it.hb || it.magic || fullOfItem(it) ? `<button class="notetip" data-tip="${i}" aria-label="What ${esc(it.name)} does">ⓘ</button>` : ''}${ch ? `<span class="tag">${Math.max(0, N(ch.max) - N(ch.used))}/${N(ch.max)}</span>` : ''}<button class="btn sm gold" data-act="useitem" data-i="${i}" data-col="${key}" ${ch && N(ch.used) >= N(ch.max) ? 'disabled' : ''}>${fx.roll ? 'Use & roll' : 'Use'}</button></div>${info ? `<div class="opt-info">${esc(info)}</div>` : ''}${it.hb.text ? `<div class="opt-text">${esc(fxText(it.hb.text))}</div>` : ''}</div>`; }).join(''));
       // Flasks and beads you can throw (holy water, acid, Bead of Force…): the action column.
       if (key === 'action') { const th = S.inventory.map((it, i) => [it, i]).filter(([it]) => throwOf(it) && !(it.hb && hbUsable(hbFx(it.hb))) && N(it.qty || 1) > 0);
         if (th.length) body += cGroup(key, 'throw', 'Throwables', '🧪', th.length, th.map(([it, i]) => { const t = throwOf(it), ch = t.bead && it.charges && N(it.charges.max) > 0 ? it.charges : null;
@@ -1237,6 +1239,31 @@ document.addEventListener('contextmenu', e => {
   if (t && invCtxTyping !== t && document.activeElement === t) t.blur();
   e.preventDefault(); invCtxOpen(row, e.clientX, e.clientY);
 });
+// Coins: right-click (or press and hold) a coin's + or − to type how many to add or take away. The box is green for
+// adding and red for taking away; Enter applies it, Escape or clicking elsewhere closes it.
+const COIN_NM = { cp: 'copper', sp: 'silver', ep: 'electrum', gp: 'gold', pp: 'platinum' };
+function coinAsk(b) {
+  coinAskShut(); const c = b.dataset.c, add = N(b.dataset.d) > 0, r = b.getBoundingClientRect();
+  const m = document.createElement('div'); m.id = 'coinask'; m.className = 'coinask ' + (add ? 'add' : 'sub');
+  m.innerHTML = `<label><span>${add ? 'Add' : 'Take away'} ${COIN_NM[c] || c}</span><input type="number" min="1" step="1" inputmode="numeric" placeholder="0" aria-label="${add ? 'How many to add' : 'How many to take away'}"></label>`;
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight, mg = 8; let top = r.bottom + 6; if (top + h > innerHeight - mg) top = r.top - h - 6;
+  m.style.left = Math.max(mg, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - mg)) + 'px'; m.style.top = Math.max(mg, top) + 'px';
+  const inp = m.querySelector('input'); inp.focus();
+  inp.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); coinAskShut(); }
+    if (e.key === 'Enter') { e.preventDefault(); const v = Math.floor(Math.abs(N(inp.value))); coinAskShut(); if (!v) return; const was = N(S.currency[c]);
+      S.currency[c] = Math.max(0, was + (add ? v : -v)); pendingLabel = `${add ? 'Add' : 'Take away'} ${v} ${(COIN_NM[c] || c)}`; update();
+      if (!add && v > was) toast(`You only had ${was} ${COIN_NM[c] || c}, so it’s now 0.`); } });
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.getElementById('coinask') === m && document.activeElement !== inp) coinAskShut(); }, 0));
+}
+const coinAskShut = () => { const m = document.getElementById('coinask'); if (m) m.remove(); };
+document.addEventListener('contextmenu', e => { const b = e.target.closest && e.target.closest('.purse button[data-act="coin"]'); if (!b) return; e.preventDefault(); e.stopPropagation(); coinAsk(b); }, true);
+{ let lp = null; // press and hold on a touch screen does the same
+  document.addEventListener('pointerdown', e => { const b = e.pointerType !== 'mouse' && e.target.closest && e.target.closest('.purse button[data-act="coin"]'); if (!b) return; clearTimeout(lp && lp.t); lp = { b, x: e.clientX, y: e.clientY, t: setTimeout(() => { lp.fired = true; coinAsk(b); }, 500) }; }, true);
+  const stop = e => { if (lp && e.type === 'pointermove' && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) < 10) return; if (lp) clearTimeout(lp.t); if (e.type !== 'pointermove' && lp && !lp.fired) lp = null; };
+  ['pointerup', 'pointercancel', 'pointermove'].forEach(t => document.addEventListener(t, stop, true));
+  document.addEventListener('click', e => { if (lp && lp.fired && e.target.closest && e.target.closest('.purse button[data-act="coin"]')) { e.preventDefault(); e.stopPropagation(); lp = null; } }, true); }
+addEventListener('resize', coinAskShut);
 const invCtxShut = () => { const m = document.getElementById('ictx'); if (m) { if (m._row) m._row.classList.remove('ictx-on'); m.remove(); } };
 let invCtxTyping = null;
 document.addEventListener('pointerdown', e => { if (e.button === 2) invCtxTyping = document.activeElement; if (!e.target.closest || !e.target.closest('#ictx')) invCtxShut(); }, true);

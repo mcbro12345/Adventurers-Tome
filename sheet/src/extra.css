@@ -4500,3 +4500,19 @@ html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; displ
   *::-webkit-scrollbar-track:horizontal { margin-inline: 12px; }
   *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }
+
+/* typing an amount of coins to add or take away */
+.coinask { position: fixed; z-index: 9000; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.coinask label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; font-weight: 700; }
+.coinask input { width: 120px; box-sizing: border-box; padding: 6px 8px; border-radius: 7px; font: 700 1rem system-ui, sans-serif; color: var(--ink); outline: none; -moz-appearance: textfield; }
+.coinask input::-webkit-outer-spin-button, .coinask input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.coinask.add span { color: var(--heal-ink, var(--green)); }
+.coinask.add input { border: 2px solid var(--heal, var(--green)); background: var(--heal-soft, rgba(60,160,90,.12)); }
+.coinask.sub span { color: var(--dmg-ink, var(--red)); }
+.coinask.sub input { border: 2px solid var(--dmg, var(--red)); background: var(--dmg-soft, var(--red-soft)); }
+.purse button[data-act="coin"] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* the admin's view of a player's settings: only the Settings window shows, over the admin page */
+html.pg-asview-s, html.pg-asview-s body { background: transparent !important; background-image: none !important; }
+html.pg-asview-s body > *:not(#modal):not(#tipbox) { visibility: hidden !important; }
+html.pg-asview-s body::before, html.pg-asview-s body::after, html.pg-asview-s::before, html.pg-asview-s::after { display: none !important; }

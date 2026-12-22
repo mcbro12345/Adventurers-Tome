@@ -426,6 +426,7 @@ function hbFx(hb) {
   if (has('skillAdv')) p.skillAdv = hbCSV(hb.skillAdv);
   // "Nature +1, Stealth 2": flat bonuses to particular skills
   if (has('skillBonus')) { const sb = {}; String(hb.skillBonus).split(/\s*[,;]\s*/).forEach(x => { const m = /^(.+?)\s*([+-]?\s*\d+)$/.exec(x.trim()); if (!m) return; const k = DND.skills.find(z => z[0].toLowerCase() === m[1].trim().toLowerCase()); if (k) sb[k[0]] = (sb[k[0]] || 0) + N(m[2].replace(/\s/g, '')); }); if (Object.keys(sb).length) p.skillBonus = sb; }
+  if (hb.px && typeof hb.px === 'object') Object.keys(hb.px).forEach(k => { const v = hb.px[k]; if (k === 'advNote' && p.advNote) p.advNote = p.advNote.concat(v); else if (Array.isArray(v) ? v.length : v != null) p[k] = v; }); // (built-in magic items: passive effects straight through)
   if (Object.keys(p).length) { if (has('whileEffect')) p.effect = String(hb.whileEffect).trim(); o.passive = p; }
   if (has('roll')) o.roll = String(hb.roll).trim();
   if (has('rollNote')) o.rollNote = String(hb.rollNote);
@@ -443,6 +444,7 @@ function hbFx(hb) {
     if (hb.effX2) b.speedDouble = true;
     if (has('effAc')) b.ac = hbNum(hb.effAc);
     if (has('effNote')) b.note = String(hb.effNote);
+    if (hb.effBuff && typeof hb.effBuff === 'object') Object.assign(b, hb.effBuff);
     if (has('effSkillAdv')) b.skillAdv = hbCSV(hb.effSkillAdv).map(x => { const k = DND.skills.find(z => z[0].toLowerCase() === x.toLowerCase()); return k ? k[0] : x; });
     u.effect = { name: String(hb.effName).trim(), rounds: has('effRounds') && N(hb.effRounds) ? N(hb.effRounds) : null, conc: !!hb.effConc, buff: b };
   }
@@ -674,7 +676,7 @@ function riderSources() {
   return out;
 }
 // What sets it off, in words ("adds to Divine Smite", "when you hit with a melee weapon")
-function riderTrigText(h) { const t = String((h && h.on) || ''); const g = RIDER_GEN.find(x => x[0] === t); return g ? 'When ' + g[1].replace(/^I /, 'you ') : t.startsWith('name:') ? 'Adds to ' + t.slice(5) : ''; }
+function riderTrigText(h) { const t = String((h && h.on) || ''); if (t === 'self') return 'When you hit with it'; const g = RIDER_GEN.find(x => x[0] === t); return g ? 'When ' + g[1].replace(/^I /, 'you ') : t.startsWith('name:') ? 'Adds to ' + t.slice(5) : ''; }
 function riderWhat(h) {
   const dc = riderDC(h), bits = [];
   if (h.onDmg) bits.push('+' + String(h.onDmg).trim() + (h.onType ? ' ' + String(h.onType).toLowerCase() : '') + ' damage');
@@ -689,6 +691,7 @@ function riderDC(h) { const d = String((h && h.onDC) || '').trim().toLowerCase()
 function riderMatches(src, ev) {
   const t = String(src.hb.on || ''); if (!t) return false;
   if (src.kind === 'feat' && ev.self === src.obj) return false;
+  if (t === 'self') return ev.kind === 'atk' && src.kind === 'item' && !!ev.item && ev.item === src.obj.id;
   if (t === 'meleehit') return ev.kind === 'atk' && !!ev.melee && !!ev.weapon;
   if (t === 'hit') return ev.kind === 'atk' || (ev.kind === 'spell' && !!ev.hit);
   if (t === 'cast') return ev.kind === 'spell';

@@ -307,6 +307,7 @@ function hbbRiderTrigs() {
   S.features.forEach((f, i) => { if (i !== HBB.idx && !(f.hb && f.hb.on)) add(f.dname || f.name, 'feature'); });
   S.spells.forEach(sp => add(sp.name, 'spell'));
   S.attacks.forEach(a => add(a.name, 'attack'));
+  if (HBB && HBB.kind === 'item') out.splice(1, 0, ['self', 'Whenever I hit with this item (a weapon)']);
   const cur = hbbV('hb.on'); if (cur && !out.some(o => o[0] === cur)) out.push([cur, String(cur).replace(/^name:/, '')]);
   return out;
 }
