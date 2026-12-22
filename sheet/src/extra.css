@@ -4514,5 +4514,5 @@ html:not(.mobile) .tab[data-tab="party"].unread::after { position: static; displ
 
 /* the admin's view of a player's settings: only the Settings window shows, over the admin page */
 html.pg-asview-s, html.pg-asview-s body { background: transparent !important; background-image: none !important; }
-html.pg-asview-s body > *:not(#modal):not(#tipbox) { visibility: hidden !important; }
+html.pg-asview-s body > *:not(#modal):not(#tipbox):not(#wizard):not(#toasts):not(.sel-pop):not(#rollask):not(#ictx) { visibility: hidden !important; }
 html.pg-asview-s body::before, html.pg-asview-s body::after, html.pg-asview-s::before, html.pg-asview-s::after { display: none !important; }
